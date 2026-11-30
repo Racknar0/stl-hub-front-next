@@ -265,7 +265,7 @@ export default function ReelsPublisher() {
   }, []);
   const visible = focus ? PLATFORMS.filter(p => p.key === focus) : PLATFORMS;
   const isVisible = (key) => visible.some(p => p.key === key);
-  const [uploading, setUploading] = useState(null); // null | { count, pct }
+  const [uploading, setUploading] = useState(null); // null | { count, done, pct }
   const [dragOver, setDragOver] = useState(null); // 'tray' | dayNumber
   const [toast, setToast] = useState(null);
   const [editorId, setEditorId] = useState(null);
@@ -305,45 +305,46 @@ export default function ReelsPublisher() {
   }, [anyProcessing, fetchTray, fetchMonth, fetchStats]);
 
   // ---------- Subida ----------
-  // Se sube en tandas de pocos videos (máx. ~80 MB por petición: Cloudflare corta las subidas de más de 100 MB)
+  // Se sube UN video por petición: Cloudflare corta cualquier petición que tarde más de ~100 s, y una tanda de
+  // varios videos no cabía en ese tiempo con una conexión normal (se cortaba a medias con un 400).
+  // Si un video falla se reintenta una vez y se sigue con los demás; al final se avisa de los que no entraron.
   const MAX_UPLOAD_FILES = 200;
-  const BATCH_BYTES = 80 * 1024 * 1024;
-  const BATCH_FILES = 10;
   const uploadFiles = async (fileList) => {
     const files = [...(fileList || [])].filter(f => /^video\/(mp4|quicktime)$/.test(f.type));
     if (!files.length) return showToast('Solo se aceptan videos MP4 o MOV', 'err');
     if (files.length > MAX_UPLOAD_FILES) return showToast(`Máximo ${MAX_UPLOAD_FILES} videos por subida`, 'err');
-    const batches = [];
-    for (const f of files) {
-      const last = batches[batches.length - 1];
-      if (last && last.files.length < BATCH_FILES && last.bytes + f.size <= BATCH_BYTES) { last.files.push(f); last.bytes += f.size; }
-      else batches.push({ files: [f], bytes: f.size });
-    }
     const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
     let sentBytes = 0;
     let uploaded = 0;
+    const failed = [];
     setUploading({ count: files.length, pct: 0 });
     try {
-      for (const batch of batches) {
-        const meta = await Promise.all(batch.files.map(readVideoMeta));
-        const form = new FormData();
-        batch.files.forEach(f => form.append('videos', f));
-        form.append('meta', JSON.stringify(meta));
-        if (focus) form.append('platforms', JSON.stringify([focus]));
-        try {
+      for (const file of files) {
+        const send = async () => {
+          const form = new FormData();
+          form.append('videos', file);
+          form.append('meta', JSON.stringify([await readVideoMeta(file)]));
+          if (focus) form.append('platforms', JSON.stringify([focus]));
           await http.postFormData('/reels/upload', form, {
             timeout: 0,
-            onUploadProgress: (e) => setUploading({ count: files.length, pct: Math.min(99, Math.round(((sentBytes + (e.loaded || 0)) / totalBytes) * 100)) }),
+            onUploadProgress: (e) => setUploading({ count: files.length, done: uploaded, pct: Math.min(99, Math.round(((sentBytes + (e.loaded || 0)) / totalBytes) * 100)) }),
           });
+        };
+        try {
+          try { await send(); } catch { await send(); } // un reintento ante cortes puntuales
+          uploaded += 1;
+          if (uploaded % 5 === 0) refreshAll();
         } catch (e) {
-          throw new Error(`${uploaded} de ${files.length} subidos; falló la tanda siguiente: ${errMsg(e)}`);
+          failed.push(`${file.name} (${errMsg(e)})`);
         }
-        sentBytes += batch.bytes;
-        uploaded += batch.files.length;
-        refreshAll();
+        sentBytes += file.size;
       }
-      showToast(`${files.length} ${files.length === 1 ? 'video subido' : 'videos subidos'}. Pulsa "Generar Metadatos" cuando quieras los textos`);
       refreshAll();
+      if (failed.length) {
+        showToast(`${uploaded} de ${files.length} subidos. No entraron ${failed.length}: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`, 'err');
+      } else {
+        showToast(`${files.length} ${files.length === 1 ? 'video subido' : 'videos subidos'}. Los textos se generan solos antes de publicar (o pulsa "Generar Metadatos" en los manuales)`);
+      }
     } catch (e) { showToast('Error subiendo: ' + errMsg(e), 'err'); }
     finally { setUploading(null); }
   };
@@ -521,7 +522,7 @@ export default function ReelsPublisher() {
           <button type="button" className="rl-upload" onClick={() => fileInputRef.current?.click()} disabled={!!uploading}>
             <input ref={fileInputRef} type="file" accept="video/mp4,video/quicktime" multiple hidden onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
             {uploading ? (
-              <div className="rl-progress"><i style={{ width: `${uploading.pct}%` }} /><small>Subiendo {uploading.count} {uploading.count === 1 ? 'video' : 'videos'} · {uploading.pct}%</small></div>
+              <div className="rl-progress"><i style={{ width: `${uploading.pct}%` }} /><small>Subiendo {uploading.count > 1 ? `${uploading.done || 0} de ${uploading.count} videos` : '1 video'} · {uploading.pct}%</small></div>
             ) : (
               <><b>⬇ Suelta tus videos aquí</b><span>el nombre empieza por el ID del asset: «11848 squall.mp4»</span></>
             )}
