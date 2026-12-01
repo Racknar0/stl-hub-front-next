@@ -67,6 +67,7 @@ const BatchRow = React.memo(function BatchRow({
     onSetPrimaryImage = () => {},
     onDeleteImage = () => {},
     onOpenSimilar = () => {},
+    onOpenQrReview = () => {},
     onRemoverFila = () => {},
     measureElement = null,
     virtualIndex = undefined,
@@ -313,6 +314,22 @@ const BatchRow = React.memo(function BatchRow({
                         >
                             Similares
                         </Button>
+
+                        {row.qrReview && (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                color={row.qrReview.status === 'error' ? 'error' : row.qrReview.pending > 0 ? 'warning' : 'info'}
+                                onClick={() => onOpenQrReview(row)}
+                                sx={{ mt: 0.5, textTransform: 'none', whiteSpace: 'nowrap' }}
+                            >
+                                {row.qrReview.status === 'error' ? 'QR: error' :
+                                    row.qrReview.status === 'scanning' ? 'QR: analizando' :
+                                    row.qrReview.status === 'pending' ? 'QR: pendiente' :
+                                    row.qrReview.pending > 0 ? `QR: ${row.qrReview.pending} por revisar` :
+                                    row.qrReview.status === 'ready' ? 'QR: revisado' : 'QR: revisar'}
+                            </Button>
+                        )}
 
                         <Tooltip title="Guardar fila" placement="right">
                             <span>

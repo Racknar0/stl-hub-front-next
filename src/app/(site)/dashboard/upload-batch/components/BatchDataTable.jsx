@@ -47,6 +47,7 @@ export default function BatchDataTable({
   handleSetPrimaryImage,
   handleDeleteImage,
   handleOpenSimilar,
+  handleOpenQrReview,
   handleRemoverFila,
 }) {
   return (
@@ -145,6 +146,7 @@ export default function BatchDataTable({
                 onSetPrimaryImage={handleSetPrimaryImage}
                 onDeleteImage={handleDeleteImage}
                 onOpenSimilar={handleOpenSimilar}
+                onOpenQrReview={handleOpenQrReview}
                 onRemoverFila={handleRemoverFila}
               />
             )

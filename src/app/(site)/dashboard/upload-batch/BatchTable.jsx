@@ -21,6 +21,7 @@ import BatchDataTable from './components/BatchDataTable'
 import BatchFooter from './components/BatchFooter'
 import ScpUploadDialog from './components/ScpUploadDialog'
 import SimilaritySidebar from './components/SimilaritySidebar'
+import QrReviewDialog from './components/QrReviewDialog'
 import BrushPanel from './components/BrushPanel'
 import { brushKey, rowHasBrush } from './brush'
 
@@ -146,6 +147,20 @@ const getSemanticClustered = (items) => {
 
 export default function BatchTable() {
   const [rows, setRows] = useState([])
+  const [qrReviewRow, setQrReviewRow] = useState(null)
+  const [rejectedQrReview, setRejectedQrReview] = useState([])
+  const [qrBlockedDialogOpen, setQrBlockedDialogOpen] = useState(false)
+  const handleQrReviewChange = useCallback((id, review) => {
+    setRows((current) => current.map((row) => row.id === id ? {
+      ...row,
+      qrReview: { status: review.status, pending: review.pending, corrected: review.corrected },
+    } : row))
+    setRejectedQrReview((current) => current.flatMap((item) => {
+      if (Number(item.itemId) !== Number(id)) return [item]
+      if (review.status === 'ready' && !review.pending) return []
+      return [{ ...item, status: review.status, pending: review.pending }]
+    }))
+  }, [])
   const [toast, setToast] = useState({ open: false, msg: '', type: 'info' })
   const [cuentas, setCuentas] = useState([]) // Fetch MEGA accounts logic needed
   const [isRefreshingAccounts, setIsRefreshingAccounts] = useState(false)
@@ -1063,6 +1078,7 @@ export default function BatchTable() {
       // Mensaje del worker: fase en curso ("Comprimiendo archivo final…") o motivo del error
       error: String(item.error || '').trim(),
       similarResults: item.similarResults ?? null,
+      qrReview: item.qrReview ?? null,
     }
   }
 
@@ -1104,6 +1120,7 @@ export default function BatchTable() {
                    ...existing,
                    error: String(item.error || '').trim(),
                    similarResults: item.similarResults ?? existing?.similarResults ?? null,
+                   qrReview: item.qrReview ?? existing?.qrReview ?? null,
                    categorias: localCats.length > 0 ? localCats : backendCats,
                    tags: localTags.length > 0 ? localTags : backendTags,
                    description: localDescription || backendDescription,
@@ -1117,6 +1134,15 @@ export default function BatchTable() {
        }
      } catch(e) { console.error('Error fetching queue', e) }
   }
+
+  const hasPendingQrScan = rows.some((row) => ['pending', 'scanning'].includes(row.qrReview?.status))
+  const fetchQueueRef = useRef(fetchQueue)
+  fetchQueueRef.current = fetchQueue
+  useEffect(() => {
+    if (!hasPendingQrScan) return undefined
+    const timer = setInterval(() => { void fetchQueueRef.current() }, 5000)
+    return () => clearInterval(timer)
+  }, [hasPendingQrScan])
 
   // ── Pre-cálculo de Similares en Segundo Plano ──
   const pollPrecalcStatus = useCallback(async () => {
@@ -2412,6 +2438,9 @@ export default function BatchTable() {
       // 2. Confirmar items para pasarlos a QUEUED en el Worker
       const itemIds = readyRowsSorted.map(r => r.id)
       const res = await http.postData('/batch-imports/confirm', { itemIds })
+      const blockedQr = Array.isArray(res.data?.rejectedQrReview) ? res.data.rejectedQrReview : []
+      setRejectedQrReview(blockedQr)
+      setQrBlockedDialogOpen(blockedQr.length > 0)
       
       if (res.data?.success) {
         const rejected = Array.isArray(res.data?.rejectedOverLimit) ? res.data.rejectedOverLimit.length : 0
@@ -2427,7 +2456,8 @@ export default function BatchTable() {
         const confirmedMsg = confirmedCount > 0
           ? `¡${confirmedCount} assets enviados a la cola de subida!${renameMsg}${pendingMsg}`
           : 'No se enviaron assets: revisa límites y cuentas asignadas.'
-        setToast({ open: true, msg: confirmedMsg, type: confirmedCount > 0 ? 'success' : 'warning' })
+        const qrMsg = blockedQr.length ? ` · ${blockedQr.length} pendientes de revisión QR` : ''
+        setToast({ open: true, msg: confirmedMsg + qrMsg, type: blockedQr.length ? 'warning' : confirmedCount > 0 ? 'success' : 'warning' })
         if (confirmedCount > 0) {
           const confirmedIds = Array.isArray(res.data?.confirmedIds)
             ? res.data.confirmedIds.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0)
@@ -2677,6 +2707,11 @@ export default function BatchTable() {
       )}
 
       {/* ═══════════ TABLA DE DATOS VIRTUALIZADA ═══════════ */}
+      {rejectedQrReview.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => setQrBlockedDialogOpen(true)}>Ver modelos</Button>}>
+          {rejectedQrReview.length} modelos no se enviaron a la cola porque tienen revisión QR pendiente.
+        </Alert>
+      )}
       <BatchDataTable
         reviewScrollRef={reviewScrollRef}
         reviewMode={reviewMode}
@@ -2708,6 +2743,7 @@ export default function BatchTable() {
         handleSetPrimaryImage={handleSetPrimaryImage}
         handleDeleteImage={handleDeleteImage}
         handleOpenSimilar={handleOpenSimilar}
+        handleOpenQrReview={setQrReviewRow}
         handleRemoverFila={handleRemoverFila}
       />
 
@@ -2722,6 +2758,33 @@ export default function BatchTable() {
       )}
 
       {/* ═══════════ MODALES ═══════════ */}
+      {rejectedQrReview.length > 0 && (
+        <Dialog open={qrBlockedDialogOpen} onClose={() => setQrBlockedDialogOpen(false)} maxWidth="sm" fullWidth>
+          <Box sx={{ p: 3 }}>
+            <Typography variant="h6">Modelos pendientes de revisión QR</Typography>
+            {rejectedQrReview.map((item) => {
+              const row = rows.find((entry) => Number(entry.id) === Number(item.itemId))
+              return (
+                <Box key={item.itemId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+                  <Typography sx={{ flex: 1 }}>{row?.nombre || `Modelo #${item.itemId}`} · {item.pending || 0} por revisar · {item.status}</Typography>
+                  {row && <Button onClick={() => { setQrBlockedDialogOpen(false); setQrReviewRow(row) }}>Revisar</Button>}
+                </Box>
+              )
+            })}
+            <Button onClick={() => setQrBlockedDialogOpen(false)} sx={{ mt: 2 }}>Cerrar</Button>
+          </Box>
+        </Dialog>
+      )}
+      {qrReviewRow && (
+        <QrReviewDialog
+          key={qrReviewRow.id}
+          row={qrReviewRow}
+          http={http}
+          makeUploadsUrl={makeUploadsUrl}
+          onClose={() => setQrReviewRow(null)}
+          onReviewChange={handleQrReviewChange}
+        />
+      )}
       <MetaCreateDialog
         open={createModalOpen}
         type={createModalType}
