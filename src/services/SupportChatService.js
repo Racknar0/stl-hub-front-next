@@ -3,7 +3,7 @@ import HttpService from './HttpService'
 const http = new HttpService()
 
 export async function sendSupportMessage(payload) {
-  const { data } = await http.postData('/support-chat/reply', payload, { timeout: 10000 })
+  const { data } = await http.postData('/support-chat/reply', payload, { timeout: 25000 })
   return data
 }
 

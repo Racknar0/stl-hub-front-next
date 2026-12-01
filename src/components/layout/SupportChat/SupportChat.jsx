@@ -7,22 +7,86 @@ import { usePathname } from 'next/navigation'
 import ArrowOutward from '@mui/icons-material/ArrowOutward'
 import CasinoOutlined from '@mui/icons-material/CasinoOutlined'
 import Close from '@mui/icons-material/Close'
-import DownloadOutlined from '@mui/icons-material/DownloadOutlined'
+import HelpOutline from '@mui/icons-material/HelpOutline'
+import ImageOutlined from '@mui/icons-material/ImageOutlined'
 import SendRounded from '@mui/icons-material/SendRounded'
 import StarBorderRounded from '@mui/icons-material/StarBorderRounded'
+import TipsAndUpdatesOutlined from '@mui/icons-material/TipsAndUpdatesOutlined'
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined'
 import { supportChat } from '@/i18n/supportChat'
 import { sendSupportMessage } from '@/services/SupportChatService'
 import useStore from '@/store/useStore'
+import { getAssetHref, getReportHref, getSearchHref, OPEN_SUPPORT_IMAGE_SEARCH } from './supportChatLinks'
 import styles from './SupportChat.module.scss'
 
-const topicIcons = { models: ViewInArOutlined, download: DownloadOutlined, premium: StarBorderRounded, freebies: CasinoOutlined }
+const topicIcons = { models: ViewInArOutlined, premium: StarBorderRounded, freebies: CasinoOutlined, ai_search: TipsAndUpdatesOutlined }
 const featuredTopics = { premium: styles.premiumTopic, freebies: styles.freebiesTopic }
 const featuredLinks = { premium: styles.premiumLink, freebies: styles.freebiesLink }
 const typingDelay = 620
+const placeholder = '/placeholder.svg'
 
 function LiaPortrait({ size, className }) {
   return <Image src="/lia-avatar.webp" alt="" width={size} height={size} className={className} unoptimized />
+}
+
+function getThumbnail(image) {
+  if (typeof image !== 'string' || !image.trim()) return placeholder
+  const path = image.trim().replace(/\\/g, '/')
+  if (/^https?:\/\//i.test(path)) return path
+  if (path.startsWith('//') || /^[\w+.-]+:/.test(path) || path.split('/').includes('..')) return placeholder
+  const base = (process.env.NEXT_PUBLIC_UPLOADS_BASE || '/uploads').replace(/\/+$/, '')
+  return `${base}/${path.replace(/^\/+/, '').replace(/^uploads\//, '')}`
+}
+
+function CatalogResults({ results, searchHref, prefix, copy, onNavigate }) {
+  const cards = (Array.isArray(results) ? results : [])
+    .filter((item) => typeof item?.title === 'string' && item.title && getAssetHref(prefix, item.slug))
+    .slice(0, 3)
+
+  return (
+    <>
+      {cards.length > 0 && (
+        <ul className={styles.catalogResults}>
+          {cards.map((item) => (
+            <li key={item.id ?? item.slug}>
+              <Link
+                href={getAssetHref(prefix, item.slug)}
+                className={styles.catalogCard}
+                prefetch={false}
+                onClick={onNavigate}
+              >
+                <Image
+                  src={getThumbnail(item.image)}
+                  alt=""
+                  width={60}
+                  height={54}
+                  unoptimized
+                  onError={({ currentTarget }) => {
+                    if (currentTarget.getAttribute('src') !== placeholder) currentTarget.src = placeholder
+                  }}
+                />
+                <span className={styles.catalogCardText}>
+                  <strong>{item.title}</strong>
+                  <span className={styles.catalogCardMeta}>
+                    <small className={item.isPremium ? styles.premiumBadge : styles.freeBadge}>
+                      {item.isPremium ? 'Premium' : copy.free}
+                    </small>
+                    <span>{copy.model}</span>
+                  </span>
+                </span>
+                <ArrowOutward fontSize="inherit" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {searchHref && (
+        <Link href={searchHref} prefetch={false} className={styles.moreResults} onClick={onNavigate}>
+          {cards.length > 0 ? copy.more : copy.open}<ArrowOutward fontSize="inherit" />
+        </Link>
+      )}
+    </>
+  )
 }
 
 function getChatLocale(pathname) {
@@ -44,13 +108,16 @@ export default function SupportChat({ open, onOpenChange }) {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(null)
   const [greetingReady, setGreetingReady] = useState(false)
+  const [problemOpen, setProblemOpen] = useState(false)
   const transcript = useRef(null)
+  const problemMenu = useRef(null)
   const launcher = useRef(null)
   const closeButton = useRef(null)
   const sessionId = useRef(null)
   const copy = supportChat[locale]
   const isOpen = open ?? desktop
-  const englishSite = /^\/en(?:\/|$)/.test(pathname || '')
+  const englishSite = locale === 'en' || /^\/en(?:\/|$)/.test(pathname || '')
+  const prefix = englishSite ? '/en' : ''
   const destinations = {
     models: englishSite ? '/en/free-3d-models' : '/modelos-3d-gratis',
     premium: englishSite ? '/en/suscripcion' : '/suscripcion',
@@ -85,11 +152,26 @@ export default function SupportChat({ open, onOpenChange }) {
   useEffect(() => {
     const element = transcript.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [isOpen, greetingReady, messages, pending, failed])
+  }, [isOpen, greetingReady, messages, pending, failed, problemOpen])
 
   function closeChat() {
     onOpenChange(false)
     launcher.current?.focus()
+  }
+
+  function onNavigate() {
+    setProblemOpen(false)
+    if (!desktop) onOpenChange(false)
+  }
+
+  function showProblem() {
+    setProblemOpen(true)
+    requestAnimationFrame(() => problemMenu.current?.focus({ preventScroll: false }))
+  }
+
+  function openImageSearch() {
+    onOpenChange(false)
+    window.dispatchEvent(new Event(OPEN_SUPPORT_IMAGE_SEARCH))
   }
 
   async function ask(request, retry = false) {
@@ -99,6 +181,7 @@ export default function SupportChat({ open, onOpenChange }) {
     let payload = request
     if (!retry) {
       setInput('')
+      setProblemOpen(false)
       setMessages((current) => [...current, { text: request.message, fromVisitor: true }])
     }
 
@@ -107,10 +190,7 @@ export default function SupportChat({ open, onOpenChange }) {
         sessionId.current ??= crypto.randomUUID()
         payload = { ...request, sessionId: sessionId.current, requestId: crypto.randomUUID() }
       }
-      const [reply] = await Promise.all([
-        sendSupportMessage(payload),
-        new Promise((resolve) => setTimeout(resolve, typingDelay)),
-      ])
+      const reply = await sendSupportMessage(payload)
       setMessages((current) => [...current, reply])
     } catch {
       setFailed(payload)
@@ -172,28 +252,53 @@ export default function SupportChat({ open, onOpenChange }) {
                       </button>
                     )
                   })}
+                  <button type="button" aria-expanded={problemOpen} aria-controls={problemOpen ? 'lia-problem-options' : undefined} onClick={showProblem}>
+                    <HelpOutline fontSize="inherit" />{copy.problem.title}
+                  </button>
                 </div>
               </>
             )}
-            {messages.map((message, index) => message.fromVisitor ? (
-              <p key={index} className={`${styles.bubble} ${styles.visitor}`}>{message.text}</p>
-            ) : (
-              <div key={index} lang={message.locale} className={styles.assistantLine}>
-                <LiaPortrait size={27} className={styles.messageAvatar} />
-                <div className={styles.bubble}>
-                  {message.text}
-                  {destinations[message.topic] && (
-                    <Link
-                      href={destinations[message.topic]}
-                      className={featuredLinks[message.topic]}
-                      onClick={() => { if (!desktop) onOpenChange(false) }}
-                    >
-                      {supportChat[message.locale].links[message.topic]}<ArrowOutward fontSize="inherit" />
-                    </Link>
-                  )}
+            {messages.map((message, index) => {
+              if (message.fromVisitor) {
+                return <p key={index} className={`${styles.bubble} ${styles.visitor}`}>{message.text}</p>
+              }
+              const replyCopy = Object.hasOwn(supportChat, message.locale) ? supportChat[message.locale] : copy
+              const searchHref = getSearchHref(prefix, message.search)
+              const actions = Array.isArray(message.actions) ? message.actions : []
+              const links = new Set([
+                ...actions.map((action) => action === 'plans' ? 'premium' : action),
+                message.topic,
+              ])
+              return (
+                <div key={index} lang={message.locale} className={styles.assistantLine}>
+                  <LiaPortrait size={27} className={styles.messageAvatar} />
+                  <div className={styles.bubble}>
+                    <p className={styles.replyText}>{message.text}</p>
+                    <CatalogResults results={message.results} searchHref={searchHref} prefix={prefix} copy={replyCopy.search} onNavigate={onNavigate} />
+                    {Object.keys(destinations).filter((topic) => links.has(topic) && (topic !== 'models' || !searchHref)).map((topic) => (
+                      <Link key={topic} href={destinations[topic]} className={featuredLinks[topic]} onClick={onNavigate}>
+                        {replyCopy.links[topic]}<ArrowOutward fontSize="inherit" />
+                      </Link>
+                    ))}
+                    {actions.includes('ai_search') && (
+                      <Link href={getSearchHref(prefix, { q: replyCopy.search.example, isAi: true })} className={styles.replyAction} prefetch={false} onClick={onNavigate}>
+                        <TipsAndUpdatesOutlined fontSize="inherit" />{replyCopy.search.tryAi}
+                      </Link>
+                    )}
+                    {actions.includes('image_search') && (
+                      <button type="button" className={styles.replyAction} onClick={openImageSearch}>
+                        <ImageOutlined fontSize="inherit" />{replyCopy.search.photo}
+                      </button>
+                    )}
+                    {actions.includes('report') && (
+                      <button type="button" className={styles.replyAction} onClick={showProblem}>
+                        <HelpOutline fontSize="inherit" />{replyCopy.problem.title}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
             {(!greetingReady || pending) && (
               <div className={styles.assistantLine}>
                 <LiaPortrait size={27} className={styles.messageAvatar} />
@@ -207,6 +312,26 @@ export default function SupportChat({ open, onOpenChange }) {
               <div className={styles.error}>
                 {copy.error} <button type="button" onClick={() => ask(failed, true)}>{copy.retry}</button>
               </div>
+            )}
+            {problemOpen && (
+              <section id="lia-problem-options" ref={problemMenu} tabIndex={-1} className={styles.problemMenu} aria-label={copy.problem.title}>
+                <h3>{copy.problem.prompt}</h3>
+                <div>
+                  {Object.entries(copy.problem.categories).map(([category, title]) => (
+                    <Link
+                      key={category}
+                      href={getReportHref(prefix, category, pathname)}
+                      prefetch={false}
+                      onClick={() => {
+                        setProblemOpen(false)
+                        onOpenChange(false)
+                      }}
+                    >
+                      {title}<ArrowOutward fontSize="inherit" />
+                    </Link>
+                  ))}
+                </div>
+              </section>
             )}
           </div>
 

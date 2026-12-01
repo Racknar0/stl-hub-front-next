@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useCallback } from 'react'
+import Link from 'next/link';
 import './Account.scss'
 import Button from '../../../components/layout/Buttons/Button';
 import axiosInstance from '../../../services/AxiosInterceptor';
@@ -16,6 +17,7 @@ const Account = () => {
   const router = useRouter();
   const homeHref = isEn ? '/en' : '/';
   const accountPath = isEn ? '/en/account' : '/account';
+  const supportPath = isEn ? '/en/soporte' : '/soporte';
   const subscriptionHref = isEn ? '/en/suscripcion' : '/suscripcion';
   const dateLocale = isEn ? 'en-US' : 'es-ES';
   const UPLOAD_BASE = process.env.NEXT_PUBLIC_UPLOADS_BASE || 'http://localhost:3001/uploads';
@@ -236,6 +238,7 @@ const Account = () => {
           <div className="card">
             <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1rem'}}>
               <h4 style={{margin:0}}>{isEn ? 'Notifications' : 'Notificaciones'}</h4>
+              <Link href={supportPath} className="btn-pill outline">{isEn ? 'My cases' : 'Mis casos'}</Link>
               {notifs.filter(n => !n.isRead).length > 0 && (
                 <button
                   className="btn-pill outline"
@@ -271,7 +274,11 @@ const Account = () => {
                           })}
                         </div>
                       </div>
-                      {n.assetId && (
+                      {n.supportCaseId ? (
+                        <Link href={`${supportPath}?case=${n.supportCaseId}`} className="btn-pill outline">
+                          {isEn ? 'View case' : 'Ver caso'}
+                        </Link>
+                      ) : n.assetId && (
                         <button className="btn-pill outline" style={{padding:'.2rem .5rem', fontSize:'.75rem', minWidth:'auto', width:'auto', flexShrink: 0, marginLeft:'auto'}} onClick={(e)=>{ e.stopPropagation(); onClickSeeAsset(n.assetId); }}>
                           {isEn ? 'View asset' : 'Ver asset'}
                         </button>

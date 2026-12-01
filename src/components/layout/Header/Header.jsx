@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef, Suspense, useCallback, useMemo } fr
 import Link from 'next/link'
 import Tooltip from '@mui/material/Tooltip'
 import ChatOutlined from '@mui/icons-material/ChatOutlined'
+import { OPEN_SUPPORT_IMAGE_SEARCH } from '../SupportChat/supportChatLinks'
 import './Header.scss'
 import Button from '../Buttons/Button'
 import axiosInstance from '../../../services/AxiosInterceptor';
@@ -129,7 +130,7 @@ const Header = ({ onOpenSupport }) => {
       }
       setNotifMenuOpen(false);
       fetchNotifs();
-      router.push(accountHref);
+      router.push(n.supportCaseId ? `${isEn ? '/en' : ''}/soporte?case=${n.supportCaseId}` : accountHref);
     } catch (e) {
       console.warn('Notification action failed', e);
     }
@@ -219,6 +220,18 @@ const Header = ({ onOpenSupport }) => {
   }, []);
   const imagePickerRef = useRef(null)
   const isSearchBusy = searchLoading || aiVisualSearching
+
+  useEffect(() => {
+    const openSupportImageSearch = () => {
+      setSearchMode('ai')
+      setAiDropzoneOpen(true)
+      setMobileMenuOpen(false)
+      if (headerRef.current) headerRef.current.style.top = '0px'
+      imagePickerRef.current?.click()
+    }
+    window.addEventListener(OPEN_SUPPORT_IMAGE_SEARCH, openSupportImageSearch)
+    return () => window.removeEventListener(OPEN_SUPPORT_IMAGE_SEARCH, openSupportImageSearch)
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -576,7 +589,6 @@ const Header = ({ onOpenSupport }) => {
         onClick={(e) => { e.stopPropagation(); setAiDropzoneOpen(false) }}
         aria-label="Close"
       >✕</button>
-      <input ref={imagePickerRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleImagePick} />
       {!imageSearchPreview ? (
         <div className="dropzone-content">
           <div className="dropzone-icon">
@@ -701,6 +713,7 @@ const Header = ({ onOpenSupport }) => {
         </div>
       )}
       <header ref={headerRef} className="app-header">
+      <input ref={imagePickerRef} type="file" accept="image/*" hidden onChange={handleImagePick} />
       {/* Suspense boundary for useSearchParams — required for static pre-rendering */}
       <Suspense fallback={null}>
         <SearchParamsWatcher
