@@ -1,4 +1,4 @@
-import React, { cache } from 'react';
+import React, { cache, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound, redirect } from 'next/navigation';
@@ -457,12 +457,14 @@ export default async function AssetPageContent({ slug, isEn }) {
                     </div>
                 ) : null}
                 
-                <RelatedAssets 
-                    currentSlug={asset.slug} 
-                    categories={categories} 
-                    tags={mergedTags.slice(0, 5)} 
-                    isEn={isEn} 
-                />
+                <Suspense fallback={null}>
+                    <RelatedAssets
+                        currentSlug={asset.slug}
+                        categories={categories}
+                        tags={mergedTags.slice(0, 5)}
+                        isEn={isEn}
+                    />
+                </Suspense>
                 </main>
             </NsfwPageWrapper>
         </>

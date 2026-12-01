@@ -1,20 +1,129 @@
 "use client";
 import React, { useState, useCallback } from 'react'
 import Link from 'next/link';
+import CardGiftcardOutlined from '@mui/icons-material/CardGiftcardOutlined';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import ConfirmationNumberOutlined from '@mui/icons-material/ConfirmationNumberOutlined';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
+import HomeOutlined from '@mui/icons-material/HomeOutlined';
+import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
+import NotificationsNone from '@mui/icons-material/NotificationsNone';
+import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import './Account.scss'
-import Button from '../../../components/layout/Buttons/Button';
 import axiosInstance from '../../../services/AxiosInterceptor';
 import HttpService from '../../../services/HttpService';
 import AssetModal from '../../../components/common/AssetModal/AssetModal';
-import { useRouter } from 'next/navigation';
 import useStore from '../../../store/useStore';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 
+const copyByLanguage = {
+  es: {
+    home: 'Inicio', account: 'Mi cuenta', subscription: 'Mi suscripción', state: 'Estado',
+    loading: 'Cargando…', loadError: 'No se pudieron cargar todos los datos de tu cuenta.',
+    registered: 'Registro', expires: 'Vencimiento', remaining: 'Días restantes', plans: 'Recargar días',
+    status: { ACTIVE: 'Activa', EXPIRED: 'Vencida', CANCELED: 'Cancelada' },
+    gift: 'Canjear código de regalo', giftCode: 'Código de regalo', giftPlaceholder: 'Ingresa tu código',
+    redeem: 'Canjear', redeeming: 'Canjeando…', notifications: 'Notificaciones', cases: 'Mis casos',
+    markAll: 'Marcar todas leídas', markRead: 'Marcar como leída', noNotifications: 'Sin notificaciones.',
+    viewCase: 'Ver caso', viewAsset: 'Ver modelo', activity: 'Actividad', totalDownloads: 'Descargas totales',
+    topCategories: 'Categorías más descargadas', downloadHistory: 'Historial de descargas',
+    noDownloads: 'Sin descargas disponibles.', previous: 'Página anterior', next: 'Página siguiente',
+    page: (current, total) => `Página ${current} de ${total}`, signIn: 'Iniciar sesión',
+    signInPrompt: 'Inicia sesión para consultar tu cuenta.', opening: 'Abriendo…',
+    assetError: 'No se pudo abrir la vista previa del modelo.',
+  },
+  en: {
+    home: 'Home', account: 'My account', subscription: 'My subscription', state: 'Status',
+    loading: 'Loading…', loadError: 'Some of your account information could not be loaded.',
+    registered: 'Registered', expires: 'Expires', remaining: 'Days remaining', plans: 'Top up days',
+    status: { ACTIVE: 'Active', EXPIRED: 'Expired', CANCELED: 'Canceled' },
+    gift: 'Redeem a gift code', giftCode: 'Gift code', giftPlaceholder: 'Enter your code',
+    redeem: 'Redeem', redeeming: 'Redeeming…', notifications: 'Notifications', cases: 'My cases',
+    markAll: 'Mark all read', markRead: 'Mark as read', noNotifications: 'No notifications.',
+    viewCase: 'View case', viewAsset: 'View model', activity: 'Activity', totalDownloads: 'Total downloads',
+    topCategories: 'Most downloaded categories', downloadHistory: 'Download history',
+    noDownloads: 'No downloads available.', previous: 'Previous page', next: 'Next page',
+    page: (current, total) => `Page ${current} of ${total}`, signIn: 'Sign in',
+    signInPrompt: 'Sign in to view your account.', opening: 'Opening…',
+    assetError: 'The model preview could not be opened.',
+  },
+};
+
+function AccountPager({ label, page, pageCount, busy, onPage, copy }) {
+  if (pageCount <= 1) return null;
+
+  return (
+    <nav className="account-pager" aria-label={label}>
+      <button type="button" aria-label={copy.previous} disabled={busy || page <= 1} onClick={() => onPage(page - 1)}>
+        <ChevronLeftRounded fontSize="small" />
+      </button>
+      <span className="account-pager-label" role="status">
+        <span aria-hidden="true">{page} / {pageCount}</span>
+        <span className="visually-hidden">{copy.page(page, pageCount)}</span>
+      </span>
+      <button type="button" aria-label={copy.next} disabled={busy || page >= pageCount} onClick={() => onPage(page + 1)}>
+        <ChevronRightRounded fontSize="small" />
+      </button>
+    </nav>
+  );
+}
+
+function NotificationRow({ notification, supportPath, onRead, onOpenModel, openingAsset, copy, dateLocale }) {
+  const { assetId, body, createdAt, isRead, supportCaseId, title } = notification;
+  const modelOpening = !supportCaseId && Boolean(assetId) && openingAsset === assetId;
+  const classes = `account-notification${isRead ? '' : ' is-unread'}`;
+  const actionLabel = supportCaseId ? copy.viewCase : assetId ? copy.viewAsset : copy.markRead;
+  const content = (
+    <>
+      <span className="account-notification-dot" aria-hidden="true" />
+      <span className="account-notification-content">
+        <strong>{title}</strong>
+        {body && <span>{body}</span>}
+        <time dateTime={createdAt}>
+          {new Date(createdAt).toLocaleString(dateLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+        </time>
+      </span>
+      {(assetId || supportCaseId || !isRead) && (
+        <span className="account-row-action">
+          {modelOpening ? copy.opening : actionLabel}
+          {assetId || supportCaseId ? <NorthEastRounded /> : <CheckRounded />}
+        </span>
+      )}
+    </>
+  );
+
+  if (supportCaseId) {
+    return (
+      <li>
+        <Link className={classes} href={`${supportPath}?case=${supportCaseId}`} onClick={() => onRead(notification)}>
+          {content}
+        </Link>
+      </li>
+    );
+  }
+  if (assetId || !isRead) {
+    return (
+      <li>
+        <button className={classes} type="button" disabled={Boolean(assetId && openingAsset)} onClick={() => {
+          onRead(notification);
+          if (assetId) onOpenModel(assetId);
+        }}>
+          {content}
+        </button>
+      </li>
+    );
+  }
+  return <li><div className={classes}>{content}</div></li>;
+}
+
 const Account = () => {
   const token = useStore(s=>s.token);
+  const hydrated = useStore(s=>s.hydrated);
   const resolvedLanguage = useResolvedLanguage();
   const isEn = resolvedLanguage === 'en';
-  const router = useRouter();
+  const copy = copyByLanguage[isEn ? 'en' : 'es'];
   const homeHref = isEn ? '/en' : '/';
   const accountPath = isEn ? '/en/account' : '/account';
   const supportPath = isEn ? '/en/soporte' : '/soporte';
@@ -36,8 +145,11 @@ const Account = () => {
   const DL_PAGE_SIZE = 20;
   const [stats, setStats] = React.useState({ totalDownloads: 0, topCategories: [] });
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [modalAsset, setModalAsset] = React.useState(null);
+  const [openingAsset, setOpeningAsset] = React.useState(null);
+  const [assetError, setAssetError] = React.useState(false);
 
   // User notifications
   const [notifs, setNotifs] = useState([]);
@@ -52,7 +164,7 @@ const Account = () => {
   const [redeemMsg, setRedeemMsg] = React.useState(null); // { type: 'ok'|'err', text }
 
   const onRedeemCode = async () => {
-    if (!redeemCode.trim()) return;
+    if (redeemLoading || !redeemCode.trim()) return;
     setRedeemLoading(true);
     setRedeemMsg(null);
     try {
@@ -82,24 +194,28 @@ const Account = () => {
 
   const fetchDownloads = useCallback(async (page = 1) => {
     setDlLoading(true);
+    setLoadError(false);
     try {
       const d = await axiosInstance.get(`/me/downloads?page=${page}&pageSize=${DL_PAGE_SIZE}`);
       setDownloads(d.data?.data || []);
       setDlTotal(d.data?.total || 0);
       setDlPage(page);
     } catch (e) {
+      setLoadError(true);
       console.warn('Downloads load error', e?.response?.data || e.message);
     } finally { setDlLoading(false); }
   }, []);
 
   const fetchUserNotifs = useCallback(async (page = 1) => {
     setNotifLoading(true);
+    setLoadError(false);
     try {
       const res = await axiosInstance.get(`/me/notifications?page=${page}&pageSize=${NOTIF_PAGE_SIZE}`);
       setNotifs(res.data?.data || []);
       setNotifTotal(res.data?.total || 0);
       setNotifPage(page);
     } catch (e) {
+      setLoadError(true);
       console.warn('Load notifications failed', e);
     } finally {
       setNotifLoading(false);
@@ -107,17 +223,12 @@ const Account = () => {
   }, []);
 
   const handleMarkAsRead = async (n) => {
-    if (n.isRead) {
-      if (n.assetId) onClickSeeAsset(n.assetId);
-      return;
-    }
+    if (n.isRead) return;
     try {
       await axiosInstance.patch(`/me/notifications/${n.id}/read`);
-      fetchUserNotifs(notifPage);
-      if (n.assetId) {
-        onClickSeeAsset(n.assetId);
-      }
+      setNotifs((items) => items.map((item) => item.id === n.id ? { ...item, isRead: true } : item));
     } catch (e) {
+      setLoadError(true);
       console.warn('Mark read failed', e);
     }
   };
@@ -127,6 +238,7 @@ const Account = () => {
       await axiosInstance.post('/me/notifications/read-all');
       fetchUserNotifs(1);
     } catch (e) {
+      setLoadError(true);
       console.warn('Mark all read failed', e);
     }
   };
@@ -136,6 +248,7 @@ const Account = () => {
     async function load(){
       try {
         setLoading(true);
+        setLoadError(false);
         const [p, d, s, n] = await Promise.all([
           axiosInstance.get('/me/profile'),
           axiosInstance.get(`/me/downloads?page=1&pageSize=${DL_PAGE_SIZE}`),
@@ -152,233 +265,240 @@ const Account = () => {
         setNotifTotal(n.data?.total || 0);
         setNotifPage(1);
       } catch (e) {
+        if (mounted) setLoadError(true);
         console.warn('Account load error', e?.response?.data || e.message);
-      } finally { setLoading(false); }
+      } finally {
+        if (mounted) setLoading(false);
+      }
     }
     if (token) load();
     return ()=>{ mounted = false };
   }, [token]);
 
   const onClickSeeAsset = async (assetId)=>{
+    if (openingAsset) return;
+    setOpeningAsset(assetId);
+    setAssetError(false);
     try {
       const res = await axiosInstance.get(`/assets/${assetId}`);
       setModalAsset(res.data);
       setModalOpen(true);
     } catch (e) {
+      setAssetError(true);
       console.warn('Asset fetch error', e?.response?.data || e.message);
+    } finally {
+      setOpeningAsset(null);
     }
   };
 
-    // Navegar a /suscripcion sin refrescar (Next Router)
-    const onOpenPlans = () => {
-      router.push(subscriptionHref);
-    };
+  const subscription = profile?.subscription;
+  const subscriptionStatus = subscription?.status;
+  const notificationPages = Math.ceil(notifTotal / NOTIF_PAGE_SIZE);
+  const downloadPages = Math.ceil(dlTotal / DL_PAGE_SIZE);
+  const loginHref = (isEn ? '/en/login' : '/login') + '?returnTo=' + encodeURIComponent(accountPath);
+
+  const heading = (
+    <header className="account-heading">
+      <Link href={homeHref} className="account-home">
+        <HomeOutlined fontSize="small" />
+        {copy.home}
+      </Link>
+      <h1>{copy.account}</h1>
+    </header>
+  );
+
+  if (hydrated && !token) {
+    return (
+      <section className="account container-narrow">
+        {heading}
+        <div className="account-card account-sign-in">
+          <p>{copy.signInPrompt}</p>
+          <Link className="account-button account-button-primary" href={loginHref}>{copy.signIn}</Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="account container-narrow">
-      <div className="account-breadcrumb">
-        <Button as="a" href={homeHref} variant="purple" styles={{width:'auto', padding:'0 .9rem'}}>
-          {isEn ? 'Home' : 'Inicio'}
-        </Button>
-        <span className="path">{accountPath}</span>
-      </div>
+      {heading}
+
+      {loadError && <p className="account-alert" role="status">{copy.loadError}</p>}
+      {assetError && <p className="account-alert" role="status">{copy.assetError}</p>}
 
       <div className="account-grid">
         <div className="account-col-left">
-          {/* Mi Suscripcion & Gift Code */}
-          <div className="card">
-            <h4>{isEn ? 'My subscription' : 'Mi suscripción'}</h4>
-            {loading && <p>{isEn ? 'Loading...' : 'Cargando...'}</p>}
+          <section className="account-card" aria-labelledby="account-subscription-title">
+            <div className="account-card-heading">
+              <h2 id="account-subscription-title">{copy.subscription}</h2>
+              {subscriptionStatus && (
+                <span className={'account-plan-state ' + (subscriptionStatus === 'ACTIVE' ? 'is-active' : '')}>
+                  <span className="visually-hidden">{copy.state} </span>
+                  {copy.status[subscriptionStatus] || subscriptionStatus}
+                </span>
+              )}
+            </div>
+
+            {loading && <p className="account-empty" role="status">{copy.loading}</p>}
             {profile && (
               <>
-                <p><strong>{isEn ? 'Email' : 'Email'}:</strong> {profile.email}</p>
-                <p><strong>{isEn ? 'Registered' : 'Registro'}:</strong> {new Date(profile.createdAt).toLocaleDateString(dateLocale)}</p>
-                <p><strong>{isEn ? 'Status' : 'Estado'}:</strong> {profile.subscription?.status}</p>
-                <p><strong>{isEn ? 'Expires' : 'Expira'}:</strong> {profile.subscription?.currentPeriodEnd ? new Date(profile.subscription.currentPeriodEnd).toLocaleString(dateLocale) : '-'}</p>
-                <p><strong>{isEn ? 'Days remaining' : 'Días restantes'}:</strong> {profile.subscription?.daysRemaining ?? 0}</p>
-                <div style={{display:'flex', gap:'.5rem', flexWrap:'wrap'}}>
-                  <button className="btn-pill fill mt-4" onClick={onOpenPlans}>
-                    {isEn ? 'Top up days' : 'Recargar días'}
+                <dl className="account-profile">
+                  <div className="account-profile-email">
+                    <dt>Email</dt>
+                    <dd>{profile.email}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.registered}</dt>
+                    <dd>{new Date(profile.createdAt).toLocaleDateString(dateLocale)}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.expires}</dt>
+                    <dd>{subscription?.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleString(dateLocale) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.remaining}</dt>
+                    <dd>{subscription?.daysRemaining ?? 0}</dd>
+                  </div>
+                </dl>
+                <Link href={subscriptionHref} className="account-button account-button-secondary">
+                  {copy.plans}
+                  <NorthEastRounded />
+                </Link>
+              </>
+            )}
+
+            {token && (
+              <form className="account-redeem" onSubmit={(event) => {
+                event.preventDefault();
+                onRedeemCode();
+              }}>
+                <label htmlFor="account-gift-code">
+                  <CardGiftcardOutlined fontSize="small" />
+                  {copy.gift}
+                </label>
+                <div className="account-redeem-row">
+                  <input
+                    id="account-gift-code"
+                    aria-label={copy.giftCode}
+                    type="text"
+                    value={redeemCode}
+                    onChange={(event) => { setRedeemCode(event.target.value.toUpperCase()); setRedeemMsg(null); }}
+                    placeholder={copy.giftPlaceholder}
+                    maxLength={30}
+                    disabled={redeemLoading}
+                  />
+                  <button className="account-button account-button-secondary" type="submit" disabled={redeemLoading || !redeemCode.trim()}>
+                    {redeemLoading ? copy.redeeming : copy.redeem}
                   </button>
                 </div>
-              </>
+                {redeemMsg && (
+                  <p className={'account-redeem-message is-' + redeemMsg.type} role="status">{redeemMsg.text}</p>
+                )}
+              </form>
             )}
+          </section>
 
-            {/* Gift Code Redeem */}
-            <div className="gift-redeem-section">
-              <h5>{isEn ? '🎁 Redeem a gift code' : '🎁 Canjear código de regalo'}</h5>
-              <div className="gift-redeem-row">
-                <input
-                  type="text"
-                  value={redeemCode}
-                  onChange={(e) => { setRedeemCode(e.target.value.toUpperCase()); setRedeemMsg(null); }}
-                  placeholder={isEn ? 'Enter your code' : 'Ingresa tu código'}
-                  maxLength={30}
-                  disabled={redeemLoading}
-                />
-                <button
-                  className="btn-pill fill"
-                  onClick={onRedeemCode}
-                  disabled={redeemLoading || !redeemCode.trim()}
-                >
-                  {redeemLoading
-                    ? (isEn ? 'Redeeming...' : 'Canjeando...')
-                    : (isEn ? 'Redeem' : 'Canjear')}
+          <section className="account-card" aria-labelledby="account-notifications-title" aria-busy={notifLoading}>
+            <div className="account-card-heading account-notification-heading">
+              <h2 id="account-notifications-title"><NotificationsNone fontSize="small" />{copy.notifications}</h2>
+              <Link href={supportPath} className="account-button account-button-primary account-cases-button">
+                <ConfirmationNumberOutlined fontSize="small" />
+                {copy.cases}
+              </Link>
+            </div>
+
+            {notifs.some((notification) => !notification.isRead) && (
+              <div className="account-notification-tools">
+                <button type="button" className="account-text-button" onClick={handleMarkAllUserNotifsAsRead} disabled={notifLoading}>
+                  <CheckRounded fontSize="small" />
+                  {copy.markAll}
                 </button>
               </div>
-              {redeemMsg && (
-                <p className={`redeem-msg ${redeemMsg.type === 'ok' ? 'is-ok' : 'is-err'}`}>
-                  {redeemMsg.text}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Historial de Notificaciones */}
-          <div className="card">
-            <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1rem'}}>
-              <h4 style={{margin:0}}>{isEn ? 'Notifications' : 'Notificaciones'}</h4>
-              <Link href={supportPath} className="btn-pill outline">{isEn ? 'My cases' : 'Mis casos'}</Link>
-              {notifs.filter(n => !n.isRead).length > 0 && (
-                <button
-                  className="btn-pill outline"
-                  style={{padding:'.2rem .5rem', fontSize:'.75rem', minWidth:'auto'}}
-                  onClick={handleMarkAllUserNotifsAsRead}
-                >
-                  {isEn ? 'Mark all read' : 'Marcar todas leídas'}
-                </button>
-              )}
-            </div>
-
-            {notifLoading ? (
-              <p style={{color:'#818199', textAlign:'center', padding:'.5rem 0'}}>{isEn ? 'Loading...' : 'Cargando...'}</p>
-            ) : notifs?.length ? (
-              <>
-                <ul className="notif-history-list">
-                  {notifs.map((n) => (
-                    <li
-                      key={n.id}
-                      className={`notif-history-item ${!n.isRead ? 'unread' : ''}`}
-                      onClick={() => handleMarkAsRead(n)}
-                    >
-                      <div className="notif-history-bullet" />
-                      <div className="notif-history-content">
-                        <div className="notif-history-title">{n.title}</div>
-                        {n.body && <div className="notif-history-body">{n.body}</div>}
-                        <div className="notif-history-time">
-                          {new Date(n.createdAt).toLocaleString(dateLocale, {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </div>
-                      </div>
-                      {n.supportCaseId ? (
-                        <Link href={`${supportPath}?case=${n.supportCaseId}`} className="btn-pill outline">
-                          {isEn ? 'View case' : 'Ver caso'}
-                        </Link>
-                      ) : n.assetId && (
-                        <button className="btn-pill outline" style={{padding:'.2rem .5rem', fontSize:'.75rem', minWidth:'auto', width:'auto', flexShrink: 0, marginLeft:'auto'}} onClick={(e)=>{ e.stopPropagation(); onClickSeeAsset(n.assetId); }}>
-                          {isEn ? 'View asset' : 'Ver asset'}
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-
-                {notifTotal > NOTIF_PAGE_SIZE && (
-                  <div style={{display:'flex', alignItems:'center', justifyContent:'center', gap:'.4rem', marginTop:'1.2rem'}}>
-                    <button
-                      className="btn-pill outline"
-                      style={{padding:'.2rem .5rem', fontSize:'.8rem', minWidth:'auto'}}
-                      disabled={notifPage <= 1 || notifLoading}
-                      onClick={() => fetchUserNotifs(notifPage - 1)}
-                    >←</button>
-                    <span style={{fontSize:'.8rem', color:'#818199'}}>
-                      {notifPage} / {Math.ceil(notifTotal / NOTIF_PAGE_SIZE)}
-                    </span>
-                    <button
-                      className="btn-pill outline"
-                      style={{padding:'.2rem .5rem', fontSize:'.8rem', minWidth:'auto'}}
-                      disabled={notifPage >= Math.ceil(notifTotal / NOTIF_PAGE_SIZE) || notifLoading}
-                      onClick={() => fetchUserNotifs(notifPage + 1)}
-                    >→</button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p style={{color:'#818199'}}>{isEn ? 'No notifications.' : 'Sin notificaciones.'}</p>
             )}
-          </div>
+
+            {(loading || notifLoading) && !notifs.length && <p className="account-empty" role="status">{copy.loading}</p>}
+            {!loading && !notifLoading && !notifs.length && <p className="account-empty">{copy.noNotifications}</p>}
+            {notifs.length > 0 && (
+              <ul className="account-notifications">
+                {notifs.map((notification) => (
+                  <NotificationRow
+                    key={notification.id}
+                    notification={notification}
+                    supportPath={supportPath}
+                    onRead={handleMarkAsRead}
+                    onOpenModel={onClickSeeAsset}
+                    openingAsset={openingAsset}
+                    copy={copy}
+                    dateLocale={dateLocale}
+                  />
+                ))}
+              </ul>
+            )}
+            <div className="account-notification-pagination">
+              <AccountPager label={copy.notifications} page={notifPage} pageCount={notificationPages} busy={notifLoading} onPage={fetchUserNotifs} copy={copy} />
+            </div>
+          </section>
         </div>
 
-        <div className="card">
-          <h4>{isEn ? 'Activity' : 'Actividad'}</h4>
-          <div className="kpis">
-            <div className="kpi"><div style={{fontWeight:800, fontSize:'1.3rem'}}>{stats.totalDownloads}</div><div>{isEn ? 'Total downloads' : 'Total descargas'}</div></div>
-            <div className="kpi"><div style={{fontWeight:800, fontSize:'1.3rem'}}>{profile?.subscription?.daysRemaining ?? 0}</div><div>{isEn ? 'Days remaining' : 'Días restantes'}</div></div>
-            <div className="kpi"><div style={{fontWeight:800, fontSize:'1.3rem'}}>—</div><div>{isEn ? 'Top categories' : 'Top categorías'}</div></div>
+        <section className="account-card account-activity" aria-labelledby="account-activity-title" aria-busy={dlLoading}>
+          <div className="account-card-heading">
+            <h2 id="account-activity-title"><FileDownloadOutlined fontSize="small" />{copy.activity}</h2>
           </div>
-
-          {stats.topCategories?.length ? (
-            <ul style={{display:'flex', flexWrap:'wrap', gap:'.5rem', marginTop:'.5rem'}}>
-              {stats.topCategories.map(c => (
-                <li key={c.id} className="chip">{c.name} ({c.count})</li>
-              ))}
-            </ul>
-          ) : null}
-
-          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:'1rem'}}>
-            <h5 style={{margin:0}}>{isEn ? 'Download history' : 'Historial de descargas'}</h5>
-            {dlTotal > DL_PAGE_SIZE && (
-              <div style={{display:'flex', alignItems:'center', gap:'.4rem'}}>
-                <button
-                  className="btn-pill outline"
-                  style={{padding:'.2rem .5rem', fontSize:'.8rem', minWidth:'auto'}}
-                  disabled={dlPage <= 1 || dlLoading}
-                  onClick={() => fetchDownloads(dlPage - 1)}
-                >←</button>
-                <span style={{fontSize:'.8rem', color:'#818199'}}>
-                  {dlPage} / {Math.ceil(dlTotal / DL_PAGE_SIZE)}
-                </span>
-                <button
-                  className="btn-pill outline"
-                  style={{padding:'.2rem .5rem', fontSize:'.8rem', minWidth:'auto'}}
-                  disabled={dlPage >= Math.ceil(dlTotal / DL_PAGE_SIZE) || dlLoading}
-                  onClick={() => fetchDownloads(dlPage + 1)}
-                >→</button>
+          {!loading && (
+            <div className="account-activity-overview">
+              <div className="account-activity-metric">
+                <strong>{Number(stats.totalDownloads || 0).toLocaleString(dateLocale)}</strong>
+                <span>{copy.totalDownloads}</span>
               </div>
-            )}
+              {stats.topCategories?.length > 0 && (
+                <div className="account-categories">
+                  <h3>{copy.topCategories}</h3>
+                  <ul>
+                    {stats.topCategories.map((category) => (
+                      <li key={category.id}>
+                        {isEn ? (category.nameEn || category.name) : category.name}
+                        <span>{category.count}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="account-history-heading">
+            <h3>{copy.downloadHistory}</h3>
+            <AccountPager label={copy.downloadHistory} page={dlPage} pageCount={downloadPages} busy={dlLoading} onPage={fetchDownloads} copy={copy} />
           </div>
-          {dlLoading ? (
-            <p style={{color:'#818199', textAlign:'center', padding:'.5rem 0'}}>{isEn ? 'Loading...' : 'Cargando...'}</p>
-          ) : downloads?.length ? (
-            <ul>
-              {downloads.map((it, index) => (
-                <li key={index} style={{display:'flex', alignItems:'center', gap:'.6rem', justifyContent:'space-between', padding:'.4rem 0', borderBottom:'1px dashed #eee'}}>
-                  <div style={{display:'flex', alignItems:'center', gap:'.6rem'}}>
-                    {it.image ? <img src={imgUrl(it.image)} alt={it.title} style={{width:48, height:48, objectFit:'cover', borderRadius:8}}/> : <div style={{width:48, height:48, background:'#eee', borderRadius:8}}/>}
-                    <div>
-                      <div style={{fontWeight:600}}>{it.title}</div>
-                      <div style={{color:'#818199', fontSize:'.85rem'}}>{new Date(it.downloadedAt).toLocaleString(dateLocale)}</div>
-                    </div>
+          {(loading || dlLoading) && !downloads.length && <p className="account-empty" role="status">{copy.loading}</p>}
+          {!loading && !dlLoading && !downloads.length && <p className="account-empty">{copy.noDownloads}</p>}
+          {downloads.length > 0 && (
+            <ul className="account-downloads">
+              {downloads.map((item, index) => (
+                <li key={[item.id, item.downloadedAt, index].join('-')} className="account-download">
+                  {item.image ? (
+                    <img src={imgUrl(item.image)} alt="" width={48} height={48} loading="lazy" />
+                  ) : (
+                    <span className="account-download-placeholder"><ViewInArOutlined fontSize="small" /></span>
+                  )}
+                  <div className="account-download-details">
+                    <strong>{item.title}</strong>
+                    <time dateTime={item.downloadedAt}>{new Date(item.downloadedAt).toLocaleString(dateLocale)}</time>
                   </div>
-                  <button className="btn-pill outline w-25" onClick={()=>onClickSeeAsset(it.id)}>
-                    {isEn ? 'View' : 'Ver'}
+                  <button className="account-text-button account-row-action" type="button" disabled={Boolean(openingAsset)} onClick={() => onClickSeeAsset(item.id)}>
+                    {openingAsset === item.id ? copy.opening : copy.viewAsset}
+                    <NorthEastRounded />
                   </button>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p style={{color:'#818199'}}>{isEn ? 'No downloads available.' : 'Sin descargas disponibles.'}</p>
           )}
-        </div>
+        </section>
       </div>
 
-        <AssetModal open={modalOpen} onClose={()=>setModalOpen(false)} asset={modalAsset} />
+      <AssetModal open={modalOpen} onClose={() => setModalOpen(false)} asset={modalAsset} />
     </section>
-  )
-}
+  );
+};
 
-export default Account
+export default Account;

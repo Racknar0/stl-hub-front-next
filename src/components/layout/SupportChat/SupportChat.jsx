@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import ArrowOutward from '@mui/icons-material/ArrowOutward'
 import CasinoOutlined from '@mui/icons-material/CasinoOutlined'
 import Close from '@mui/icons-material/Close'
@@ -39,49 +39,73 @@ function getThumbnail(image) {
 }
 
 function CatalogResults({ results, searchHref, prefix, copy, onNavigate }) {
+  const router = useRouter()
+  const warmed = useRef(false)
+  const warmTimer = useRef(null)
   const cards = (Array.isArray(results) ? results : [])
     .filter((item) => typeof item?.title === 'string' && item.title && getAssetHref(prefix, item.slug))
     .slice(0, 3)
+
+  useEffect(() => () => clearTimeout(warmTimer.current), [])
+
+  function warmDetail(href) {
+    if (warmed.current) return
+    clearTimeout(warmTimer.current)
+    warmTimer.current = setTimeout(() => {
+      warmed.current = true
+      router.prefetch(href)
+    }, 250)
+  }
 
   return (
     <>
       {cards.length > 0 && (
         <ul className={styles.catalogResults}>
-          {cards.map((item) => (
-            <li key={item.id ?? item.slug}>
-              <Link
-                href={getAssetHref(prefix, item.slug)}
-                className={styles.catalogCard}
-                prefetch={false}
-                onClick={onNavigate}
-              >
-                <Image
-                  src={getThumbnail(item.image)}
-                  alt=""
-                  width={60}
-                  height={54}
-                  unoptimized
-                  onError={({ currentTarget }) => {
-                    if (currentTarget.getAttribute('src') !== placeholder) currentTarget.src = placeholder
+          {cards.map((item) => {
+            const href = getAssetHref(prefix, item.slug)
+            return (
+              <li key={item.id ?? item.slug}>
+                <Link
+                  href={href}
+                  className={styles.catalogCard}
+                  prefetch={false}
+                  onPointerEnter={(event) => { if (event.pointerType === 'mouse') warmDetail(href) }}
+                  onPointerLeave={() => clearTimeout(warmTimer.current)}
+                  onFocus={() => warmDetail(href)}
+                  onBlur={() => clearTimeout(warmTimer.current)}
+                  onNavigate={() => {
+                    clearTimeout(warmTimer.current)
+                    onNavigate(href, copy.openingModel)
                   }}
-                />
-                <span className={styles.catalogCardText}>
-                  <strong>{item.title}</strong>
-                  <span className={styles.catalogCardMeta}>
-                    <small className={item.isPremium ? styles.premiumBadge : styles.freeBadge}>
-                      {item.isPremium ? 'Premium' : copy.free}
-                    </small>
-                    <span>{copy.model}</span>
+                >
+                  <Image
+                    src={getThumbnail(item.image)}
+                    alt=""
+                    width={60}
+                    height={54}
+                    unoptimized
+                    onError={({ currentTarget }) => {
+                      if (currentTarget.getAttribute('src') !== placeholder) currentTarget.src = placeholder
+                    }}
+                  />
+                  <span className={styles.catalogCardText}>
+                    <strong>{item.title}</strong>
+                    <span className={styles.catalogCardMeta}>
+                      <small className={item.isPremium ? styles.premiumBadge : styles.freeBadge}>
+                        {item.isPremium ? 'Premium' : copy.free}
+                      </small>
+                      <span>{copy.model}</span>
+                    </span>
                   </span>
-                </span>
-                <ArrowOutward fontSize="inherit" />
-              </Link>
-            </li>
-          ))}
+                  <ArrowOutward fontSize="inherit" />
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       )}
       {searchHref && (
-        <Link href={searchHref} prefetch={false} className={styles.moreResults} onClick={onNavigate}>
+        <Link href={searchHref} prefetch={false} className={styles.moreResults} onNavigate={() => onNavigate(searchHref, copy.openingResults)}>
           {cards.length > 0 ? copy.more : copy.open}<ArrowOutward fontSize="inherit" />
         </Link>
       )}
@@ -109,6 +133,9 @@ export default function SupportChat({ open, onOpenChange }) {
   const [failed, setFailed] = useState(null)
   const [greetingReady, setGreetingReady] = useState(false)
   const [problemOpen, setProblemOpen] = useState(false)
+  const [navigationLabel, setNavigationLabel] = useState('')
+  const globalLoading = useStore((state) => state.globalLoading)
+  const setGlobalLoading = useStore((state) => state.setGlobalLoading)
   const transcript = useRef(null)
   const problemMenu = useRef(null)
   const launcher = useRef(null)
@@ -154,6 +181,10 @@ export default function SupportChat({ open, onOpenChange }) {
     if (element) element.scrollTop = element.scrollHeight
   }, [isOpen, greetingReady, messages, pending, failed, problemOpen])
 
+  useEffect(() => {
+    if (!globalLoading) setNavigationLabel('')
+  }, [globalLoading])
+
   function closeChat() {
     onOpenChange(false)
     launcher.current?.focus()
@@ -162,6 +193,15 @@ export default function SupportChat({ open, onOpenChange }) {
   function onNavigate() {
     setProblemOpen(false)
     if (!desktop) onOpenChange(false)
+  }
+
+  function navigateToCatalog(href, label) {
+    if (href !== `${window.location.pathname}${window.location.search}`) {
+      setNavigationLabel(label)
+      setGlobalLoading(true)
+    }
+    setProblemOpen(false)
+    onOpenChange(false)
   }
 
   function showProblem() {
@@ -206,6 +246,7 @@ export default function SupportChat({ open, onOpenChange }) {
 
   return (
     <div className={styles.dock} lang={locale}>
+      <span role="status" className="visually-hidden">{globalLoading ? navigationLabel : ''}</span>
       {isOpen && (
         <section
           id="stl-support-chat"
@@ -264,6 +305,7 @@ export default function SupportChat({ open, onOpenChange }) {
               }
               const replyCopy = Object.hasOwn(supportChat, message.locale) ? supportChat[message.locale] : copy
               const searchHref = getSearchHref(prefix, message.search)
+              const exampleHref = getSearchHref(prefix, { q: replyCopy.search.example })
               const actions = Array.isArray(message.actions) ? message.actions : []
               const links = new Set([
                 ...actions.map((action) => action === 'plans' ? 'premium' : action),
@@ -274,14 +316,14 @@ export default function SupportChat({ open, onOpenChange }) {
                   <LiaPortrait size={27} className={styles.messageAvatar} />
                   <div className={styles.bubble}>
                     <p className={styles.replyText}>{message.text}</p>
-                    <CatalogResults results={message.results} searchHref={searchHref} prefix={prefix} copy={replyCopy.search} onNavigate={onNavigate} />
+                    <CatalogResults results={message.results} searchHref={searchHref} prefix={prefix} copy={replyCopy.search} onNavigate={navigateToCatalog} />
                     {Object.keys(destinations).filter((topic) => links.has(topic) && (topic !== 'models' || !searchHref)).map((topic) => (
-                      <Link key={topic} href={destinations[topic]} className={featuredLinks[topic]} onClick={onNavigate}>
+                      <Link key={topic} href={destinations[topic]} className={featuredLinks[topic]} onNavigate={onNavigate}>
                         {replyCopy.links[topic]}<ArrowOutward fontSize="inherit" />
                       </Link>
                     ))}
                     {actions.includes('ai_search') && (
-                      <Link href={getSearchHref(prefix, { q: replyCopy.search.example, isAi: true })} className={styles.replyAction} prefetch={false} onClick={onNavigate}>
+                      <Link href={exampleHref} className={styles.replyAction} prefetch={false} onNavigate={() => navigateToCatalog(exampleHref, replyCopy.search.openingResults)}>
                         <TipsAndUpdatesOutlined fontSize="inherit" />{replyCopy.search.tryAi}
                       </Link>
                     )}
@@ -322,7 +364,7 @@ export default function SupportChat({ open, onOpenChange }) {
                       key={category}
                       href={getReportHref(prefix, category, pathname)}
                       prefetch={false}
-                      onClick={() => {
+                      onNavigate={() => {
                         setProblemOpen(false)
                         onOpenChange(false)
                       }}

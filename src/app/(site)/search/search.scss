@@ -84,6 +84,15 @@
     width: 100%;
 }
 
+.search-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px 0;
+}
+
 /* Reutiliza estilos de FeatureSection (fcard) */
 /* Reutiliza estilos de FeatureSection (fcard) */
 .fcard {

@@ -4,7 +4,7 @@ export function getSearchHref(prefix, search) {
   const query = typeof search?.q === 'string' ? search.q.trim() : ''
   if (!query) return null
 
-  const params = new URLSearchParams({ q: query, is_ai_search: search.isAi === false ? 'false' : 'true' })
+  const params = new URLSearchParams({ q: query, is_ai_search: 'true' })
   if (search.plan === 'free' || search.plan === 'premium') params.set('plan', search.plan)
   for (const key of ['categories', 'tags', 'order']) {
     const value = Array.isArray(search[key]) ? search[key].join(',') : search[key]

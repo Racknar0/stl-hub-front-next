@@ -18,6 +18,7 @@ import './search.scss';
 
 const SEARCH_EVENT_DEDUPE_MS = 8000;
 const PAGE_SIZE = 48;
+const AI_SEARCH_TIMEOUT_MS = 25_000;
 
 const GRID_GAP_PX = 10;
 const GRID_CARD_HEIGHT_DESKTOP = 450;
@@ -166,6 +167,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const hasSSRData = ssrItemsRef.current !== null && ssrItemsRef.current.length > 0;
   const ssrConsumedRef = useRef(false);  const [items, setItems] = useState(hasSSRData ? ssrItemsRef.current : []);
   const [loading, setLoading] = useState(!hasSSRData);
+  const [searchFailed, setSearchFailed] = useState(false);
   const isEn = resolvedLanguage === 'en';
   const [q, setQ] = useState(initialParams?.q || '');
   const [categories, setCategories] = useState(initialParams?.categories || '');
@@ -205,6 +207,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const isLoadingRef = useRef(false);
   const hasMoreRef = useRef(hasSSRData ? !!initialHasMore : true);
   const cacheRef = useRef({});
+  const queryRequestRef = useRef(null);
   const isInitialRender = useRef(true);
 
   useEffect(() => {
@@ -278,7 +281,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const searchEventKey = useMemo(() => buildSearchEventKey(params), [params]);
   // Reset y carga inicial cuando cambian filtros o resultados de imagen
   useEffect(() => {
+    const controller = new AbortController();
+    queryRequestRef.current = controller;
     cacheRef.current = {};
+    setSearchFailed(false);
     const initPage = Number(initialParams?.pageIndex || 0);
     // Si hay datos SSR sin consumir, restaurarlos en vez de limpiar
     if (hasSSRData && !ssrConsumedRef.current) {
@@ -305,6 +311,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     setIsTransitioning(false);
     isLoadingRef.current = false;
     searchEventIdRef.current = null;
+    return () => controller.abort();
   }, [params.q, params.categories, params.tags, params.order, params.plan, params.is_ai_search, imageSearchResults]);
 
   const trackSearchIfNeeded = useCallback(async (resultCount) => {
@@ -351,8 +358,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   }, []);
 
   const fetchPageData = useCallback((targetPage) => {
-    if (cacheRef.current[targetPage]) {
-      return cacheRef.current[targetPage];
+    const cache = cacheRef.current;
+    const signal = queryRequestRef.current?.signal;
+    if (cache[targetPage]) {
+      return cache[targetPage];
     }
 
     const promise = (async () => {
@@ -382,6 +391,8 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
       const res = await axios.get('/assets/search', {
         params: { ...params, pageIndex: targetPage, pageSize: PAGE_SIZE },
+        signal,
+        ...(params.is_ai_search === 'true' && { timeout: AI_SEARCH_TIMEOUT_MS }),
       });
       const list = (res.data?.items || []).map(a => toDisplayItem(a, resolvedLanguage));
       const sugList = (res.data?.suggestions || []).map(a => toDisplayItem(a, resolvedLanguage));
@@ -400,12 +411,12 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
       };
     })();
 
-    cacheRef.current[targetPage] = promise;
+    cache[targetPage] = promise;
 
     promise.then((data) => {
-      cacheRef.current[targetPage] = data;
-    }).catch((err) => {
-      delete cacheRef.current[targetPage];
+      cache[targetPage] = data;
+    }).catch(() => {
+      delete cache[targetPage];
     });
 
     return promise;
@@ -414,6 +425,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const loadPageReal = useCallback(async (nextPage) => {
     if (isLoadingRef.current) return;
 
+    const signal = queryRequestRef.current?.signal;
     const initPageIndex = Number(initialParams?.pageIndex || 0);
 
     // Si tenemos datos SSR y es la primera carga, no hacer fetch
@@ -442,12 +454,15 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     }
 
     isLoadingRef.current = true;
+    setSearchFailed(false);
     setIsTransitioning(true);
     try {
       await sleep(0);
+      if (signal?.aborted) return;
 
       const dataOrPromise = fetchPageData(nextPage);
       const data = dataOrPromise instanceof Promise ? await dataOrPromise : dataOrPromise;
+      if (signal?.aborted) return;
 
       setItems(data.items);
       setAiFallback(data.aiFallback);
@@ -460,26 +475,32 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
       void trackSearchIfNeeded(data.total);
     } catch (e) {
+      if (signal?.aborted) return;
       console.error(e);
       setItems([]);
       setHasMore(false);
+      setSearchFailed(isAiSearch);
       hasMoreRef.current = false;
     } finally {
-      setIsTransitioning(false);
-      setLoading(false);
-      isLoadingRef.current = false;
+      if (!signal?.aborted) {
+        setIsTransitioning(false);
+        setLoading(false);
+        isLoadingRef.current = false;
+      }
     }
-  }, [trackSearchIfNeeded, initialParams?.pageIndex, hasSSRData, initialAiFallback, initialHasMore, initialTotal, fetchPageData]);
+  }, [trackSearchIfNeeded, initialParams?.pageIndex, hasSSRData, initialAiFallback, initialHasMore, initialTotal, fetchPageData, isAiSearch]);
 
   const handlePageClick = useCallback(async (e, targetPage) => {
     if (e) e.preventDefault();
     if (isTransitioning) return;
     if (targetPage === page) return;
 
+    const signal = queryRequestRef.current?.signal;
     setIsTransitioning(true);
     try {
       const dataOrPromise = fetchPageData(targetPage);
       const data = dataOrPromise instanceof Promise ? await dataOrPromise : dataOrPromise;
+      if (signal?.aborted) return;
 
       setItems(data.items);
       setAiFallback(data.aiFallback);
@@ -496,9 +517,9 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
       void trackSearchIfNeeded(data.total);
     } catch (err) {
-      console.error(err);
+      if (!signal?.aborted) console.error(err);
     } finally {
-      setIsTransitioning(false);
+      if (!signal?.aborted) setIsTransitioning(false);
     }
   }, [page, isTransitioning, fetchPageData, buildPageUrl, trackSearchIfNeeded]);
 
@@ -890,11 +911,23 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
   {/* Loader inline con el mismo estilo que el global */}
   {loading && items.length === 0 ? (
-    <div style={{display:'flex',justifyContent:'center',padding:'14px 0'}}>
+    <div className="search-feedback" role="status">
       <Spinner />
+      {isAiSearch && <span>{isEn ? 'Searching for models with AI…' : 'Buscando modelos con IA…'}</span>}
     </div>
   ) : null}
-  {!loading && items.length === 0 ? (
+  {searchFailed && !loading && (
+    <div className="search-feedback" role="status">
+      <span>{isEn ? 'AI search did not respond. Try again.' : 'La búsqueda con IA no respondió. Intenta de nuevo.'}</span>
+      <Button type="button" variant="cyan" onClick={() => {
+        setLoading(true);
+        void loadPageReal(initPageIndex);
+      }}>
+        {isEn ? 'Retry' : 'Reintentar'}
+      </Button>
+    </div>
+  )}
+  {!loading && !searchFailed && items.length === 0 ? (
     <div style={{ textAlign: 'center', padding: '24px 0' }}>
       <p>{t('search.empty')}</p>
       {!token && (

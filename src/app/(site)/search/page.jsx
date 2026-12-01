@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { cache, Suspense } from 'react';
 import SearchClient from './searchClient';
 import { headers } from 'next/headers';
 import styles from './searchLoading.module.scss';
@@ -21,7 +21,35 @@ function getApiBase() {
   return (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3001').replace(/\/$/, '');
 }
 
-async function fetchSearchSSR(params) {
+function readSearchParams(sp) {
+  return {
+    q: sp?.q || '',
+    categories: sp?.categories || '',
+    tags: sp?.tags || '',
+    order: sp?.order || '',
+    plan: sp?.plan || '',
+    is_ai_search: sp?.is_ai_search || '',
+    image_search: sp?.image_search || '',
+    pageIndex: String(Math.max(0, parseInt(String(sp?.pageIndex ?? '0'), 10) || 0)),
+  };
+}
+
+function isAiSearchMode(params) {
+  return Boolean(params.q && params.is_ai_search !== 'false');
+}
+
+const fetchSearchUrl = cache(async (url) => {
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    if (process.env.NODE_ENV !== 'production') console.warn('[search SSR] fetch error', e?.message);
+    return null;
+  }
+});
+
+function fetchSearchSSR(params) {
   const apiBase = getApiBase();
   const url = new URL(`${apiBase}/api/assets/search`);
 
@@ -31,20 +59,13 @@ async function fetchSearchSSR(params) {
   if (params.order) url.searchParams.set('order', params.order);
   if (params.plan) url.searchParams.set('plan', params.plan);
   
-  const sendAi = params.q ? (params.is_ai_search !== 'false') : false;
+  const sendAi = isAiSearchMode(params);
   url.searchParams.set('is_ai_search', sendAi ? 'true' : 'false');
   
   url.searchParams.set('pageIndex', String(params.pageIndex || '0'));
   url.searchParams.set('pageSize', String(PAGE_SIZE));
 
-  try {
-    const res = await fetch(url.toString(), { cache: 'no-store' });
-    if (!res.ok) return null;
-    return res.json();
-  } catch (e) {
-    if (process.env.NODE_ENV !== 'production') console.warn('[search SSR] fetch error', e?.message);
-    return null;
-  }
+  return fetchSearchUrl(url.toString());
 }
 
 function formatLabel(val) {
@@ -159,29 +180,19 @@ function SearchSuspenseFallback({ isEn }) {
 }
 
 export async function generateMetadata({ searchParams }) {
-  const sp = await searchParams;
-  const pageIndexNumber = Math.max(0, parseInt(String(sp?.pageIndex ?? '0'), 10) || 0);
-  const params = {
-    q: sp?.q || '',
-    categories: sp?.categories || '',
-    tags: sp?.tags || '',
-    order: sp?.order || '',
-    plan: sp?.plan || '',
-    is_ai_search: sp?.is_ai_search || '',
-    image_search: sp?.image_search || '',
-    pageIndex: String(pageIndexNumber),
-  };
+  const params = readSearchParams(await searchParams);
+  const pageIndexNumber = Number(params.pageIndex);
 
   const requestLanguage = await getRequestLanguage();
   const isEn = requestLanguage === 'en';
 
-  // Fetch para obtener el total de resultados (para la meta description)
-  const data = await fetchSearchSSR(params);
+  const isAiSearch = isAiSearchMode(params);
+  const isImageSearch = params.image_search === 'true';
+  // La búsqueda IA y visual conservan noindex sin repetir la consulta para metadata.
+  const data = isAiSearch || isImageSearch ? null : await fetchSearchSSR(params);
   const total = Number(data?.total || 0);
   const pageItemsCount = Array.isArray(data?.items) ? data.items.length : 0;
   const isAiFallback = data?.aiFallback === true;
-  const isAiSearch = params.q ? (params.is_ai_search !== 'false') : false;
-  const isImageSearch = params.image_search === 'true';
   const isFirstPage = pageIndexNumber === 0;
 
   const title = buildTitle(params, isEn);
@@ -254,24 +265,9 @@ export async function generateMetadata({ searchParams }) {
 
 export default async function Page({ searchParams }) {
   const requestLanguage = await getRequestLanguage();
-
-  const sp = await searchParams;
-  const params = {
-    q: sp?.q || '',
-    categories: sp?.categories || '',
-    tags: sp?.tags || '',
-    order: sp?.order || '',
-    plan: sp?.plan || '',
-    is_ai_search: sp?.is_ai_search || '',
-    image_search: sp?.image_search || '',
-    pageIndex: sp?.pageIndex || '0',
-  };
-
-  // Skip SSR fetch for image searches (those rely on Zustand client state)
-  let ssrData = null;
-  if (params.image_search !== 'true') {
-    ssrData = await fetchSearchSSR(params);
-  }
+  const params = readSearchParams(await searchParams);
+  // El buscador interactivo puede montar y mostrar su carga mientras consulta el catálogo.
+  const ssrData = isAiSearchMode(params) || params.image_search === 'true' ? null : await fetchSearchSSR(params);
 
   const initialItems = ssrData?.items || [];
   const initialTotal = ssrData?.total || 0;
