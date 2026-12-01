@@ -211,11 +211,8 @@ export default function SupportChat({ open, onOpenChange }) {
           </div>
 
           <form className={styles.composer} onSubmit={submit}>
-            <div className={styles.composerRow}>
-              <input aria-label={copy.placeholder} aria-describedby="stl-support-chat-history" placeholder={copy.placeholder} value={input} maxLength={500} onChange={(event) => setInput(event.target.value)} />
-              <button type="submit" aria-label={copy.send} disabled={pending || !input.trim()}><SendRounded fontSize="small" /></button>
-            </div>
-            <p id="stl-support-chat-history">{copy.historyNotice}</p>
+            <input aria-label={copy.placeholder} placeholder={copy.placeholder} value={input} maxLength={500} onChange={(event) => setInput(event.target.value)} />
+            <button type="submit" aria-label={copy.send} disabled={pending || !input.trim()}><SendRounded fontSize="small" /></button>
           </form>
         </section>
       )}
