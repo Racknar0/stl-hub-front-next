@@ -9,7 +9,6 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import LanguageOverlay from '../../common/LanguageOverlay/LanguageOverlay'
 import StickyNote from '../../common/StickyNote';
 import VantaBackground from '../VantaBackground/VantaBackground'
-import SplashCursor from '../SplashCursor/SplashCursor'
 import GlobalLoader from '../../common/GlobalLoader/GlobalLoader'
 import SupportChat from '../SupportChat/SupportChat'
 
@@ -82,12 +81,7 @@ const Layout = ({ children }) => {
       </Suspense>
 
       {/* Ambient Background */}
-      {!isDashboard && !isMobile && (
-        <>
-          <VantaBackground />
-          <SplashCursor />
-        </>
-      )}
+      {!isDashboard && !isMobile && <VantaBackground />}
 
       {/* Overlay de idioma (primera visita) */}
       {showLanguageOverlay && <LanguageOverlay />}
