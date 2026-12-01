@@ -16,10 +16,12 @@ import MailOutline from '@mui/icons-material/MailOutline'
 import CardGiftcardOutlined from '@mui/icons-material/CardGiftcardOutlined'
 import NotificationsNone from '@mui/icons-material/NotificationsNone'
 import RateReviewOutlined from '@mui/icons-material/RateReviewOutlined'
+import ChatOutlined from '@mui/icons-material/ChatOutlined'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import Menu from '@mui/icons-material/Menu'
 import Close from '@mui/icons-material/Close'
 import HttpService from '@/services/HttpService'
+import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import './Sidebar.scss'
 
 const groups = [
@@ -40,6 +42,7 @@ const groups = [
     { label: 'Publicidad', href: '/dashboard?tab=campaigns', tab: 'campaigns', icon: CampaignOutlined },
     { label: 'Códigos regalo', href: '/dashboard?tab=gift-codes', tab: 'gift-codes', icon: CardGiftcardOutlined },
     { label: 'Opiniones', href: '/dashboard/opiniones', icon: RateReviewOutlined, reviews: true },
+    { label: 'Conversaciones de Lía', labelEn: 'Lía conversations', href: '/dashboard/conversaciones', icon: ChatOutlined },
   ] },
   { label: 'Sistema', items: [
     { label: 'Notificaciones', href: '/dashboard/notifications', icon: NotificationsNone, notifications: true },
@@ -53,6 +56,7 @@ function SidebarContents() {
   const [pendingReviews, setPendingReviews] = useState(0)
   const pathname = usePathname()
   const params = useSearchParams()
+  const lang = useResolvedLanguage()
 
   useEffect(() => {
     let mounted = true
@@ -83,7 +87,7 @@ function SidebarContents() {
       <li key={item.href}>
         <Link href={item.href} className={`item${active ? ' is-active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => setOpen(false)}>
           <Icon className="nav-icon" aria-hidden="true" />
-          <span>{item.label}</span>
+          <span>{lang === 'en' && item.labelEn ? item.labelEn : item.label}</span>
           {item.notifications && hasUnread && <span className="notif-dot" aria-label="Hay notificaciones sin leer" />}
           {item.reviews && pendingReviews > 0 && <span className="notif-dot" aria-label={`${pendingReviews} opiniones pendientes de aprobar`} title={`${pendingReviews} pendientes`} />}
         </Link>

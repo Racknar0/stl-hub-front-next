@@ -11,6 +11,7 @@ import StickyNote from '../../common/StickyNote';
 import VantaBackground from '../VantaBackground/VantaBackground'
 import SplashCursor from '../SplashCursor/SplashCursor'
 import GlobalLoader from '../../common/GlobalLoader/GlobalLoader'
+import SupportChat from '../SupportChat/SupportChat'
 
 /**
  * Apaga el loader global cuando la ruta termina de cambiar.
@@ -34,6 +35,7 @@ function RouteChangeLoaderReset() {
 
 const Layout = ({ children }) => {
   const [hydrated, setHydrated] = useState(false)
+  const [chatOpen, setChatOpen] = useState(null)
   const token = useStore((s) => s.token)
   const hydrateToken = useStore((s) => s.hydrateToken)
   const hydrateLanguage = useStore((s) => s.hydrateLanguage)
@@ -90,11 +92,12 @@ const Layout = ({ children }) => {
       {/* Overlay de idioma (primera visita) */}
       {showLanguageOverlay && <LanguageOverlay />}
 
-      <Header />
+      <Header onOpenSupport={!isDashboard ? () => setChatOpen(true) : undefined} />
       <main className="app-main">{children}</main>
 
       {!isDashboard && <SubscribeBar />}
       {!isDashboard && <Footer />}
+      {!isDashboard && <SupportChat open={chatOpen} onOpenChange={setChatOpen} />}
     </div>
   )
 }
