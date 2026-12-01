@@ -125,6 +125,19 @@
   margin-bottom: 0.55rem;
 }
 
+.account-notification-heading {
+  flex-wrap: wrap;
+
+  h2 {
+    flex: none;
+    max-width: 100%;
+  }
+
+  .account-cases-button {
+    margin-inline-start: auto;
+  }
+}
+
 .account-button {
   display: inline-flex;
   flex: none;
@@ -543,6 +556,10 @@
 
 @media (max-width: 890px) {
   .account-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 420px) {
+  .account-notification-heading h2 svg { display: none; }
 }
 
 @media (max-width: 380px) {
