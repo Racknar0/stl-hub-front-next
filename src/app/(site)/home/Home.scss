@@ -14,11 +14,14 @@
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background: radial-gradient(ellipse at 0 0, #291344, transparent 24%),
+    background: radial-gradient(ellipse at 50% 0, rgba(118, 101, 228, 0.18), transparent 66%),
+      radial-gradient(ellipse at 0 0, #291344, transparent 24%),
       radial-gradient(ellipse at 100% 0, #241441, transparent 24%), #101225;
-    padding-block: clamp(1.5rem, 1.7vw, 2.35rem);
+    border-block: 1px solid rgba(139, 121, 236, 0.42);
+    box-shadow: 0 6px 22px rgba(6, 9, 25, 0.3);
+    padding-block: clamp(4rem, 4.8vw, 5.7rem);
 
-    // Cada extremo conserva la escala del plano al reducir la altura.
+    // Los extremos del plano conservan sus proporciones al escalar con la franja.
     &::before,
     &::after {
       content: '';
@@ -143,6 +146,10 @@
   }
 
   @media (max-width: 620px) {
+    .freebies-showcase-panel {
+      padding-block: 3rem;
+    }
+
     .freebies-showcase-panel::before,
     .freebies-showcase-panel::after {
       opacity: 0.42;
