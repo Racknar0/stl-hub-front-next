@@ -154,6 +154,7 @@ export default function BatchTable() {
   const [qrReviewRow, setQrReviewRow] = useState(null)
   const [rejectedQrReview, setRejectedQrReview] = useState([])
   const [qrBlockedDialogOpen, setQrBlockedDialogOpen] = useState(false)
+  const [qrBlockedReviewId, setQrBlockedReviewId] = useState(null)
   const [qrFocus, setQrFocus] = useState(null)
   const handledQrFocusRef = useRef(null)
   const qrUpdateSequenceRef = useRef(0)
@@ -174,6 +175,21 @@ export default function BatchTable() {
     }))
   }, [])
   const [toast, setToast] = useState({ open: false, msg: '', type: 'info' })
+
+  useEffect(() => {
+    if (qrBlockedReviewId == null || qrReviewRow?.id !== qrBlockedReviewId) return
+    if (rejectedQrReview.some((item) => Number(item.itemId) === qrBlockedReviewId)) return
+
+    const next = rejectedQrReview
+      .map((item) => rows.find((row) => row.id === Number(item.itemId)))
+      .find(Boolean)
+    setQrBlockedReviewId(next?.id ?? null)
+    setQrReviewRow(next ?? null)
+    if (!next && rejectedQrReview.length > 0) setQrBlockedDialogOpen(true)
+    if (!next && rejectedQrReview.length === 0) {
+      setToast({ open: true, msg: qrText.uploadReady, type: 'success' })
+    }
+  }, [qrBlockedReviewId, qrReviewRow?.id, rejectedQrReview, rows, qrText])
   const [cuentas, setCuentas] = useState([]) // Fetch MEGA accounts logic needed
   const [isRefreshingAccounts, setIsRefreshingAccounts] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
@@ -2837,7 +2853,15 @@ export default function BatchTable() {
               return (
                 <Box key={item.itemId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
                   <Typography sx={{ flex: 1 }}>{row?.nombre || `Modelo #${item.itemId}`} · {item.pending || 0} por revisar · {item.status}</Typography>
-                  {row && <Button onClick={() => { setQrBlockedDialogOpen(false); setQrReviewRow(row) }}>Revisar</Button>}
+                  {row && (
+                    <Button onClick={() => {
+                      setQrBlockedDialogOpen(false)
+                      setQrBlockedReviewId(row.id)
+                      setQrReviewRow(row)
+                    }}>
+                      Revisar
+                    </Button>
+                  )}
                 </Box>
               )
             })}
@@ -2851,7 +2875,14 @@ export default function BatchTable() {
           row={qrReviewRow}
           http={http}
           makeUploadsUrl={makeUploadsUrl}
-          onClose={() => setQrReviewRow(null)}
+          pendingOnly={qrBlockedReviewId === qrReviewRow.id}
+          onClose={() => {
+            setQrReviewRow(null)
+            if (qrBlockedReviewId === qrReviewRow.id) {
+              setQrBlockedReviewId(null)
+              setQrBlockedDialogOpen(rejectedQrReview.length > 0)
+            }
+          }}
           onReviewChange={handleQrReviewChange}
         />
       )}

@@ -6,7 +6,7 @@ import {
   DialogContent, DialogTitle, Stack, Typography,
 } from '@mui/material'
 
-export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onReviewChange }) {
+export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onReviewChange, pendingOnly = false }) {
   const [review, setReview] = useState(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -96,7 +96,13 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
     }
   }
 
-  const images = Array.isArray(review?.images) ? review.images.filter((image) => image.findings?.length) : []
+  const reviewImages = Array.isArray(review?.images) ? review.images : []
+  const images = pendingOnly && review?.status !== 'review' ? [] : reviewImages
+    .map((image) => pendingOnly ? {
+      ...image,
+      findings: image.findings?.filter((finding) => finding.decision == null),
+    } : image)
+    .filter((image) => image.findings?.length)
   return (
     <Dialog open onClose={saving ? undefined : onClose} maxWidth="md" fullWidth>
       <DialogTitle>Revisión de QR · {row.nombre}</DialogTitle>

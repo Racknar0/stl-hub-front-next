@@ -1,5 +1,6 @@
 const es = {
   batchQr: {
+    uploadReady: 'Revisión QR completada. Pulsa «Confirmar y Subir al Worker» para enviar los modelos pendientes.',
     label: 'Revisión QR',
     ok: 'OK',
     review: 'Por revisar',

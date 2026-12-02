@@ -1,5 +1,6 @@
 const en = {
   batchQr: {
+    uploadReady: 'QR review complete. Select Confirm and Upload to queue the remaining models.',
     label: 'QR review',
     ok: 'OK',
     review: 'To review',
