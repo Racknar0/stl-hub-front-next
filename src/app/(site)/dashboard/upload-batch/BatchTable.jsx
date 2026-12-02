@@ -8,6 +8,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Box, Dialog, Snackbar, Alert, Typography, Button, IconButton, Tooltip } from '@mui/material'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
 import HttpService from '@/services/HttpService'
+import { useI18n } from '@/i18n'
 import { successAlert } from '@/helpers/alerts'
 
 // ─── Componentes propios ───
@@ -22,6 +23,7 @@ import BatchFooter from './components/BatchFooter'
 import ScpUploadDialog from './components/ScpUploadDialog'
 import SimilaritySidebar from './components/SimilaritySidebar'
 import QrReviewDialog from './components/QrReviewDialog'
+import QrReviewNavigation, { getQrReviewGroup } from './components/QrReviewNavigation'
 import BrushPanel from './components/BrushPanel'
 import { brushKey, rowHasBrush } from './brush'
 
@@ -146,15 +148,25 @@ const getSemanticClustered = (items) => {
 }
 
 export default function BatchTable() {
+  const { get } = useI18n()
+  const qrText = get('batchQr')
   const [rows, setRows] = useState([])
   const [qrReviewRow, setQrReviewRow] = useState(null)
   const [rejectedQrReview, setRejectedQrReview] = useState([])
   const [qrBlockedDialogOpen, setQrBlockedDialogOpen] = useState(false)
+  const [qrFocus, setQrFocus] = useState(null)
+  const handledQrFocusRef = useRef(null)
+  const qrUpdateSequenceRef = useRef(0)
+  const qrRowUpdatesRef = useRef(new Map())
   const handleQrReviewChange = useCallback((id, review) => {
-    setRows((current) => current.map((row) => row.id === id ? {
-      ...row,
-      qrReview: { status: review.status, pending: review.pending, corrected: review.corrected },
-    } : row))
+    const { status, pending, corrected } = review
+    qrRowUpdatesRef.current.set(id, ++qrUpdateSequenceRef.current)
+    setRows((current) => current.map((row) => {
+      if (row.id !== id) return row
+      if (row.qrReview?.status === status && row.qrReview?.pending === pending &&
+          row.qrReview?.corrected === corrected) return row
+      return { ...row, qrReview: { status, pending, corrected } }
+    }))
     setRejectedQrReview((current) => current.flatMap((item) => {
       if (Number(item.itemId) !== Number(id)) return [item]
       if (review.status === 'ready' && !review.pending) return []
@@ -577,6 +589,55 @@ export default function BatchTable() {
   })
 
   const virtualItems = virtualizer.getVirtualItems()
+
+  const qrGroups = useMemo(() => {
+    const groups = { ok: [], review: [], confirmed: [], analyzing: [] }
+    if (!reviewMode) return groups
+    for (const row of reviewRows) {
+      const group = getQrReviewGroup(row.qrReview)
+      if (group) groups[group].push(row.id)
+    }
+    return groups
+  }, [reviewMode, reviewRows])
+
+  const jumpToQrGroup = useCallback((group) => {
+    const ids = qrGroups[group]
+    if (!ids.length) return
+
+    const matches = new Set(ids)
+    const visibleMatches = visibleEntries.filter(({ row }) => matches.has(row.id))
+    const anchor = qrFocus?.group === group
+      ? visibleEntries.findIndex(({ row }) => row.id === qrFocus.id)
+      : -1
+    const next = visibleMatches.find(({ visibleIndex }) => visibleIndex > anchor)
+    if (visibleMatches.length < ids.length) setSummaryFilter('all')
+    setQrFocus({ group, id: next?.row.id ?? visibleMatches[0]?.row.id ?? ids[0] })
+  }, [qrGroups, qrFocus, visibleEntries])
+
+  const qrFocusIndex = qrFocus
+    ? visibleEntries.findIndex(({ row }) => row.id === qrFocus.id)
+    : -1
+  const qrFocusRendered = virtualItems.some(({ index }) => index === qrFocusIndex)
+
+  useEffect(() => {
+    if (!reviewMode || qrFocusIndex < 0 || handledQrFocusRef.current === qrFocus) return
+    virtualizer.scrollToIndex(qrFocusIndex, { align: 'center', behavior: 'auto' })
+  }, [reviewMode, qrFocus, qrFocusIndex, virtualizer])
+
+  const qrScrollInProgress = virtualizer.isScrolling
+  useEffect(() => {
+    if (!reviewMode || !qrFocusRendered || qrScrollInProgress ||
+        handledQrFocusRef.current === qrFocus) return undefined
+    // Esperar a que la fila deje de moverse mientras el virtualizador corrige su altura.
+    const frame = requestAnimationFrame(() => {
+      if (virtualizer.isScrolling) return
+      const button = reviewScrollRef.current?.querySelector('button[data-qr-item-id="' + qrFocus.id + '"]')
+      if (!button) return
+      button.focus({ preventScroll: true })
+      handledQrFocusRef.current = qrFocus
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [reviewMode, qrFocus, qrFocusRendered, qrScrollInProgress, virtualizer])
 
   const visibleColumnCount = reviewMode ? 2 : 6
 
@@ -1084,6 +1145,7 @@ export default function BatchTable() {
 
   const fetchQueue = async ({ forceBackendDraft = false } = {}) => {
      try {
+       const qrSequenceAtRequest = qrUpdateSequenceRef.current
        const res = await http.getData('/batch-imports')
        if (res.data?.success && res.data?.items) {
           // Filter out any items that were optimistically deleted or successfully confirmed deleted to prevent lag/cache reinsertions
@@ -1100,6 +1162,11 @@ export default function BatchTable() {
                const existing = existingMap.get(item.id)
                const estadoDB = mapEstado(item.status)
                const backendRow = mapBackendItemToRow(item)
+               // Un GET en vuelo puede haber leído el resumen anterior a la decisión del diálogo.
+               if (existing && qrRowUpdatesRef.current.get(item.id) > qrSequenceAtRequest &&
+                   backendRow.qrReview != null) {
+                 backendRow.qrReview = existing.qrReview
+               }
                
                // Preservar ediciones locales si sigue en borrador
                if (!forceBackendDraft && existing && existing.estado === 'borrador' && estadoDB === 'borrador') {
@@ -1120,7 +1187,7 @@ export default function BatchTable() {
                    ...existing,
                    error: String(item.error || '').trim(),
                    similarResults: item.similarResults ?? existing?.similarResults ?? null,
-                   qrReview: item.qrReview ?? existing?.qrReview ?? null,
+                   qrReview: backendRow.qrReview ?? existing.qrReview ?? null,
                    categorias: localCats.length > 0 ? localCats : backendCats,
                    tags: localTags.length > 0 ? localTags : backendTags,
                    description: localDescription || backendDescription,
@@ -1949,9 +2016,10 @@ export default function BatchTable() {
   }, [reviewMode, handleRemoverFila])
 
   useEffect(() => {
-    if (!reviewMode) return
+    if (!reviewMode || qrReviewRow) return
 
     const onKeyDown = (ev) => {
+      if (ev.target?.closest?.('[data-qr-control]')) return
       const tag = String(ev?.target?.tagName || '').toLowerCase()
       const isEditable = Boolean(ev?.target?.isContentEditable) || ['input', 'textarea', 'select'].includes(tag)
       if (isEditable) return
@@ -1976,7 +2044,7 @@ export default function BatchTable() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [reviewMode, moveReviewFocus, deleteFocusedReviewItem, applyBrushToRow])
+  }, [reviewMode, qrReviewRow, moveReviewFocus, deleteFocusedReviewItem, applyBrushToRow])
 
   const handleRetryWithOtherProxy = async (row) => {
     const id = Number(row?.id || 0)
@@ -2724,6 +2792,8 @@ export default function BatchTable() {
         cuentas={cuentas}
         distributionAccountIds={distributionAccountIds}
         similaritySelectedId={similaritySelectedId}
+        qrFocusedId={qrFocus?.id}
+        qrText={qrText}
         handleNombreChange={handleNombreChange}
         handleNombreEnChange={handleNombreEnChange}
         handleDescriptionChange={handleDescriptionChange}
@@ -2840,6 +2910,9 @@ export default function BatchTable() {
         precalcStatus={precalcStatus}
         onStartPrecalculate={handleStartPrecalculate}
         onStopPrecalculate={handleStopPrecalculate}
+        qrNavigation={reviewMode && (
+          <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} />
+        )}
       />
 
       {/* ═══════════ DELETE SIDEBAR ALERTS ═══════════ */}

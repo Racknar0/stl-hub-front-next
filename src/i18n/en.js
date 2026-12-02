@@ -1,4 +1,17 @@
 const en = {
+  batchQr: {
+    label: 'QR review',
+    ok: 'OK',
+    review: 'To review',
+    confirmed: 'Confirmed',
+    analyzing: 'Analyzing',
+    confirmedRow: 'Confirmed',
+    error: 'Error',
+    okHint: 'Models that passed QR review and do not need blurring.',
+    reviewHint: 'Models with unresolved findings or a scan error.',
+    confirmedHint: 'Ready models with at least one QR code scheduled for blurring on publish.',
+    jumpHint: 'Go to the next model in this group.',
+  },
   header: {
     homeAria: 'STL HUB home',
     explore: 'Explore',

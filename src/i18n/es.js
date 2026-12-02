@@ -1,4 +1,17 @@
 const es = {
+  batchQr: {
+    label: 'Revisión QR',
+    ok: 'OK',
+    review: 'Por revisar',
+    confirmed: 'Confirmados',
+    analyzing: 'En análisis',
+    confirmedRow: 'Confirmado',
+    error: 'Error',
+    okHint: 'Modelos que ya pasaron la revisión QR y no requieren desenfoque.',
+    reviewHint: 'Modelos con avisos pendientes o con un error de análisis.',
+    confirmedHint: 'Modelos listos que tienen al menos un QR programado para desenfocar al publicar.',
+    jumpHint: 'Ir al siguiente modelo de este grupo.',
+  },
   header: {
     homeAria: 'STL HUB inicio',
     explore: 'Explorar',

@@ -39,6 +39,7 @@ export default function SimilaritySidebar({
   precalcStatus,
   onStartPrecalculate,
   onStopPrecalculate,
+  qrNavigation,
 }) {
   // Similares con todas sus fotos desplegadas (clic en "+N")
   const [expandedAssetIds, setExpandedAssetIds] = React.useState(() => new Set())
@@ -61,6 +62,9 @@ export default function SimilaritySidebar({
           bgcolor: 'rgba(29, 30, 38, 0.95)',
           border: '1px solid rgba(0,180,216,0.55)',
           borderRadius: 3,
+          flexWrap: 'wrap',
+          rowGap: 0.5,
+          maxWidth: 'calc(100vw - 84px)',
           boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
           p: 0.4,
         }}
@@ -80,6 +84,11 @@ export default function SimilaritySidebar({
             <SwapHorizIcon fontSize="small" />
           </IconButton>
         </Tooltip>
+        {qrNavigation && (
+          <Box sx={{ pl: 0.75, borderLeft: '1px solid rgba(148,163,184,0.35)' }}>
+            {qrNavigation}
+          </Box>
+        )}
       </Stack>
     )
   }
@@ -156,6 +165,14 @@ export default function SimilaritySidebar({
         </Stack>
       }
     >
+      {qrNavigation && (
+        <Box sx={{
+          position: 'sticky', top: 0, zIndex: 1, bgcolor: '#1d1e26', px: 1, py: 0.75, mb: 0.75,
+          borderBottom: '1px solid rgba(148, 163, 184, 0.22)',
+        }}>
+          {qrNavigation}
+        </Box>
+      )}
       {/* Progreso del pre-cálculo siempre visible (los botones de arriba se ocultan sin hover) */}
       {precalcStatus?.running && (
         <Typography variant="caption" sx={{ display: 'block', px: 1, mb: 0.75, color: '#60a5fa', fontWeight: 700 }}>

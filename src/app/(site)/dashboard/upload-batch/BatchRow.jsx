@@ -44,6 +44,8 @@ const BatchRow = React.memo(function BatchRow({
     sequenceLabel = '',
     reviewMode = false,
     isSimilarityFocused = false,
+    isQrFocused = false,
+    qrText,
     categoriesCatalog = [],
     tagsCatalog = [],
     cuentas = [],
@@ -143,6 +145,17 @@ const BatchRow = React.memo(function BatchRow({
     const isBrushed = rowHasBrush(row, brushCatKeys, brushTagKeys);
     const actionsCellBg = isBrushed ? 'rgba(168, 85, 247, 0.32)' : undefined;
     const pesoLabel = `${(Number(row.pesoMB || 0) / 1024).toFixed(2)} GB`;
+    const qrReview = row.qrReview;
+    let qrStatusLabel;
+    if (reviewMode && qrReview) {
+        const { status, pending, corrected } = qrReview;
+        if (status === 'pending' || status === 'scanning') qrStatusLabel = qrText.analyzing;
+        else if (status === 'error') qrStatusLabel = qrText.error;
+        else if (pending > 0) qrStatusLabel = pending + ' ' + qrText.review.toLowerCase();
+        else if (status === 'ready') qrStatusLabel = corrected > 0 ? qrText.confirmedRow : qrText.ok;
+        else qrStatusLabel = qrText.review;
+    }
+
 
     const brushButton = (
         <Tooltip title={isBrushed ? 'Quitar pincel de esta fila' : 'Aplicar pincel a esta fila'} placement="right">
@@ -177,9 +190,11 @@ const BatchRow = React.memo(function BatchRow({
                     backgroundColor: isSimilarityFocused
                         ? `${focusedBg} !important`
                         : `${baseRowBg} !important`,
-                    boxShadow: isSimilarityFocused
-                        ? 'inset 4px 0 0 rgba(34, 211, 238, 0.95), inset 0 0 0 1px rgba(34, 211, 238, 0.45)'
-                        : 'none',
+                    boxShadow: isQrFocused
+                        ? 'inset 4px 0 0 #facc15, inset 0 0 0 1px rgba(250, 204, 21, 0.5)'
+                        : isSimilarityFocused
+                            ? 'inset 4px 0 0 rgba(34, 211, 238, 0.95), inset 0 0 0 1px rgba(34, 211, 238, 0.45)'
+                            : 'none',
                     transition:
                         'background-color 160ms ease, box-shadow 160ms ease',
                     '&:hover': {
@@ -315,19 +330,18 @@ const BatchRow = React.memo(function BatchRow({
                             Similares
                         </Button>
 
-                        {row.qrReview && (
+                        {qrReview && (
                             <Button
                                 size="small"
-                                variant="outlined"
-                                color={row.qrReview.status === 'error' ? 'error' : row.qrReview.pending > 0 ? 'warning' : 'info'}
+                                variant={isQrFocused ? 'contained' : 'outlined'}
+                                color={isQrFocused || qrReview.pending > 0 ? 'warning' : qrReview.status === 'error' ? 'error' : 'info'}
+                                data-qr-control
+                                data-qr-item-id={row.id}
+                                aria-label={row.nombre + ' · QR · ' + qrStatusLabel}
                                 onClick={() => onOpenQrReview(row)}
                                 sx={{ mt: 0.5, textTransform: 'none', whiteSpace: 'nowrap' }}
                             >
-                                {row.qrReview.status === 'error' ? 'QR: error' :
-                                    row.qrReview.status === 'scanning' ? 'QR: analizando' :
-                                    row.qrReview.status === 'pending' ? 'QR: pendiente' :
-                                    row.qrReview.pending > 0 ? `QR: ${row.qrReview.pending} por revisar` :
-                                    row.qrReview.status === 'ready' ? 'QR: revisado' : 'QR: revisar'}
+                                QR · {qrStatusLabel}
                             </Button>
                         )}
 

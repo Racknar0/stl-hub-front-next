@@ -27,6 +27,8 @@ export default function BatchDataTable({
   cuentas,
   distributionAccountIds,
   similaritySelectedId,
+  qrFocusedId,
+  qrText,
   // ─── Handlers de BatchRow ───
   handleNombreChange,
   handleNombreEnChange,
@@ -123,6 +125,8 @@ export default function BatchDataTable({
                 sequenceLabel={`${visibleIndex + 1}/${visibleEntries.length}`}
                 reviewMode={reviewMode}
                 isSimilarityFocused={Number(row?.id || 0) > 0 && Number(row?.id || 0) === Number(similaritySelectedId || 0)}
+                isQrFocused={reviewMode && row.id === qrFocusedId}
+                qrText={qrText}
                 categoriesCatalog={categoriesCatalog}
                 tagsCatalog={tagsCatalog}
                 cuentas={cuentas}
