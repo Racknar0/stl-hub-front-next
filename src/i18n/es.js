@@ -69,6 +69,13 @@ const es = {
     }
   },
   home: {
+    freebies: {
+      title: "Descargas gratuitas de hoy",
+      description: "Baraja la selección. Los modelos cambian cada día.",
+      shuffle: "Barajar selección de hoy",
+      catalog: "Explorar todos los modelos 3D gratis",
+      loading: "Cargando…",
+    },
     latest: {
       title: 'Recién llegados',
       subtitle: 'Explora los últimos modelos agregados',

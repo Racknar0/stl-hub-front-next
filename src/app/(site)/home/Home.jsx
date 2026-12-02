@@ -343,51 +343,28 @@ const Home = ({ lang, initialLatest, initialTop, initialFree, initialCategories,
       {/* <GlobalLoader /> */}
       <Hero lang={lang} />
 
-      {/* Sección Unificada de Descargas Gratuitas / Minijuego */}
-      <section className="home-freebies-showcase-section">
-        <div className="container-narrow" style={{ maxWidth: '97%' }}>
+      <section className="home-freebies-showcase-section" aria-labelledby="home-freebies-title">
+        <div className="container-narrow freebies-showcase-container">
           <div className="freebies-showcase-panel">
-            {/* Cabecera con el banner separador */}
-            <div className="freebies-showcase-header">
-              <img
-                src={isEn ? "/separador-en.png" : "/separador.png"}
-                alt={isEn ? "Free 3D STL Downloads Every Day" : "Descargas Gratuitas Diferentes Todos Los Días"}
-                className="freebies-header-banner"
-                loading="eager"
-              />
-            </div>
-
-            {/* Contenido limpio e interactivo del juego de dados */}
             <div className="freebies-game-body">
-              <span className="game-dice-icon" role="img" aria-label="dice">
-                🎲
-              </span>
-              <h4 className="freebies-game-title">
-                {isEn ? 'Your free downloads for today!' : '¡Tus descargas gratuitas de hoy!'}
-              </h4>
-              <p className="freebies-game-desc">
-                {isEn 
-                  ? "Roll the dice and get free access to today's premium selection. Designs change every day with new models, so make sure to grab yours!"
-                  : 'Gira el dado y accede gratis a la selección premium de hoy. ¡Cada día cambian por diseños diferentes, así que no te quedes sin los tuyos!'}
-              </p>
+              <h2 id="home-freebies-title" className="freebies-game-title">{t('home.freebies.title')}</h2>
+              <p className="freebies-game-desc">{t('home.freebies.description')}</p>
               <div className="freebies-actions-wrap">
-                <button 
-                  type="button" 
-                  className="game-roll-btn" 
+                <button
+                  type="button"
+                  className="game-roll-btn"
                   onClick={handleDiceClick}
                   disabled={isDicePending}
-                  style={isDicePending ? { pointerEvents: 'none', opacity: 0.8 } : undefined}
+                  aria-busy={isDicePending}
                 >
-                  {isDicePending ? (isEn ? 'Loading...' : 'Cargando...') : (isEn ? '🎲 Roll the Dice' : '🎲 Barajar Selección de Hoy')}
+                  <span className="freebies-die" aria-hidden="true" />
+                  {t(isDicePending ? 'home.freebies.loading' : 'home.freebies.shuffle')}
                 </button>
                 <Link
-                  href={isEn ? "/en/free-3d-models" : "/modelos-3d-gratis"}
+                  href={isEn ? '/en/free-3d-models' : '/modelos-3d-gratis'}
                   className="freebies-footer-link"
                 >
-                  <span>{isEn ? "Explore all free models in catalog" : "Explorar todos los modelos 3D gratis"}</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 12h14M12 5l7 7-7 7"/>
-                  </svg>
+                  {t('home.freebies.catalog')}
                 </Link>
               </div>
             </div>
