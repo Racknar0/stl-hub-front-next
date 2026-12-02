@@ -30,7 +30,7 @@
   }
 
   .freebies-game-body {
-    width: min(72%, 100rem);
+    width: min(78%, 106rem);
     margin: 0 auto;
     text-align: center;
   }
@@ -47,6 +47,7 @@
   }
 
   .freebies-game-desc {
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
     margin: clamp(0.7rem, 1.6vw, 2rem) 0 0;
     color: #c4c7e7;
     font-size: clamp(1rem, 2.25vw, 3rem);
@@ -64,6 +65,7 @@
   }
 
   .game-roll-btn {
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -103,6 +105,7 @@
   }
 
   .freebies-footer-link {
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
     display: inline-flex;
     align-items: center;
     min-height: 44px;
