@@ -71,10 +71,11 @@ const es = {
   },
   home: {
     freebies: {
-      title: "Descargas gratuitas de hoy",
-      description: "Baraja la selección. Los modelos cambian cada día.",
-      shuffle: "Barajar selección de hoy",
-      catalog: "Explorar todos los modelos 3D gratis",
+      title: "Descargas",
+      titleAccent: "gratuitas de hoy",
+      description: "Los modelos cambian cada día.",
+      shuffle: "Barajar selección",
+      catalog: "Explorar modelos 3D gratis",
       loading: "Cargando…",
     },
     latest: {

@@ -71,10 +71,11 @@ const en = {
   },
   home: {
     freebies: {
-      title: "Today's free downloads",
-      description: "Shuffle the selection. The models change every day.",
-      shuffle: "Shuffle today's selection",
-      catalog: "Explore all free 3D models",
+      title: "Today's",
+      titleAccent: "free downloads",
+      description: "The models change every day.",
+      shuffle: "Shuffle selection",
+      catalog: "Explore free 3D models",
       loading: "Loading…",
     },
     latest: {

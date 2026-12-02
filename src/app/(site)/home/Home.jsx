@@ -346,9 +346,14 @@ const Home = ({ lang, initialLatest, initialTop, initialFree, initialCategories,
       <section className="home-freebies-showcase-section" aria-labelledby="home-freebies-title">
         <div className="container-narrow freebies-showcase-container">
           <div className="freebies-showcase-panel">
+            <div className="freebies-light-rails" aria-hidden="true" />
             <div className="freebies-game-body">
-              <h2 id="home-freebies-title" className="freebies-game-title">{t('home.freebies.title')}</h2>
-              <p className="freebies-game-desc">{t('home.freebies.description')}</p>
+              <div className="freebies-copy">
+                <h2 id="home-freebies-title" className="freebies-game-title">
+                  {t('home.freebies.title')}{' '}<span>{t('home.freebies.titleAccent')}</span>
+                </h2>
+                <p className="freebies-game-desc">{t('home.freebies.description')}</p>
+              </div>
               <div className="freebies-actions-wrap">
                 <button
                   type="button"
