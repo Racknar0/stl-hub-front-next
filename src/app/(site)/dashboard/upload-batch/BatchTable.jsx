@@ -5,8 +5,9 @@
 'use client'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Box, Dialog, Snackbar, Alert, Typography, Button, IconButton, Tooltip } from '@mui/material'
+import { Box, Dialog, DialogActions, DialogContent, DialogTitle, Snackbar, Alert, Typography, Button, IconButton, Tooltip } from '@mui/material'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
+import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import HttpService from '@/services/HttpService'
 import { useI18n } from '@/i18n'
 import { confirmAlert, successAlert } from '@/helpers/alerts'
@@ -161,6 +162,7 @@ export default function BatchTable() {
   const [rows, setRows] = useState([])
   const [qrReviewRow, setQrReviewRow] = useState(null)
   const [isRequestingPhotoRescan, setIsRequestingPhotoRescan] = useState(false)
+  const [isApprovingPendingBatch, setIsApprovingPendingBatch] = useState(false)
   const [photoRescan, setPhotoRescan] = useState(null)
   useEffect(() => {
     try {
@@ -549,6 +551,10 @@ export default function BatchTable() {
       return st === 'borrador' || st === 'error'
     })
   }, [rows])
+
+  const pendingBatchIds = useMemo(() => reviewRows
+    .filter((row) => row.qrReview?.status === 'review' && row.qrReview.pending > 0)
+    .map((row) => row.id), [reviewRows])
 
   const pendingQrHandles = useMemo(() => {
     const handles = new Map()
@@ -1330,16 +1336,58 @@ export default function BatchTable() {
     }
   }
 
+  const approveAllBatchPending = async () => {
+    if (!pendingBatchIds.length || isApprovingPendingBatch || isProcessing || isStoppingAll) return
+    setIsApprovingPendingBatch(true)
+    try {
+      const { data } = await http.postData('/batch-imports/photos/approve-pending', { itemIds: pendingBatchIds })
+      if (!data?.success) throw new Error(data?.message || qrText.quickActionError)
+      applyQrReviewChanges(data.approved)
+      const summary = qrText.batchPendingApproved.replace('{count}', data.count)
+      const skipped = data.skipped.length ? qrText.quickHandleSkipped.replace('{count}', data.skipped.length) : ''
+      setToast({ open: true, msg: [summary, skipped].filter(Boolean).join(' '), type: skipped ? 'warning' : 'success' })
+    } catch (error) {
+      setToast({ open: true, msg: error.response?.data?.message || error.message || qrText.quickActionError, type: 'error' })
+    } finally {
+      setIsApprovingPendingBatch(false)
+      void fetchQueueRef.current()
+    }
+  }
+
+  const batchApprovePendingButton = (
+    <Tooltip title={qrText.batchApprovePendingHint}>
+      <span>
+        <Button
+          data-qr-control
+          variant="outlined"
+          color="warning"
+          size="small"
+          startIcon={<TaskAltIcon />}
+          loading={isApprovingPendingBatch}
+          loadingPosition="start"
+          disabled={!pendingBatchIds.length || isProcessing || isStoppingAll}
+          onClick={approveAllBatchPending}
+          sx={{ whiteSpace: 'nowrap', textTransform: 'none', fontWeight: 700 }}
+        >
+          {qrText.batchApprovePending}
+        </Button>
+      </span>
+    </Tooltip>
+  )
+
   const batchPhotoRescan = (
-    <BatchPhotoRescan
-      progress={photoProgress}
-      runKey={showTrackedRescan ? photoRescan.runKey : 'queue'}
-      text={qrText}
-      requesting={isRequestingPhotoRescan}
-      running={photoRescanRunning}
-      disabled={!rescanCandidateIds.length}
-      onRescan={handleRescanBatchPhotos}
-    />
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+      <BatchPhotoRescan
+        progress={photoProgress}
+        runKey={showTrackedRescan ? photoRescan.runKey : 'queue'}
+        text={qrText}
+        requesting={isRequestingPhotoRescan}
+        running={photoRescanRunning}
+        disabled={!rescanCandidateIds.length || isApprovingPendingBatch}
+        onRescan={handleRescanBatchPhotos}
+      />
+      {batchApprovePendingButton}
+    </Box>
   )
 
   // ── Pre-cálculo de Similares en Segundo Plano ──
@@ -2557,7 +2605,7 @@ export default function BatchTable() {
   }
 
   const handleProcessBatch = async () => {
-    if (isProcessing || isStoppingAll) return
+    if (isProcessing || isStoppingAll || isApprovingPendingBatch) return
     const retryableRows = rows.filter(r => r.estado === 'borrador' || r.estado === 'error')
     if (retryableRows.length === 0) return
 
@@ -2965,6 +3013,7 @@ export default function BatchTable() {
           rows={rows}
           isProcessing={isProcessing}
           isStoppingAll={isStoppingAll}
+          isApprovingPendingBatch={isApprovingPendingBatch}
           handleProcessBatch={handleProcessBatch}
         />
       )}
@@ -2972,8 +3021,8 @@ export default function BatchTable() {
       {/* ═══════════ MODALES ═══════════ */}
       {rejectedQrReview.length > 0 && (
         <Dialog open={qrBlockedDialogOpen} onClose={() => setQrBlockedDialogOpen(false)} maxWidth="sm" fullWidth>
-          <Box sx={{ p: 3 }}>
-            <Typography variant="h6">{qrText.blockedTitle}</Typography>
+          <DialogTitle>{qrText.blockedTitle}</DialogTitle>
+          <DialogContent dividers>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{qrText.batchUploadBlocked}</Typography>
             {rejectedQrReview.map((item) => {
               const row = rows.find((entry) => Number(entry.id) === Number(item.itemId))
@@ -2983,7 +3032,7 @@ export default function BatchTable() {
                 <Box key={item.itemId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
                   <Typography sx={{ flex: 1 }}>{row?.nombre || `#${item.itemId}`} · {status}</Typography>
                   {row && (
-                    <Button onClick={() => {
+                    <Button disabled={isApprovingPendingBatch} onClick={() => {
                       setQrBlockedDialogOpen(false)
                       setQrBlockedReviewId(row.id)
                       setQrReviewRow(row)
@@ -2994,8 +3043,11 @@ export default function BatchTable() {
                 </Box>
               )
             })}
-            <Button onClick={() => setQrBlockedDialogOpen(false)} sx={{ mt: 2 }}>Cerrar</Button>
-          </Box>
+          </DialogContent>
+          <DialogActions sx={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Button onClick={() => setQrBlockedDialogOpen(false)}>{qrText.quickClose}</Button>
+            {batchApprovePendingButton}
+          </DialogActions>
         </Dialog>
       )}
       {qrReviewRow && (

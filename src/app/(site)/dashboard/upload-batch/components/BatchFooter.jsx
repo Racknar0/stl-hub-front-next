@@ -14,6 +14,7 @@ export default function BatchFooter({
   rows,
   isProcessing,
   isStoppingAll,
+  isApprovingPendingBatch,
   handleProcessBatch,
 }) {
   return (
@@ -26,7 +27,7 @@ export default function BatchFooter({
         size="large"
         startIcon={<CloudUploadIcon />}
         onClick={handleProcessBatch}
-        disabled={isProcessing || isStoppingAll || rows.filter(r => r.estado === 'borrador' || r.estado === 'error').length === 0}
+        disabled={isProcessing || isStoppingAll || isApprovingPendingBatch || rows.filter(r => r.estado === 'borrador' || r.estado === 'error').length === 0}
         sx={{
           borderRadius: 8,
           textTransform: 'none',
