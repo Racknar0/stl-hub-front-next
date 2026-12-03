@@ -2523,6 +2523,7 @@ export default function BatchTable() {
   }
 
   const handleProcessBatch = async () => {
+    if (isProcessing || isStoppingAll) return
     const retryableRows = rows.filter(r => r.estado === 'borrador' || r.estado === 'error')
     if (retryableRows.length === 0) return
 
@@ -2576,7 +2577,7 @@ export default function BatchTable() {
     }
 
     setIsProcessing(true)
-    setToast({ open: true, msg: 'Guardando datos e iniciando subida...', type: 'info' })
+    setToast({ open: true, msg: qrText.checkingBatchUpload, type: 'info' })
 
     try {
       // 1. Guardar cambios (nombre, cuenta, categorias, tags)
@@ -2597,15 +2598,24 @@ export default function BatchTable() {
         categories: row.categorias,
         tags: row.tags
       }))
-      await http.postData('/batch-imports/items-bulk', { items: payloadItems })
+      const saved = await http.postData('/batch-imports/items-bulk', { items: payloadItems })
+      if (!saved.data?.success) {
+        setToast({ open: true, msg: saved.data?.message || qrText.batchSaveFailed, type: 'error' })
+        return
+      }
 
-      // 2. Confirmar items para pasarlos a QUEUED en el Worker
+      // 2. Validar la revisión de fotos del lote antes de pasarlo a la cola
       const itemIds = readyRowsSorted.map(r => r.id)
       const res = await http.postData('/batch-imports/confirm', { itemIds })
       const blockedQr = Array.isArray(res.data?.rejectedQrReview) ? res.data.rejectedQrReview : []
       setRejectedQrReview(blockedQr)
       setQrBlockedDialogOpen(blockedQr.length > 0)
-      
+      if (blockedQr.length > 0) {
+        setToast({ open: true, msg: qrText.batchUploadBlocked, type: 'warning' })
+        void fetchQueue()
+        return
+      }
+
       if (res.data?.success) {
         const rejected = Array.isArray(res.data?.rejectedOverLimit) ? res.data.rejectedOverLimit.length : 0
         if (rejected > 0) {
@@ -2620,21 +2630,22 @@ export default function BatchTable() {
         const confirmedMsg = confirmedCount > 0
           ? `¡${confirmedCount} assets enviados a la cola de subida!${renameMsg}${pendingMsg}`
           : 'No se enviaron assets: revisa límites y cuentas asignadas.'
-        const qrMsg = blockedQr.length ? ` · ${blockedQr.length} pendientes de revisión QR` : ''
-        setToast({ open: true, msg: confirmedMsg + qrMsg, type: blockedQr.length ? 'warning' : confirmedCount > 0 ? 'success' : 'warning' })
+        setToast({ open: true, msg: confirmedMsg, type: confirmedCount > 0 ? 'success' : 'warning' })
         if (confirmedCount > 0) {
           const confirmedIds = Array.isArray(res.data?.confirmedIds)
             ? res.data.confirmedIds.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0)
             : []
           setWatchBatchRun({ active: true, trackedIds: confirmedIds, sawInFlight: false })
         }
-         fetchQueue() // Refrescar del backend
+        void fetchQueue()
       } else {
-         setToast({ open: true, msg: `Error: ${res.data?.message || 'Fallo inesperado'}`, type: 'error' })
+        setToast({ open: true, msg: res.data?.message || qrText.batchConfirmFailed, type: 'error' })
+        void fetchQueue()
       }
-    } catch (e) {
-      console.error(e)
-      setToast({ open: true, msg: 'Error de red al procesar', type: 'error' })
+    } catch (error) {
+      console.error(error)
+      setToast({ open: true, msg: error.response?.data?.message || qrText.batchConfirmFailed, type: 'error' })
+      void fetchQueue()
     } finally {
       setIsProcessing(false)
     }
@@ -2874,7 +2885,7 @@ export default function BatchTable() {
       {/* ═══════════ TABLA DE DATOS VIRTUALIZADA ═══════════ */}
       {rejectedQrReview.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => setQrBlockedDialogOpen(true)}>Ver modelos</Button>}>
-          {rejectedQrReview.length} modelos no se enviaron a la cola porque tienen revisión QR pendiente.
+          {qrText.batchUploadBlocked} {qrText.batchModelsBlocked.replace('{count}', rejectedQrReview.length)}
         </Alert>
       )}
       <BatchDataTable
@@ -2929,11 +2940,14 @@ export default function BatchTable() {
         <Dialog open={qrBlockedDialogOpen} onClose={() => setQrBlockedDialogOpen(false)} maxWidth="sm" fullWidth>
           <Box sx={{ p: 3 }}>
             <Typography variant="h6">{qrText.blockedTitle}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{qrText.batchUploadBlocked}</Typography>
             {rejectedQrReview.map((item) => {
               const row = rows.find((entry) => Number(entry.id) === Number(item.itemId))
+              const status = item.status === 'error' ? qrText.error
+                : item.status === 'review' ? `${item.pending} ${qrText.review.toLowerCase()}` : qrText.analyzing
               return (
                 <Box key={item.itemId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
-                  <Typography sx={{ flex: 1 }}>{row?.nombre || `Modelo #${item.itemId}`} · {item.pending || 0} por revisar · {item.status}</Typography>
+                  <Typography sx={{ flex: 1 }}>{row?.nombre || `#${item.itemId}`} · {status}</Typography>
                   {row && (
                     <Button onClick={() => {
                       setQrBlockedDialogOpen(false)

@@ -44,6 +44,11 @@ const es = {
     detectedText: 'Texto detectado',
     telegramLink: 'Enlace de Telegram',
     blockedTitle: 'Modelos pendientes de revisión de fotos',
+    checkingBatchUpload: 'Guardando cambios y comprobando la revisión de fotos…',
+    batchSaveFailed: 'No se pudieron guardar los cambios del lote.',
+    batchConfirmFailed: 'No se pudo confirmar la subida. Revisa el estado actualizado de la cola.',
+    batchUploadBlocked: 'La subida del lote espera a que termines la revisión de fotos.',
+    batchModelsBlocked: 'Pendientes de revisión ({count}).',
   },
   header: {
     homeAria: 'STL HUB inicio',

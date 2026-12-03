@@ -44,6 +44,11 @@ const en = {
     detectedText: 'Detected text',
     telegramLink: 'Telegram link',
     blockedTitle: 'Models pending photo review',
+    checkingBatchUpload: 'Saving changes and checking photo review…',
+    batchSaveFailed: 'The batch changes could not be saved.',
+    batchConfirmFailed: 'Upload could not be confirmed. Check the updated queue status.',
+    batchUploadBlocked: 'Batch upload will wait until photo review is complete.',
+    batchModelsBlocked: 'Awaiting review ({count}).',
   },
   header: {
     homeAria: 'STL HUB home',
