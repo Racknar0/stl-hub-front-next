@@ -67,6 +67,7 @@ export default function BatchControlPanel({
   // ─── Modo revisión ───
   reviewMode,
   setReviewMode,
+  batchPhotoRescan,
   // ─── Agrupamiento semántico ───
   semanticSort,
   setSemanticSort,
@@ -400,6 +401,7 @@ export default function BatchControlPanel({
               label={<Typography variant="body2" sx={{ color: '#cbd5e1', fontWeight: 600, fontSize: 13 }}>Agrupar similares</Typography>}
               sx={{ m: 0, pr: 1.25, height: 34, borderRadius: 2, border: '1px solid rgba(168,85,247,0.3)', bgcolor: 'rgba(168,85,247,0.05)' }}
             />
+            {batchPhotoRescan}
           </Stack>
 
           <Stack direction="row" spacing={1} alignItems="center">

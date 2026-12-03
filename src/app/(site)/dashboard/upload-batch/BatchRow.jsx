@@ -18,7 +18,9 @@ import {
     CircularProgress,
     Button,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -32,6 +34,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ExplicitIcon from '@mui/icons-material/Explicit';
 import LabelIcon from '@mui/icons-material/Label';
 import { BRUSH_COLOR } from './components/BrushPanel';
+import { getQrReviewGroup, qrStatusColors } from './components/QrReviewNavigation';
 import { brushKey, rowHasBrush } from './brush';
 
 const EMPTY_SET = new Set();
@@ -146,6 +149,8 @@ const BatchRow = React.memo(function BatchRow({
     const actionsCellBg = isBrushed ? 'rgba(168, 85, 247, 0.32)' : undefined;
     const pesoLabel = `${(Number(row.pesoMB || 0) / 1024).toFixed(2)} GB`;
     const qrReview = row.qrReview;
+    const qrStatusGroup = qrReview?.status === 'error' ? 'error' : getQrReviewGroup(qrReview);
+    const qrStatusColor = qrStatusColors[qrStatusGroup] ?? qrStatusColors.review;
     let qrStatusLabel;
     if (reviewMode && qrReview) {
         const { status, pending, corrected } = qrReview;
@@ -330,19 +335,30 @@ const BatchRow = React.memo(function BatchRow({
                             Similares
                         </Button>
 
-                        {qrReview && (
-                            <Button
-                                size="small"
-                                variant={isQrFocused ? 'contained' : 'outlined'}
-                                color={isQrFocused || qrReview.pending > 0 ? 'warning' : qrReview.status === 'error' ? 'error' : 'info'}
-                                data-qr-control
-                                data-qr-item-id={row.id}
-                                aria-label={row.nombre + ' · ' + qrText.shortLabel + ' · ' + qrStatusLabel}
-                                onClick={() => onOpenQrReview(row)}
-                                sx={{ mt: 0.5, textTransform: 'none', whiteSpace: 'nowrap' }}
-                            >
-                                {qrText.shortLabel} · {qrStatusLabel}
-                            </Button>
+                        {qrStatusLabel && (
+                            <Tooltip title={qrText.shortLabel + ' · ' + qrStatusLabel} placement="right">
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    data-qr-control
+                                    data-qr-item-id={row.id}
+                                    aria-label={row.nombre + ' · ' + qrText.shortLabel + ' · ' + qrStatusLabel}
+                                    onClick={() => onOpenQrReview(row)}
+                                    sx={{
+                                        minWidth: 0, minHeight: 24, mt: 0.5, px: 0.75, py: 0, gap: 0.4,
+                                        borderRadius: 5, textTransform: 'none', whiteSpace: 'nowrap',
+                                        fontSize: 11, fontWeight: 700, lineHeight: 1.2,
+                                        color: qrStatusColor,
+                                        borderColor: alpha(qrStatusColor, isQrFocused ? 1 : 0.44),
+                                        bgcolor: alpha(qrStatusColor, isQrFocused ? 0.25 : 0.12),
+                                        '&:hover': { borderColor: qrStatusColor, bgcolor: alpha(qrStatusColor, 0.22) },
+                                        '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: 2 },
+                                    }}
+                                >
+                                    <QrCode2Icon sx={{ fontSize: 13 }} />
+                                    {qrStatusLabel}
+                                </Button>
+                            </Tooltip>
                         )}
 
                         <Tooltip title="Guardar fila" placement="right">

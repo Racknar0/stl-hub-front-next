@@ -1,10 +1,14 @@
 import { Box, Button, Tooltip, Typography } from '@mui/material'
 
-const groupsToShow = [
-  { key: 'ok', color: '#86efac' },
-  { key: 'review', color: '#fde68a' },
-  { key: 'confirmed', color: '#a5d8ff' },
-]
+export const qrStatusColors = {
+  ok: '#86efac',
+  review: '#fde68a',
+  confirmed: '#a5d8ff',
+  analyzing: '#c4b5fd',
+  error: '#fca5a5',
+}
+
+const groupsToShow = ['ok', 'review', 'confirmed']
 
 export function getQrReviewGroup(review) {
   switch (review?.status) {
@@ -22,7 +26,7 @@ export function getQrReviewGroup(review) {
   }
 }
 
-export default function QrReviewNavigation({ groups, text, onJump }) {
+export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRescan }) {
   return (
     <Box
       role="group"
@@ -33,7 +37,8 @@ export default function QrReviewNavigation({ groups, text, onJump }) {
       <Typography component="span" sx={{ px: 0.5, color: '#cbd5e1', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em' }}>
         {text.shortLabel}
       </Typography>
-      {groupsToShow.map(({ key, color }) => {
+      {groupsToShow.map((key) => {
+        const color = qrStatusColors[key]
         const count = groups[key].length
         return (
           <Tooltip key={key} title={text[key + 'Hint'] + (count ? ' ' + text.jumpHint : '')}>
@@ -67,8 +72,9 @@ export default function QrReviewNavigation({ groups, text, onJump }) {
           </Tooltip>
         )
       })}
+      {batchPhotoRescan}
       {groups.analyzing.length > 0 && (
-        <Typography component="span" sx={{ px: 0.5, color: '#cbd5e1', fontSize: 11, whiteSpace: 'nowrap' }}>
+        <Typography component="span" sx={{ px: 0.5, color: qrStatusColors.analyzing, fontSize: 11, whiteSpace: 'nowrap' }}>
           {groups.analyzing.length} {text.analyzing.toLowerCase()}
         </Typography>
       )}

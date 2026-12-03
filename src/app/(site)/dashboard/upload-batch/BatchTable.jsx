@@ -7,6 +7,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Box, Dialog, Snackbar, Alert, Typography, Button, IconButton, Tooltip } from '@mui/material'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
+import ReplayIcon from '@mui/icons-material/Replay'
 import HttpService from '@/services/HttpService'
 import { useI18n } from '@/i18n'
 import { confirmAlert, successAlert } from '@/helpers/alerts'
@@ -158,6 +159,8 @@ export default function BatchTable() {
   const qrText = get('batchQr')
   const [rows, setRows] = useState([])
   const [qrReviewRow, setQrReviewRow] = useState(null)
+  const [isRequestingPhotoRescan, setIsRequestingPhotoRescan] = useState(false)
+  const [photoRescanIds, setPhotoRescanIds] = useState(() => new Set())
   const [rejectedQrReview, setRejectedQrReview] = useState([])
   const [qrBlockedDialogOpen, setQrBlockedDialogOpen] = useState(false)
   const [qrBlockedReviewId, setQrBlockedReviewId] = useState(null)
@@ -1236,6 +1239,69 @@ export default function BatchTable() {
     const timer = setInterval(() => { void fetchQueueRef.current() }, 5000)
     return () => clearInterval(timer)
   }, [hasPendingQrScan])
+
+  const rescanCandidateIds = useMemo(() => reviewRows
+    .filter((row) => row.imagenes?.length > 0)
+    .map((row) => row.id), [reviewRows])
+  const photoRescanRunning = rows.some((row) => photoRescanIds.has(row.id) && getQrReviewGroup(row.qrReview) === 'analyzing')
+
+  const handleRescanBatchPhotos = async () => {
+    if (!rescanCandidateIds.length || isRequestingPhotoRescan || photoRescanRunning) return
+    setIsRequestingPhotoRescan(true)
+    try {
+      const { data } = await http.postData('/batch-imports/photos/rescan', { itemIds: rescanCandidateIds })
+      if (!data?.success) throw new Error(qrText.rescanError)
+      const ids = new Set(data.itemIds)
+      setPhotoRescanIds(ids)
+      const sequence = ++qrUpdateSequenceRef.current
+      ids.forEach((id) => qrRowUpdatesRef.current.set(id, sequence))
+      setRows((current) => current.map((row) => ids.has(row.id)
+        ? { ...row, qrReview: { ...row.qrReview, status: 'pending' } }
+        : row))
+      if (!ids.size) {
+        setToast({
+          open: true,
+          msg: data.failedIds.length ? qrText.rescanError : qrText.batchRescanEmpty,
+          type: data.failedIds.length ? 'error' : 'info',
+        })
+      } else {
+        const queued = qrText.batchRescanQueued.replace('{count}', ids.size)
+        const failed = data.failedIds.length ? qrText.batchRescanPartial.replace('{count}', data.failedIds.length) : ''
+        setToast({ open: true, msg: [queued, failed].filter(Boolean).join(' '), type: failed ? 'warning' : 'success' })
+      }
+      void fetchQueueRef.current()
+    } catch {
+      setToast({ open: true, msg: qrText.rescanError, type: 'error' })
+    } finally {
+      setIsRequestingPhotoRescan(false)
+    }
+  }
+
+  const batchPhotoRescan = (
+    <Tooltip title={qrText.batchRescanHint}>
+      <span>
+        <Button
+          data-qr-control
+          variant="outlined"
+          size="small"
+          startIcon={<ReplayIcon />}
+          loading={isRequestingPhotoRescan || photoRescanRunning}
+          loadingPosition="start"
+          disabled={!rescanCandidateIds.length}
+          onClick={handleRescanBatchPhotos}
+          sx={{
+            minWidth: 0, px: 1, py: 0.4, lineHeight: 1.5, fontSize: 12, fontWeight: 700,
+            whiteSpace: 'nowrap', textTransform: 'none', borderRadius: 1.25,
+            color: '#a5f3fc', borderColor: 'rgba(34, 211, 238, 0.48)', bgcolor: 'rgba(8, 145, 178, 0.14)',
+            '&:hover': { borderColor: '#67e8f9', bgcolor: 'rgba(8, 145, 178, 0.26)' },
+            '& .MuiButton-startIcon': { ml: 0, mr: 0.5 },
+          }}
+        >
+          {photoRescanRunning ? qrText.batchRescanRunning : qrText.batchRescan}
+        </Button>
+      </span>
+    </Tooltip>
+  )
 
   // ── Pre-cálculo de Similares en Segundo Plano ──
   const pollPrecalcStatus = useCallback(async () => {
@@ -2764,6 +2830,7 @@ export default function BatchTable() {
           setRows={setRows}
           fetchQueue={fetchQueue}
           compactActionBtnSx={compactActionBtnSx}
+          batchPhotoRescan={batchPhotoRescan}
         />
       )}
 
@@ -2953,7 +3020,7 @@ export default function BatchTable() {
         onStartPrecalculate={handleStartPrecalculate}
         onStopPrecalculate={handleStopPrecalculate}
         qrNavigation={reviewMode && (
-          <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} />
+          <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} batchPhotoRescan={batchPhotoRescan} />
         )}
       />
 
