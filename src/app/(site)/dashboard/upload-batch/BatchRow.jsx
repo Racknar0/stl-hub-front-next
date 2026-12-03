@@ -361,76 +361,85 @@ const BatchRow = React.memo(function BatchRow({
                             </Tooltip>
                         )}
 
-                        <Tooltip title="Guardar fila" placement="right">
-                            <span>
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(3, 30px)',
+                                gap: 0.5,
+                                '& > span': { display: 'flex' },
+                                '& .MuiIconButton-root': { width: 30, height: 30, m: 0 },
+                            }}
+                        >
+                            <Tooltip title="Guardar fila" placement="right">
+                                <span>
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => onSaveRow(row.id, true)}
+                                        disabled={isOk || isProcesso}
+                                        sx={{
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 1.5,
+                                            color: '#16a34a',
+                                            my: 0.1,
+                                        }}
+                                    >
+                                        <SaveIcon fontSize="small" />
+                                    </IconButton>
+                                </span>
+                            </Tooltip>
+
+                            <Tooltip title="Autogenerar todo con IA" placement="right">
+                                <span>
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => onGenerateSingleDescription(row.id)}
+                                        disabled={isOk || isProcesso}
+                                        sx={{
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 1.5,
+                                            color: '#00b4d8',
+                                            my: 0.1,
+                                        }}
+                                    >
+                                        <AutoAwesomeIcon fontSize="small" />
+                                    </IconButton>
+                                </span>
+                            </Tooltip>
+
+                            <Tooltip title={hasAdultos ? "Ya marcado como Adultos" : "Marcar como Adultos"} placement="right">
+                                <span>
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => onQuickAdultos(row.id)}
+                                        disabled={isOk || isProcesso || hasAdultos}
+                                        sx={{
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 1.5,
+                                            color: hasAdultos ? 'text.disabled' : '#eab308',
+                                            my: 0.1,
+                                        }}
+                                    >
+                                        <ExplicitIcon fontSize="small" />
+                                    </IconButton>
+                                </span>
+                            </Tooltip>
+
+                            {brushButton}
+
+                            <Tooltip title="Eliminar borrador">
                                 <IconButton
+                                    color="error"
+                                    onClick={() => onRemoverFila(row.id)}
                                     size="small"
-                                    onClick={() => onSaveRow(row.id, true)}
-                                    disabled={isOk || isProcesso}
-                                    sx={{
-                                        border: '1px solid',
-                                        borderColor: 'divider',
-                                        borderRadius: 1.5,
-                                        color: '#16a34a',
-                                        my: 0.1,
-                                    }}
+                                    sx={{ p: 0.4 }}
                                 >
-                                    <SaveIcon fontSize="small" />
+                                    <DeleteIcon fontSize="small" />
                                 </IconButton>
-                            </span>
-                        </Tooltip>
-
-                        <Tooltip title="Autogenerar todo con IA" placement="right">
-                            <span>
-                                <IconButton
-                                    size="small"
-                                    onClick={() => onGenerateSingleDescription(row.id)}
-                                    disabled={isOk || isProcesso}
-                                    sx={{
-                                        border: '1px solid',
-                                        borderColor: 'divider',
-                                        borderRadius: 1.5,
-                                        color: '#00b4d8',
-                                        my: 0.1,
-                                    }}
-                                >
-                                    <AutoAwesomeIcon fontSize="small" />
-                                </IconButton>
-                            </span>
-                        </Tooltip>
-
-                        <Tooltip title={hasAdultos ? "Ya marcado como Adultos" : "Marcar como Adultos"} placement="right">
-                            <span>
-                                <IconButton
-                                    size="small"
-                                    onClick={() => onQuickAdultos(row.id)}
-                                    disabled={isOk || isProcesso || hasAdultos}
-                                    sx={{
-                                        border: '1px solid',
-                                        borderColor: 'divider',
-                                        borderRadius: 1.5,
-                                        color: hasAdultos ? 'text.disabled' : '#eab308',
-                                        my: 0.1,
-                                    }}
-                                >
-                                    <ExplicitIcon fontSize="small" />
-                                </IconButton>
-                            </span>
-                        </Tooltip>
-
-                        {brushButton}
-
-
-                        <Tooltip title="Eliminar borrador">
-                            <IconButton
-                                color="error"
-                                onClick={() => onRemoverFila(row.id)}
-                                size="small"
-                                sx={{ p: 0.4 }}
-                            >
-                                <DeleteIcon fontSize="small" />
-                            </IconButton>
-                        </Tooltip>
+                            </Tooltip>
+                        </Box>
                     </Stack>
                 </TableCell>
 
