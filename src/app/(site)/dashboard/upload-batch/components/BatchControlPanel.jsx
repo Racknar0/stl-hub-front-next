@@ -389,7 +389,7 @@ export default function BatchControlPanel({
       {/* ─── FILA 2: VISTA, SUBIDA Y LIMPIEZA ─── */}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="center" justifyContent="space-between">
         <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
             <Typography sx={{ ...sectionLabelSx, mb: 0 }}>Vista</Typography>
             <FormControlLabel
               control={<Switch checked={reviewMode} onChange={(e) => setReviewMode(Boolean(e?.target?.checked))} color="info" size="small" />}

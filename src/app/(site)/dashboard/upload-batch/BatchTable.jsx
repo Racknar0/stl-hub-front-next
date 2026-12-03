@@ -7,7 +7,6 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Box, Dialog, Snackbar, Alert, Typography, Button, IconButton, Tooltip } from '@mui/material'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
-import ReplayIcon from '@mui/icons-material/Replay'
 import HttpService from '@/services/HttpService'
 import { useI18n } from '@/i18n'
 import { confirmAlert, successAlert } from '@/helpers/alerts'
@@ -17,6 +16,7 @@ import MetaCreateDialog from './MetaCreateDialog'
 import ProfilesModal from './ProfilesModal'
 import BatchControlPanel from './components/BatchControlPanel'
 import BatchProgressBars from './components/BatchProgressBars'
+import BatchPhotoRescan, { getPhotoRescanProgress } from './components/BatchPhotoRescan'
 import BatchStorageBars from './components/BatchStorageBars'
 import BatchSummaryBar from './components/BatchSummaryBar'
 import BatchDataTable from './components/BatchDataTable'
@@ -28,6 +28,7 @@ import QrReviewNavigation, { getQrReviewGroup } from './components/QrReviewNavig
 import BrushPanel from './components/BrushPanel'
 import { brushKey, rowHasBrush } from './brush'
 
+const PHOTO_RESCAN_STORAGE_KEY = 'uploadBatch.photoRescan'
 const BRUSH_STORAGE_KEY = 'uploadBatch.brush'
 const readBrushStorage = (field) => {
   try {
@@ -160,7 +161,15 @@ export default function BatchTable() {
   const [rows, setRows] = useState([])
   const [qrReviewRow, setQrReviewRow] = useState(null)
   const [isRequestingPhotoRescan, setIsRequestingPhotoRescan] = useState(false)
-  const [photoRescanIds, setPhotoRescanIds] = useState(() => new Set())
+  const [photoRescan, setPhotoRescan] = useState(null)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(PHOTO_RESCAN_STORAGE_KEY))
+      if (Number.isFinite(saved?.runKey) && Array.isArray(saved.itemIds) && saved.itemIds.length) {
+        setPhotoRescan({ runKey: saved.runKey, ids: new Set(saved.itemIds) })
+      }
+    } catch {}
+  }, [])
   const [rejectedQrReview, setRejectedQrReview] = useState([])
   const [qrBlockedDialogOpen, setQrBlockedDialogOpen] = useState(false)
   const [qrBlockedReviewId, setQrBlockedReviewId] = useState(null)
@@ -619,11 +628,11 @@ export default function BatchTable() {
   const virtualItems = virtualizer.getVirtualItems()
 
   const qrGroups = useMemo(() => {
-    const groups = { ok: [], review: [], confirmed: [], analyzing: [] }
+    const groups = { ok: [], review: [], confirmed: [] }
     if (!reviewMode) return groups
     for (const row of reviewRows) {
       const group = getQrReviewGroup(row.qrReview)
-      if (group) groups[group].push(row.id)
+      if (group && group !== 'analyzing') groups[group].push(row.id)
     }
     return groups
   }, [reviewMode, reviewRows])
@@ -1243,7 +1252,11 @@ export default function BatchTable() {
   const rescanCandidateIds = useMemo(() => reviewRows
     .filter((row) => row.imagenes?.length > 0)
     .map((row) => row.id), [reviewRows])
-  const photoRescanRunning = rows.some((row) => photoRescanIds.has(row.id) && getQrReviewGroup(row.qrReview) === 'analyzing')
+  const activePhotoProgress = useMemo(() => getPhotoRescanProgress(rows), [rows])
+  const trackedPhotoProgress = useMemo(() => photoRescan ? getPhotoRescanProgress(rows, photoRescan.ids) : null, [rows, photoRescan])
+  const photoRescanRunning = (trackedPhotoProgress?.pending ?? 0) > 0
+  const showTrackedRescan = trackedPhotoProgress?.total > 0 && (photoRescanRunning || !activePhotoProgress.pending)
+  const photoProgress = showTrackedRescan ? trackedPhotoProgress : { ...activePhotoProgress, total: 0, errors: 0 }
 
   const handleRescanBatchPhotos = async () => {
     if (!rescanCandidateIds.length || isRequestingPhotoRescan || photoRescanRunning) return
@@ -1252,7 +1265,13 @@ export default function BatchTable() {
       const { data } = await http.postData('/batch-imports/photos/rescan', { itemIds: rescanCandidateIds })
       if (!data?.success) throw new Error(qrText.rescanError)
       const ids = new Set(data.itemIds)
-      setPhotoRescanIds(ids)
+      if (ids.size) {
+        const runKey = Date.now()
+        setPhotoRescan({ runKey, ids })
+        try {
+          sessionStorage.setItem(PHOTO_RESCAN_STORAGE_KEY, JSON.stringify({ runKey, itemIds: data.itemIds }))
+        } catch {}
+      }
       const sequence = ++qrUpdateSequenceRef.current
       ids.forEach((id) => qrRowUpdatesRef.current.set(id, sequence))
       setRows((current) => current.map((row) => ids.has(row.id)
@@ -1278,29 +1297,15 @@ export default function BatchTable() {
   }
 
   const batchPhotoRescan = (
-    <Tooltip title={qrText.batchRescanHint}>
-      <span>
-        <Button
-          data-qr-control
-          variant="outlined"
-          size="small"
-          startIcon={<ReplayIcon />}
-          loading={isRequestingPhotoRescan || photoRescanRunning}
-          loadingPosition="start"
-          disabled={!rescanCandidateIds.length}
-          onClick={handleRescanBatchPhotos}
-          sx={{
-            minWidth: 0, px: 1, py: 0.4, lineHeight: 1.5, fontSize: 12, fontWeight: 700,
-            whiteSpace: 'nowrap', textTransform: 'none', borderRadius: 1.25,
-            color: '#a5f3fc', borderColor: 'rgba(34, 211, 238, 0.48)', bgcolor: 'rgba(8, 145, 178, 0.14)',
-            '&:hover': { borderColor: '#67e8f9', bgcolor: 'rgba(8, 145, 178, 0.26)' },
-            '& .MuiButton-startIcon': { ml: 0, mr: 0.5 },
-          }}
-        >
-          {photoRescanRunning ? qrText.batchRescanRunning : qrText.batchRescan}
-        </Button>
-      </span>
-    </Tooltip>
+    <BatchPhotoRescan
+      progress={photoProgress}
+      runKey={showTrackedRescan ? photoRescan.runKey : 'queue'}
+      text={qrText}
+      requesting={isRequestingPhotoRescan}
+      running={photoRescanRunning}
+      disabled={!rescanCandidateIds.length}
+      onRescan={handleRescanBatchPhotos}
+    />
   )
 
   // ── Pre-cálculo de Similares en Segundo Plano ──

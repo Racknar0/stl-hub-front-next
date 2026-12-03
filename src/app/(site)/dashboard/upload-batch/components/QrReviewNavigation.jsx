@@ -73,11 +73,6 @@ export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRes
         )
       })}
       {batchPhotoRescan}
-      {groups.analyzing.length > 0 && (
-        <Typography component="span" sx={{ px: 0.5, color: qrStatusColors.analyzing, fontSize: 11, whiteSpace: 'nowrap' }}>
-          {groups.analyzing.length} {text.analyzing.toLowerCase()}
-        </Typography>
-      )}
     </Box>
   )
 }
