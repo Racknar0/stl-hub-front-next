@@ -6,7 +6,6 @@ import HttpService from '@/services/HttpService';
 import HomeOutlined from '@mui/icons-material/HomeOutlined';
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
 import ShareOutlined from '@mui/icons-material/ShareOutlined';
-import CardGiftcardOutlined from '@mui/icons-material/CardGiftcardOutlined';
 import CreditCardOutlined from '@mui/icons-material/CreditCardOutlined';
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
 import Link from 'next/link';
@@ -275,14 +274,6 @@ function DashboardPage() {
             onClick={() => setActiveTab('social')}
           >
             <ShareOutlined aria-hidden="true" /> Redes
-          </button>
-          <button
-            className={`dashboard-tab-btn ${activeTab === 'gift-codes' ? 'is-active' : ''}`}
-            role="tab"
-            aria-selected={activeTab === 'gift-codes'}
-            onClick={() => setActiveTab('gift-codes')}
-          >
-            <CardGiftcardOutlined aria-hidden="true" /> Gift Codes
           </button>
           <button
             className={`dashboard-tab-btn ${activeTab === 'payments' ? 'is-active' : ''}`}

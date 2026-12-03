@@ -177,24 +177,33 @@ export default function BatchTable() {
   const handledQrFocusRef = useRef(null)
   const qrUpdateSequenceRef = useRef(0)
   const qrRowUpdatesRef = useRef(new Map())
-  const handleQrReviewChange = useCallback((id, review) => {
-    const { status, pending, corrected } = review
-    const excludedPaths = review.exclusions?.map(image => image.path) || []
-    qrRowUpdatesRef.current.set(id, ++qrUpdateSequenceRef.current)
+  const applyQrReviewChanges = useCallback((changes) => {
+    if (!changes.length) return
+    const updated = new Map(changes.map(({ itemId, review }) => [Number(itemId), review]))
+    const sequence = ++qrUpdateSequenceRef.current
+    updated.forEach((_, id) => qrRowUpdatesRef.current.set(id, sequence))
     setRows((current) => current.map((row) => {
-      if (row.id !== id) return row
+      const review = updated.get(row.id)
+      if (!review) return row
+      const { status, pending, corrected, pendingHandles } = review
+      const excludedPaths = review.excludedPaths ?? review.exclusions?.map((image) => image.path) ?? []
       return {
         ...row,
         imagenes: withoutExcludedImages(row.imagenes, excludedPaths),
-        qrReview: { status, pending, corrected, excludedPaths },
+        qrReview: { status, pending, corrected, pendingHandles, excludedPaths },
       }
     }))
     setRejectedQrReview((current) => current.flatMap((item) => {
-      if (Number(item.itemId) !== Number(id)) return [item]
+      const review = updated.get(Number(item.itemId))
+      if (!review) return [item]
       if (review.status === 'ready' && !review.pending) return []
       return [{ ...item, status: review.status, pending: review.pending }]
     }))
   }, [])
+
+  const handleQrReviewChange = useCallback((itemId, review) => {
+    applyQrReviewChanges([{ itemId, review }])
+  }, [applyQrReviewChanges])
   const [toast, setToast] = useState({ open: false, msg: '', type: 'info' })
 
   useEffect(() => {
@@ -540,6 +549,31 @@ export default function BatchTable() {
       return st === 'borrador' || st === 'error'
     })
   }, [rows])
+
+  const pendingQrHandles = useMemo(() => {
+    const handles = new Map()
+    for (const row of reviewRows) {
+      if (row.qrReview?.status !== 'review') continue
+      for (const [handle, count] of Object.entries(row.qrReview.pendingHandles || {})) {
+        const match = handles.get(handle) || { count: 0, itemIds: [] }
+        match.count += count
+        match.itemIds.push(row.id)
+        handles.set(handle, match)
+      }
+    }
+    return handles
+  }, [reviewRows])
+
+  const approveRepeatedQrHandle = async (handle) => {
+    const match = pendingQrHandles.get(handle)
+    if (!match) throw new Error(qrText.quickActionError)
+    const { data } = await http.postData('/batch-imports/photos/approve-handle', { handle, itemIds: match.itemIds })
+    if (!data?.success) throw new Error(data?.message || qrText.quickActionError)
+    applyQrReviewChanges(data.approved)
+    const summary = qrText.quickHandleApproved.replace('{count}', data.count).replace('{handle}', handle)
+    const skipped = data.skipped.length ? qrText.quickHandleSkipped.replace('{count}', data.skipped.length) : ''
+    setToast({ open: true, msg: [summary, skipped].filter(Boolean).join(' '), type: skipped ? 'warning' : 'success' })
+  }
 
   const visibleRows = useMemo(() => {
     const base = reviewMode ? reviewRows : rows
@@ -2980,6 +3014,9 @@ export default function BatchTable() {
           }}
           onReviewChange={handleQrReviewChange}
           onExcludeImage={excludeGalleryImage}
+          pendingHandles={pendingQrHandles}
+          onApproveHandle={approveRepeatedQrHandle}
+          remainingModels={qrBlockedReviewId === qrReviewRow.id ? rejectedQrReview.length : null}
           text={qrText}
         />
       )}

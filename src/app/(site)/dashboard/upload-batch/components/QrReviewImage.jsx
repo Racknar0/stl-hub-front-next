@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Box } from '@mui/material'
 
-export default function QrReviewImage({ image, src, editing, onDraw }) {
+export default function QrReviewImage({ image, src, editing, onDraw, selectedId, alt, maxHeight = 600 }) {
   const anchor = useRef(null)
   const point = (event) => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -26,12 +26,12 @@ export default function QrReviewImage({ image, src, editing, onDraw }) {
   const boxes = image.findings.map(finding => ({
     id: finding.id,
     box: editing?.findingId === finding.id ? editing.box : finding.box,
-    color: editing?.findingId === finding.id ? 'info.light' : finding.decision === 'discard' ? 'grey.500' :
+    color: (editing?.findingId || selectedId) === finding.id ? 'info.light' : finding.decision === 'discard' ? 'grey.500' :
       finding.kind === 'text' ? 'secondary.light' : 'warning.main',
   }))
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+    <Box sx={{ display: 'flex', justifyContent: 'center', minWidth: 0, width: '100%' }}>
       <Box
         onPointerDown={editing ? event => {
           if (event.button !== 0 || !event.currentTarget.clientWidth) return
@@ -45,8 +45,8 @@ export default function QrReviewImage({ image, src, editing, onDraw }) {
         sx={{ position: 'relative', maxWidth: '100%', minWidth: 0, cursor: editing ? 'crosshair' : undefined,
           userSelect: editing ? 'none' : undefined, touchAction: editing ? 'none' : undefined }}
       >
-        <Box component="img" loading="lazy" src={src} alt="Imagen del modelo" draggable={false}
-          sx={{ display: 'block', maxWidth: '100%', maxHeight: 600, width: 'auto', height: 'auto' }} />
+        <Box component="img" loading="lazy" src={src} alt={alt} draggable={false}
+          sx={{ display: 'block', maxWidth: '100%', maxHeight, width: 'auto', height: 'auto' }} />
         {image.width > 0 && image.height > 0 && boxes.map(({ id, box, color }) => box && (
           <Box key={id} aria-hidden sx={{
             position: 'absolute',
