@@ -112,20 +112,23 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
     setSaving(true)
     setError('')
     try {
-      const response = await http.postData(`/batch-imports/items/${row.id}/qr/retry`, {})
-      if (!response?.data?.success) {
-        throw new Error(response?.data?.message || 'No se pudo reiniciar el análisis')
+      const response = await http.postData(`/batch-imports/items/${row.id}/qr/retry`, { force: true })
+      if (!response?.data?.success || !response.data.review) {
+        throw new Error(response?.data?.message || text.rescanError)
       }
-      pendingWrite.current = false
-      await load()
+      setEditing(null)
+      setReview(response.data.review)
+      onReviewChange(row.id, response.data.review)
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Error al reiniciar el análisis')
+      setError(err.response?.data?.message || err.message || text.rescanError)
     } finally {
       pendingWrite.current = false
       setSaving(false)
     }
   }
 
+  const analysisInProgress = ['pending', 'scanning'].includes(review?.status)
+  const editableReview = ['ready', 'review'].includes(review?.status)
   const reviewImages = Array.isArray(review?.images) ? review.images : []
   const images = pendingOnly && review?.status !== 'review' ? [] : reviewImages
     .map((image) => pendingOnly ? {
@@ -135,14 +138,14 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
     .filter((image) => image.findings?.length)
   return (
     <Dialog open onClose={saving ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Revisión de QR · {row.nombre}</DialogTitle>
+      <DialogTitle>{text.label} · {row.nombre}</DialogTitle>
       <DialogContent dividers>
         {loading && <Stack direction="row" spacing={1} alignItems="center"><CircularProgress size={20} /><Typography>Cargando revisión…</Typography></Stack>}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error} <Button size="small" onClick={() => load()}>Reintentar</Button></Alert>}
         {review?.status === 'error' && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {review.error || 'El análisis de QR no pudo completarse.'}
-            <Button size="small" disabled={saving} onClick={retryAnalysis}>Reintentar análisis</Button>
+
           </Alert>
         )}
         {review && (
@@ -150,10 +153,12 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
             <Chip label={`Estado: ${({ pending: 'pendiente', scanning: 'analizando', ready: 'listo', review: 'requiere revisión', error: 'error' })[review.status] || review.status}`} />
             <Chip label={`Por revisar: ${review.pending || 0}`} color={review.pending ? 'warning' : 'default'} />
             <Chip label={`Para desenfocar al publicar: ${review.corrected || 0}`} />
+            {editableReview && !review.textScanned && <Chip label={text.textUnscanned} />}
           </Stack>
         )}
         {review && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>La imagen muestra el estado actual. Las zonas aprobadas se desenfocarán al publicar.</Typography>}
-        {review && images.length === 0 && <Typography color="text.secondary">No hay imágenes con detecciones para mostrar.</Typography>}
+        {analysisInProgress && <Alert severity="info">{text.scanningPhotos}</Alert>}
+        {editableReview && images.length === 0 && <Typography color="text.secondary">No hay imágenes con detecciones para mostrar.</Typography>}
         <Stack spacing={3}>
           {images.map((image) => (
             <Box key={image.path} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
@@ -173,17 +178,19 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
                 {(image.findings || []).map((finding, index) => (
                   <Stack key={finding.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
                     <Typography sx={{ flex: 1 }}>
-                      {finding.kind === 'decoded' ? 'QR leído' : 'Posible QR'} #{index + 1}
+                      {finding.kind === 'text'
+                        ? (finding.textType === 'telegramLink' ? text.telegramLink : text.detectedText) + ' · ' + finding.text
+                        : (finding.kind === 'decoded' ? 'QR leído' : 'Posible QR') + ' #' + (index + 1)}
                       {finding.kind === 'decoded' ? ' · Se desenfocará automáticamente al publicar' : finding.decision === 'blur' ? ' · Se desenfocará al publicar' : finding.decision === 'discard' ? ' · Descartado' : ' · Por revisar'}
                     </Typography>
-                    <Button size="small" disabled={saving || review.status === 'scanning' || review.status === 'pending'}
+                    <Button size="small" disabled={saving || !editableReview}
                       onClick={() => setEditing({ path: image.path, findingId: finding.id, box: { ...finding.box } })}>
                       {text.adjustBox}
                     </Button>
                     {finding.kind !== 'decoded' && (
                       <>
-                        <Button size="small" variant={finding.decision === 'blur' ? 'contained' : 'outlined'} disabled={saving || finding.decision === 'blur'} onClick={() => decide(image, finding, 'blur')}>Desenfocar al publicar</Button>
-                        <Button size="small" variant={finding.decision === 'discard' ? 'contained' : 'outlined'} disabled={saving || finding.decision === 'discard'} onClick={() => decide(image, finding, 'discard')}>Descartar detección</Button>
+                        <Button size="small" variant={finding.decision === 'blur' ? 'contained' : 'outlined'} disabled={saving || !editableReview || finding.decision === 'blur'} onClick={() => decide(image, finding, 'blur')}>Desenfocar al publicar</Button>
+                        <Button size="small" variant={finding.decision === 'discard' ? 'contained' : 'outlined'} disabled={saving || !editableReview || finding.decision === 'discard'} onClick={() => decide(image, finding, 'discard')}>Descartar detección</Button>
                       </>
                     )}
                   </Stack>
@@ -219,7 +226,10 @@ export default function QrReviewDialog({ row, http, makeUploadsUrl, onClose, onR
           ))}
         </Stack>
       </DialogContent>
-      <DialogActions><Button onClick={onClose} disabled={saving}>Cerrar</Button></DialogActions>
+      <DialogActions sx={{ justifyContent: 'space-between' }}>
+        <Button onClick={retryAnalysis} disabled={saving || loading || analysisInProgress}>{text.rescanPhotos}</Button>
+        <Button onClick={onClose} disabled={saving}>Cerrar</Button>
+      </DialogActions>
       <Dialog open={Boolean(removing)} onClose={saving ? undefined : () => setRemoving(null)} maxWidth="xs" fullWidth>
         <DialogTitle>{text.removePhoto}</DialogTitle>
         <DialogContent><DialogContentText>{text.removeDescription}</DialogContentText></DialogContent>

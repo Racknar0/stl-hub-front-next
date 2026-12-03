@@ -337,11 +337,11 @@ const BatchRow = React.memo(function BatchRow({
                                 color={isQrFocused || qrReview.pending > 0 ? 'warning' : qrReview.status === 'error' ? 'error' : 'info'}
                                 data-qr-control
                                 data-qr-item-id={row.id}
-                                aria-label={row.nombre + ' · QR · ' + qrStatusLabel}
+                                aria-label={row.nombre + ' · ' + qrText.shortLabel + ' · ' + qrStatusLabel}
                                 onClick={() => onOpenQrReview(row)}
                                 sx={{ mt: 0.5, textTransform: 'none', whiteSpace: 'nowrap' }}
                             >
-                                QR · {qrStatusLabel}
+                                {qrText.shortLabel} · {qrStatusLabel}
                             </Button>
                         )}
 

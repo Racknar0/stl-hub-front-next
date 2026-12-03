@@ -31,7 +31,7 @@ export default function QrReviewNavigation({ groups, text, onJump }) {
       sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}
     >
       <Typography component="span" sx={{ px: 0.5, color: '#cbd5e1', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em' }}>
-        QR
+        {text.shortLabel}
       </Typography>
       {groupsToShow.map(({ key, color }) => {
         const count = groups[key].length

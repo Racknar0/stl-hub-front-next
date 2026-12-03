@@ -2856,7 +2856,7 @@ export default function BatchTable() {
       {rejectedQrReview.length > 0 && (
         <Dialog open={qrBlockedDialogOpen} onClose={() => setQrBlockedDialogOpen(false)} maxWidth="sm" fullWidth>
           <Box sx={{ p: 3 }}>
-            <Typography variant="h6">Modelos pendientes de revisión QR</Typography>
+            <Typography variant="h6">{qrText.blockedTitle}</Typography>
             {rejectedQrReview.map((item) => {
               const row = rows.find((entry) => Number(entry.id) === Number(item.itemId))
               return (

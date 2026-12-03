@@ -26,7 +26,8 @@ export default function QrReviewImage({ image, src, editing, onDraw }) {
   const boxes = image.findings.map(finding => ({
     id: finding.id,
     box: editing?.findingId === finding.id ? editing.box : finding.box,
-    color: editing?.findingId === finding.id ? 'info.light' : finding.decision === 'discard' ? 'grey.500' : 'warning.main',
+    color: editing?.findingId === finding.id ? 'info.light' : finding.decision === 'discard' ? 'grey.500' :
+      finding.kind === 'text' ? 'secondary.light' : 'warning.main',
   }))
 
   return (
