@@ -1,5 +1,16 @@
 const es = {
   batchQr: {
+    adjustBox: 'Ajustar zona',
+    drawZone: 'Arrastra sobre la foto para marcar toda la zona a desenfocar.',
+    saveZone: 'Guardar zona y desenfocar',
+    removePhoto: 'Quitar de la galería',
+    removeDescription: 'La foto quedará fuera de la galería al publicar este modelo.',
+    removeError: 'No se pudo quitar la foto de la galería.',
+    cancel: 'Cancelar',
+    left: 'Izquierda',
+    top: 'Arriba',
+    width: 'Ancho',
+    height: 'Alto',
     uploadReady: 'Revisión QR completada. Pulsa «Confirmar y Subir al Worker» para enviar los modelos pendientes.',
     label: 'Revisión QR',
     ok: 'OK',

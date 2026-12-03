@@ -1,5 +1,16 @@
 const en = {
   batchQr: {
+    adjustBox: 'Adjust region',
+    drawZone: 'Drag across the photo to select the full area to blur.',
+    saveZone: 'Save region and blur',
+    removePhoto: 'Remove from gallery',
+    removeDescription: 'The photo will be excluded from the gallery when this model is published.',
+    removeError: 'The photo could not be removed from the gallery.',
+    cancel: 'Cancel',
+    left: 'Left',
+    top: 'Top',
+    width: 'Width',
+    height: 'Height',
     uploadReady: 'QR review complete. Select Confirm and Upload to queue the remaining models.',
     label: 'QR review',
     ok: 'OK',

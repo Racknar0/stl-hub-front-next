@@ -9,7 +9,7 @@ import { Box, Dialog, Snackbar, Alert, Typography, Button, IconButton, Tooltip }
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
 import HttpService from '@/services/HttpService'
 import { useI18n } from '@/i18n'
-import { successAlert } from '@/helpers/alerts'
+import { confirmAlert, successAlert } from '@/helpers/alerts'
 
 // ─── Componentes propios ───
 import MetaCreateDialog from './MetaCreateDialog'
@@ -147,6 +147,12 @@ const getSemanticClustered = (items) => {
   return sortedList
 }
 
+function withoutExcludedImages(images, excludedPaths) {
+  if (!Array.isArray(images) || !excludedPaths?.length) return images;
+  const excluded = new Set(excludedPaths)
+  return images.filter(path => !excluded.has(String(path).trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//i, '')))
+}
+
 export default function BatchTable() {
   const { get } = useI18n()
   const qrText = get('batchQr')
@@ -161,12 +167,15 @@ export default function BatchTable() {
   const qrRowUpdatesRef = useRef(new Map())
   const handleQrReviewChange = useCallback((id, review) => {
     const { status, pending, corrected } = review
+    const excludedPaths = review.exclusions?.map(image => image.path) || []
     qrRowUpdatesRef.current.set(id, ++qrUpdateSequenceRef.current)
     setRows((current) => current.map((row) => {
       if (row.id !== id) return row
-      if (row.qrReview?.status === status && row.qrReview?.pending === pending &&
-          row.qrReview?.corrected === corrected) return row
-      return { ...row, qrReview: { status, pending, corrected } }
+      return {
+        ...row,
+        imagenes: withoutExcludedImages(row.imagenes, excludedPaths),
+        qrReview: { status, pending, corrected, excludedPaths },
+      }
     }))
     setRejectedQrReview((current) => current.flatMap((item) => {
       if (Number(item.itemId) !== Number(id)) return [item]
@@ -1203,6 +1212,7 @@ export default function BatchTable() {
                    ...existing,
                    error: String(item.error || '').trim(),
                    similarResults: item.similarResults ?? existing?.similarResults ?? null,
+                   imagenes: withoutExcludedImages(existing.imagenes, backendRow.qrReview?.excludedPaths),
                    qrReview: backendRow.qrReview ?? existing.qrReview ?? null,
                    categorias: localCats.length > 0 ? localCats : backendCats,
                    tags: localTags.length > 0 ? localTags : backendTags,
@@ -1929,27 +1939,26 @@ export default function BatchTable() {
     })
   }, [])
 
-  const handleDeleteImage = useCallback((rowId, imageIdx) => {
-    const targetImageIdx = Number(imageIdx)
-    if (!Number.isInteger(targetImageIdx)) return
+  const excludeGalleryImage = useCallback(async (rowId, path) => {
+    const response = await http.postData('/batch-imports/items/' + rowId + '/gallery-exclusions', { path })
+    if (!response?.data?.success || !response.data.review) {
+      throw new Error(response?.data?.message || qrText.removeError)
+    }
+    handleQrReviewChange(rowId, response.data.review)
+    return response.data.review
+  }, [http, handleQrReviewChange, qrText])
 
-    setRows((prev) => {
-      if (!Array.isArray(prev)) return prev
-      return prev.map(row => {
-        if (Number(row?.id || 0) !== Number(rowId)) return row
-        const images = Array.isArray(row?.imagenes) ? row.imagenes : []
-        if (!images.length || targetImageIdx < 0 || targetImageIdx >= images.length) return row
-
-        const nextImages = [...images]
-        nextImages.splice(targetImageIdx, 1)
-
-        return {
-          ...row,
-          imagenes: nextImages,
-        }
-      })
-    })
-  }, [])
+  const handleDeleteImage = useCallback(async (rowId, imageIdx) => {
+    const row = rowsRef.current.find(entry => entry.id === rowId)
+    const path = row?.imagenes?.[imageIdx]
+    if (!path) return
+    if (!await confirmAlert(qrText.removePhoto, qrText.removeDescription, qrText.removePhoto, qrText.cancel, 'warning')) return
+    try {
+      await excludeGalleryImage(rowId, path)
+    } catch (error) {
+      setToast({ open: true, msg: error.response?.data?.message || error.message || qrText.removeError, type: 'error' })
+    }
+  }, [excludeGalleryImage, qrText])
 
   const handleRemoverFila = useCallback(async (rowId, options = {}) => {
     const nextFocusId = Number(options?.nextFocusId || 0)
@@ -2884,6 +2893,8 @@ export default function BatchTable() {
             }
           }}
           onReviewChange={handleQrReviewChange}
+          onExcludeImage={excludeGalleryImage}
+          text={qrText}
         />
       )}
       <MetaCreateDialog

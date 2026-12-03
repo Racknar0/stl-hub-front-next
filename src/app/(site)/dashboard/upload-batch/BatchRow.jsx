@@ -510,7 +510,7 @@ const BatchRow = React.memo(function BatchRow({
                                                         </Tooltip>
                                                     </Box>
                                                     <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                                        <Tooltip title="Eliminar imagen">
+                                                        <Tooltip title={qrText.removePhoto}>
                                                             <span>
                                                                 <IconButton size="small"
                                                                     onClick={(e) => { e.stopPropagation(); onDeleteImage?.(row.id, i); }}
