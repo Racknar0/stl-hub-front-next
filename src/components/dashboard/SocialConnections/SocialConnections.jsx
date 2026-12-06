@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import HttpService from '@/services/HttpService'
+import { useI18n } from '@/i18n'
 import PlatformIcon from './PlatformIcon'
 import './SocialConnections.scss'
 
@@ -25,6 +26,9 @@ export const CONNECTIONS_EVENT = 'social-connections:changed'
 
 const errMsg = (e) => e?.response?.data?.error || e?.message || 'Error desconocido'
 const wait = (ms) => new Promise(r => setTimeout(r, ms))
+const threadsAccounts = (status) => Array.isArray(status?.accounts)
+  ? status.accounts
+  : status?.connected && status.account?.id ? [status.account] : []
 
 function ConnGroup({ platform, label, iconTitle, items, action }) {
   const [open, setOpen] = useState(false)
@@ -68,6 +72,8 @@ function ConnGroup({ platform, label, iconTitle, items, action }) {
 }
 
 export default function SocialConnections() {
+  const { lang } = useI18n()
+  const en = lang === 'en'
   const http = useRef(new HttpService()).current
   const [connection, setConnection] = useState(null)
   const [busy, setBusy] = useState(null) // red que se está conectando
@@ -119,8 +125,28 @@ export default function SocialConnections() {
   }
   const connectTiktok = () => connectOAuth('tiktok', '/reels/tiktok/auth', 'tiktok-auth', 'width=520,height=760',
     s => s?.tiktok?.connected, s => `✓ TikTok conectado: ${s.tiktok.account?.displayName || ''}`)
-  const connectThreads = () => connectOAuth('threads', '/reels/threads/auth', 'threads-auth', 'width=520,height=760',
-    s => s?.threads?.connected, s => `✓ Threads conectado: @${s.threads.account?.username || ''}`)
+  // Una cuenta ya conectada no completa otra autorización: se espera un alta o connectedAt nuevo.
+  const connectThreads = async () => {
+    const popup = window.open('', 'threads-auth', 'width=520,height=760')
+    if (!popup) { showToast(en ? 'Allow pop-ups to connect Threads' : 'Permite las ventanas emergentes para conectar Threads', 'error'); return }
+    setBusy('threads')
+    try {
+      const initial = await fetchConnection()
+      if (!initial) throw new Error(en ? 'Could not read the connected accounts' : 'No se pudieron leer las cuentas conectadas')
+      const before = new Map(threadsAccounts(initial.threads).map(a => [a.id, a.connectedAt || null]))
+      const res = await http.getData('/reels/threads/auth')
+      popup.location.href = res.data.url
+      for (let i = 0; i < 60; i++) {
+        await wait(3000)
+        const status = await refresh()
+        const changed = threadsAccounts(status?.threads).find(a => !before.has(a.id) || (a.connectedAt && a.connectedAt !== before.get(a.id)))
+        if (changed) { showToast(`${en ? '✓ Threads connected' : '✓ Threads conectado'}: @${changed.username}`); return }
+        if (popup.closed) break
+      }
+      showToast(en ? 'Threads authorization was not completed' : 'No se completó la autorización de Threads', 'error')
+    } catch (e) { showToast(errMsg(e), 'error') }
+    finally { setBusy(null) }
+  }
 
   // Tumblr: la primera vez se pegan la Consumer Key y la Secret Key de la app (tumblr.com/oauth/apps)
   const connectTumblr = async () => {
@@ -190,9 +216,25 @@ export default function SocialConnections() {
         : { items: [], action: { label: 'Conectar Bluesky', onClick: connectBluesky, busy: busy === 'bluesky', title: 'Conecta tu cuenta de Bluesky con una contraseña de aplicación' } }
     }
     if (key === 'threads') {
-      return c.threads?.connected
-        ? { items: [{ id: 'th', name: `@${c.threads.account?.username || 'threads'}`, title: 'Cuenta conectada', onRemove: (e) => disconnect(e, { url: '/reels/threads/disconnect', question: '¿Desconectar la cuenta de Threads? Los reels dejarán de publicarse en Threads.', okText: 'Threads desconectado' }), removeTitle: 'Desconectar Threads' }] }
-        : { items: [], action: { label: 'Conectar Threads', onClick: connectThreads, busy: busy === 'threads', title: 'Autoriza tu cuenta de Threads para publicar videos' } }
+      const accounts = threadsAccounts(c.threads)
+      return {
+        items: accounts.map(acc => ({
+          id: acc.id,
+          name: `@${acc.username || 'threads'}${acc.group?.label ? ` · ${acc.group.label}` : ''}`,
+          title: acc.group ? `${en ? 'Group' : 'Grupo'} ${acc.group.label} · ${acc.group.variantLabel}` : (en ? 'Connected account' : 'Cuenta conectada'),
+          onRemove: (e) => disconnect(e, {
+            url: '/reels/threads/disconnect', body: { accountId: acc.id },
+            question: en ? `Disconnect Threads @${acc.username}? Reels will stop posting to this account.` : `¿Desconectar Threads @${acc.username}? Los reels dejarán de publicarse en esta cuenta.`,
+            okText: `${en ? 'Threads disconnected' : 'Threads desconectado'}: @${acc.username}`,
+          }),
+          removeTitle: `${en ? 'Disconnect' : 'Desconectar'} @${acc.username}`,
+        })),
+        action: {
+          label: accounts.length ? (en ? '+ Add account' : '+ Añadir cuenta') : (en ? 'Connect Threads' : 'Conectar Threads'),
+          onClick: connectThreads, busy: busy === 'threads',
+          title: en ? 'Authorize the Threads profile you want to add; existing accounts are kept' : 'Autoriza el perfil de Threads que quieres añadir; se conservan las cuentas actuales',
+        },
+      }
     }
     if (key === 'tiktok') {
       return c.tiktok?.connected

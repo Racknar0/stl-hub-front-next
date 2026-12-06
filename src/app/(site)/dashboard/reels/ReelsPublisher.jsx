@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback, createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import HttpService from '@/services/HttpService';
+import { useI18n } from '@/i18n';
 import PlatformIcon from '@/components/dashboard/SocialConnections/PlatformIcon';
 import { CONNECTIONS_EVENT } from '@/components/dashboard/SocialConnections/SocialConnections';
 import '../pinterest/PinterestCalendar.scss';
@@ -730,7 +731,7 @@ export default function ReelsPublisher() {
       </div>
 
       {editorPost && createPortal(
-        <ReelEditor key={editorPost.id} post={editorPost} http={http} settings={settings} ytConnected={ytConnected} ttConnected={ttConnected} thConnected={thConnected} bsConnected={bsConnected} tbConnected={tbConnected} mdConnected={mdConnected} pnConnected={pnConnected} ytChannels={connection?.youtube?.channels || []} fbPages={connection?.facebook?.pages || []} igAccounts={connection?.instagram?.accounts || []} visible={visible} onSaveSetting={saveSetting}
+        <ReelEditor key={editorPost.id} post={editorPost} http={http} settings={settings} ytConnected={ytConnected} ttConnected={ttConnected} thConnected={thConnected} bsConnected={bsConnected} tbConnected={tbConnected} mdConnected={mdConnected} pnConnected={pnConnected} ytChannels={connection?.youtube?.channels || []} fbPages={connection?.facebook?.pages || []} igAccounts={connection?.instagram?.accounts || []} thAccounts={connection?.threads?.accounts || (connection?.threads?.account ? [connection.threads.account] : [])} visible={visible} onSaveSetting={saveSetting}
           onClose={() => setEditorId(null)}
           onChanged={refreshAll}
           onApprovedNext={() => openNextToReview(editorPost.id)}
@@ -745,7 +746,9 @@ export default function ReelsPublisher() {
 }
 
 // ---------- Editor de un reel ----------
-function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnected, bsConnected, tbConnected, mdConnected, pnConnected, ytChannels = [], fbPages = [], igAccounts = [], visible, onSaveSetting, onClose, onChanged, onApprovedNext, onDeleted, showToast }) {
+function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnected, bsConnected, tbConnected, mdConnected, pnConnected, ytChannels = [], fbPages = [], igAccounts = [], thAccounts = [], visible, onSaveSetting, onClose, onChanged, onApprovedNext, onDeleted, showToast }) {
+  const { lang } = useI18n();
+  const en = lang === 'en';
   // Una red no disponible: YouTube, TikTok o Threads sin la cuenta conectada
   const unavailable = (p) => (p.key === 'youtube' && !ytConnected) || (p.key === 'tiktok' && !ttConnected) || (p.key === 'threads' && !thConnected) || (p.key === 'bluesky' && !bsConnected) || (p.key === 'tumblr' && !tbConnected) || (p.key === 'mastodon' && !mdConnected) || (p.key === 'pinterest' && !pnConnected);
   const isVisible = (key) => visible.some(p => p.key === key);
@@ -757,6 +760,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
   const [fbTab, setFbTab] = useState(null); // Página de Facebook cuyo texto se edita (null = la principal)
   const [igTab, setIgTab] = useState(null); // cuenta de Instagram cuyo texto se edita (null = la principal)
   const [ytTab, setYtTab] = useState(null); // canal de YouTube cuyo texto se edita (null = el principal)
+  const [thTab, setThTab] = useState(null); // perfil de Threads cuyo texto y variante se consultan
   const [aiNotes, setAiNotes] = useState('');
   const [assetTitle, setAssetTitle] = useState(post.assetTitle || '');
   const st = reelState(post);
@@ -889,7 +893,13 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
 
   const textTabs = visible.filter(p => (p.key === 'tiktok' ? hasTiktok : form.platforms.includes(p.key)) || (p.key === 'youtube' && !ytConnected));
   const activeText = textTabs.some(p => p.key === previewPlatform) ? previewPlatform : textTabs[0]?.key;
-  const previewCaption = previewPlatform === 'threads' ? captionBody(form.caption)
+  const threadsAccount = thAccounts.find(a => a.id === thTab) || thAccounts[0];
+  const threadsInstagram = threadsAccount?.group?.id ? igAccounts.find(a => a.group?.id === threadsAccount.group.id) : null;
+  const threadsCaption = (threadsInstagram && form.instagramVariants[threadsInstagram.id]?.caption) || form.caption;
+  const threadsVariant = (account) => account?.group
+    ? (en ? ['Original', 'Mirrored', 'Mirrored + tilt'][account.group.variantIndex] : account.group.variantLabel)
+    : (en ? 'Original' : 'Original');
+  const previewCaption = previewPlatform === 'threads' ? captionBody(threadsCaption)
     : previewPlatform === 'facebook' ? ((fbTab && fbTab !== fbPages[0]?.id && form.facebookVariants[fbTab]?.caption) || form.facebookCaption || form.caption)
     : previewPlatform === 'tiktok' ? (form.tiktokCaption || form.caption)
       : previewPlatform === 'instagram' && igTab && igTab !== igAccounts[0]?.id ? (form.instagramVariants[igTab]?.caption || form.caption)
@@ -951,7 +961,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </label>
                 <div className="rl-asset-info">
                   {assetTitle ? <><b>🔗 {assetTitle}</b>{post.link && String(post.assetId) === form.assetId && <a href={post.link} target="_blank" rel="noreferrer">{post.link.replace('https://', '')} ↗</a>}</>
-                    : <span className="rl-asset-none">Sin asset: escribe su ID (o nombra el video empezando por el ID, p. ej. "11848 squall.mp4")</span>}
+                    : <span className="rl-asset-none">Sin asset: escribe su ID (o nombra el video empezando por el ID, p. ej. &quot;11848 squall.mp4&quot;)</span>}
                 </div>
               </div>
               <div className="rl-platform-toggles row">
@@ -1116,9 +1126,23 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
 
               {activeText === 'threads' && (
                 <div className="rl-field">
-                  <span>Texto <small>automático</small></span>
-                  <p className="rl-tt-note">Se usa el caption de Instagram sin la cabecera ni el pie, y al final el link del modelo (clicable, con UTM).</p>
-                  <pre className="rl-threads-preview">{captionBody(form.caption) || 'Escribe o genera el caption para ver el texto de Threads'}{post.link ? `\n\n🔗 ${post.link}` : ''}</pre>
+                  <span>{en ? 'Text' : 'Texto'} <small>{en ? 'automatic' : 'automático'}</small></span>
+                  {thAccounts.length > 0 && (
+                    <div className="rl-subtabs" role="group" aria-label={en ? 'Threads account preview' : 'Vista previa por cuenta de Threads'}>
+                      {thAccounts.map(acc => (
+                        <div key={acc.id} className={`rl-subtab ${threadsAccount?.id === acc.id ? 'on' : ''}`}>
+                          <button type="button" aria-pressed={threadsAccount?.id === acc.id} onClick={() => setThTab(acc.id)} title={threadsVariant(acc)}>
+                            @{acc.username}<small>{acc.group?.label || (en ? 'Additional account' : 'Cuenta adicional')}</small>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="rl-tt-note">{en
+                    ? 'With Threads selected, the reel is sent to all connected Threads accounts. Each group uses its Instagram caption without the header or footer, followed by the model link.'
+                    : 'Con Threads marcado, el reel se envía a todas las cuentas de Threads conectadas. Cada grupo usa su caption de Instagram sin cabecera ni pie, seguido del link del modelo.'}</p>
+                  {threadsAccount && <p className="rl-tt-note">@{threadsAccount.username} · {threadsVariant(threadsAccount)}. {en ? 'The player previews the original video.' : 'El reproductor muestra el video original.'}</p>}
+                  <pre className="rl-threads-preview">{captionBody(threadsCaption) || (en ? 'Write or generate the Instagram caption to preview the Threads text' : 'Escribe o genera el caption de Instagram para ver el texto de Threads')}{post.link ? `\n\n🔗 ${post.link}` : ''}</pre>
                 </div>
               )}
 
@@ -1275,8 +1299,8 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                             <span><b>Contenido de marca</b><small>Promocionas a otra marca o a un tercero.</small></span>
                           </label>
                           {form.tiktokOptions.brandedContent
-                            ? <p className="rl-tt-note">El video se etiquetará como <b>"Colaboración pagada"</b>.</p>
-                            : form.tiktokOptions.yourBrand ? <p className="rl-tt-note">El video se etiquetará como <b>"Contenido promocional"</b>.</p>
+                            ? <p className="rl-tt-note">El video se etiquetará como <b>&quot;Colaboración pagada&quot;</b>.</p>
+                            : form.tiktokOptions.yourBrand ? <p className="rl-tt-note">El video se etiquetará como <b>&quot;Contenido promocional&quot;</b>.</p>
                               : <p className="rl-tt-note warn">Elige al menos una opción.</p>}
                         </div>
                       )}
@@ -1318,11 +1342,13 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                     const r = post.results[p.key];
                     return (
                       <li key={p.key}>
-                        <PlatformIcon platform={p.key} title={p.label} />{p.label}
-                        {r.url ? <a href={r.url} target="_blank" rel="noreferrer">Ver publicación ↗</a> : <code>{r.id}</code>}
+                        <PlatformIcon platform={p.key} title={p.label} />{p.key === 'threads' ? `Threads · @${r.username || thAccounts.find(a => a.legacyResultKey)?.username || 'cuenta'}` : p.label}
+                        {r.url ? <a href={r.url} target="_blank" rel="noreferrer">Ver publicación ↗</a> : r.id ? <code>{r.id}</code> : null}
                         {p.key === 'facebook' && !r.simulated && <small>{r.commentId ? '💬 link comentado' : '⚠ sin comentario con link'}</small>}
                         {p.key === 'tiktok' && r.privacy && <small>{TIKTOK_PRIVACY[r.privacy] || r.privacy}</small>}
-                        ✓
+                        {p.key === 'threads' && r.deferred && <small>⏳ {en ? 'Scheduled for' : 'Sale a las'} {fmtTime(r.publishAt)}</small>}
+                        {p.key === 'threads' && r.failed && <small>⚠ {r.error || (en ? 'Failed' : 'Falló')}</small>}
+                        {(p.key !== 'threads' || r.id) && '✓'}
                       </li>
                     );
                   })}
@@ -1351,6 +1377,15 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                       {r.url ? <a href={r.url} target="_blank" rel="noreferrer">Ver publicación ↗</a> : r.id ? <code>{r.id}</code> : null}
                       {r.deferred && <small>⏳ sale a las {new Date(r.publishAt).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</small>}
                       {r.failed && <small>⚠ {r.error || 'falló'}</small>}
+                      {r.id && '✓'}
+                    </li>
+                  ))}
+                  {isVisible('threads') && Object.entries(post.results).filter(([key]) => key.startsWith('threads:')).map(([key, r]) => (
+                    <li key={key}>
+                      <PlatformIcon platform="threads" title="Threads" />Threads · @{r.username || thAccounts.find(a => a.id === (r.accountId || key.slice(8)))?.username || (en ? 'account' : 'cuenta')}
+                      {r.url ? <a href={r.url} target="_blank" rel="noreferrer">{en ? 'View post' : 'Ver publicación'} ↗</a> : r.id ? <code>{r.id}</code> : null}
+                      {r.deferred && <small>⏳ {en ? 'Scheduled for' : 'Sale a las'} {fmtTime(r.publishAt)}</small>}
+                      {r.failed && <small>⚠ {r.error || (en ? 'Failed' : 'Falló')}</small>}
                       {r.id && '✓'}
                     </li>
                   ))}
