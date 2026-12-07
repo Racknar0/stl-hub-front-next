@@ -6,6 +6,7 @@ import useStore from '../../../store/useStore';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
+import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
 import { useGoogleLogin } from '@react-oauth/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
@@ -30,8 +31,10 @@ const Login = () => {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showGoogleLogin, setShowGoogleLogin] = useState(true);
+    const [showWelcome, setShowWelcome] = useState(false);
     const [showResend, setShowResend] = useState(false);
     const [resendLoading, setResendLoading] = useState(false);
+    const shouldLeaveLogin = Boolean(token) && !loading && !showWelcome;
 
     // tomar los pathparameters
     const searchParams =
@@ -119,6 +122,11 @@ const Login = () => {
                         setLanguage(userLang);
                     } catch (e) {}
 
+                    if (response.data.isNewUser) {
+                        setShowWelcome(true);
+                        return;
+                    }
+
                     timerAlert('success', response.data.message);
                     router.push(targetRedirect);
                 }
@@ -174,10 +182,10 @@ const Login = () => {
     }, []);
 
     useEffect(() => {
-        if (token) {
+        if (shouldLeaveLogin) {
             router.push(targetRedirect);
         }
-    }, [token, router, targetRedirect]);
+    }, [shouldLeaveLogin, router, targetRedirect]);
 
     // guard para evitar dobles llamadas (StrictMode y re-renders)
     const resetTokenRef = useRef(null); // guarda el último token procesado
@@ -279,7 +287,7 @@ const Login = () => {
         handleLogin(data);
     };
 
-    if (token) return null;
+    if (shouldLeaveLogin) return null;
 
     return (
         <>
@@ -534,6 +542,7 @@ const Login = () => {
                     </div>
                 </div>
             </section>
+            {showWelcome && <RegistrationWelcome isEn={isEn} />}
             {/* Modal de reseteo de contraseña */}
             <SimplyModal
                 open={showResetModal}

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import useStore from '../../../store/useStore';
 import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
+import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
 import { getTrackingFromMiddlewareCookie, getVisitIdentityFromMiddlewareCookie } from '../../../helpers/attributionCookie';
 import { sendGTMEvent } from '@next/third-parties/google';
@@ -32,7 +33,7 @@ const Register = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
+    const [welcome, setWelcome] = useState(null);
     const [showGoogleLogin, setShowGoogleLogin] = useState(true);
 
     // Gift code
@@ -187,7 +188,6 @@ const Register = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
-        setSuccess('');
         if (!email || !password) {
             setError(
                 isEn
@@ -247,24 +247,7 @@ const Register = () => {
                     console.error('GTM sign_up error', e);
                 }
                 
-                let successMsg = isEn
-                    ? 'Welcome to STL HUB. Remember to check your email (and spam folder) to activate your account.'
-                    : 'Bienvenido a STL HUB. Recuerda revisar tu correo (y la carpeta de spam) para activar tu cuenta.';
-                
-                if (giftRedeemed) {
-                    successMsg += isEn
-                        ? ` Premium activated for ${giftDays} days!`
-                        : ` ¡Premium activado por ${giftDays} días!`;
-                }
-
-                setSuccess(successMsg);
-
-                await timerAlert(
-                    isEn ? 'Registration successful!' : '¡Registro exitoso!',
-                    successMsg,
-                    5000
-                );
-                router.push(targetRedirect);
+                setWelcome({ verifyEmail: true, giftDays: giftRedeemed ? giftDays : undefined });
             } else {
                 setError(
                     response.data?.message ||
@@ -313,6 +296,8 @@ const Register = () => {
                         } catch (e) {
                             console.error('GTM sign_up error', e);
                         }
+                        setWelcome({ verifyEmail: false });
+                        return;
                     }
 
                     timerAlert('success', response.data.message);
@@ -567,17 +552,6 @@ const Register = () => {
                                         {error}
                                     </div>
                                 )}
-                                {success && (
-                                    <div
-                                        className="form-success"
-                                        style={{
-                                            color: '#27ae60',
-                                            marginBottom: 8,
-                                        }}
-                                    >
-                                        {success}
-                                    </div>
-                                )}
                                 <button
                                     type="submit"
                                     className="login-submit"
@@ -608,6 +582,7 @@ const Register = () => {
                     </div>
                 </div>
             </section>
+            {welcome && <RegistrationWelcome isEn={isEn} {...welcome} />}
             <SimplyModal
                 open={showActivationModal}
                 onClose={() => setShowActivationModal(false)}

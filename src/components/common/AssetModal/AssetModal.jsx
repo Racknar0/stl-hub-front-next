@@ -18,9 +18,11 @@ import ReportBrokenModal from '../ReportBrokenModal/ReportBrokenModal';
 import { Dialog, IconButton, Box } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import LockOutlined from '@mui/icons-material/LockOutlined';
 import { useNSFW } from '../../../hooks/useNSFW';
 import { isAssetNSFW } from '../../../helpers/nsfwHelper';
 import { usePromo } from '../../../hooks/usePromo';
+import usePremiumDownloadLock from '../../../hooks/usePremiumDownloadLock';
 
 export default function AssetModal({ open, onClose, asset, descriptionLimit = null, onPrev, onNext }) {
     const http = useMemo(() => new HttpService(), []);
@@ -86,6 +88,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
 
     // Estado local para enriquecer datos (categorías, etc.)
     const [data, setData] = useState(asset);
+    const showPremiumLock = usePremiumDownloadLock(open && !!data?.isPremium);
     const loadedDetail = useRef(false);
     const mainSwiperRef = useRef(null);
 
@@ -696,6 +699,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                                     href={isEn ? `/en/asset/${data.slug}` : `/asset/${data.slug}`}
                                                     variant={data.isPremium ? 'purple' : 'cyan'}
                                                     className="btn-big"
+                                                    icon={showPremiumLock ? <LockOutlined sx={{ fontSize: 17 }} /> : undefined}
                                                     style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                                                 >
                                                     {data.isPremium

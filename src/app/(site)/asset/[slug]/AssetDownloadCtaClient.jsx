@@ -2,11 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import LockOutlined from '@mui/icons-material/LockOutlined';
 import useStore from '../../../../store/useStore';
 import HttpService from '../../../../services/HttpService';
 import styles from './AssetSeoBackground.module.css';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { usePromo } from '../../../../hooks/usePromo';
+import usePremiumDownloadLock from '../../../../hooks/usePremiumDownloadLock';
 import DownloadLimitModal from '../../../../components/common/DownloadLimitModal/DownloadLimitModal';
 import ReviewPromptModal from '../../../../components/common/ReviewPromptModal/ReviewPromptModal';
 import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '../../../../services/ReviewService';
@@ -20,6 +22,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
   const promo = usePromo();
+  const showPremiumLock = usePremiumDownloadLock(isPremium);
 
   // Modal States
   const [modalOpen, setModalOpen] = useState(false);
@@ -151,13 +154,17 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
           className={`${styles.downloadCta} ${isPremium ? styles.downloadCtaPremium : styles.downloadCtaFree}`}
           onClick={handleDownload}
           disabled={downloading}
-          aria-label={label}
+          aria-label={showPremiumLock ? `${label} · ${isEn ? 'Premium required' : 'Requiere Premium'}` : label}
           title={label}
         >
           <span className={styles.downloadIcon} aria-hidden>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+            {showPremiumLock ? (
+              <LockOutlined sx={{ fontSize: 17 }} />
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            )}
           </span>
           <span>{label}</span>
         </button>
