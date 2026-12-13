@@ -42,8 +42,8 @@ export default class HttpService {
     });
   }
 
-  async putData(url, id, data) {
-    return axiosInstance.put(`${url}/${id}`, data).then((response) => {
+  async putData(url, id, data, config = {}) {
+    return axiosInstance.put(`${url}/${id}`, data, config).then((response) => {
       // console.log('Response updateData ------------------------:');
       // console.log(JSON.stringify(response, null, 2));
       return response;
@@ -73,7 +73,7 @@ export default class HttpService {
     });
   }
 
-  async deleteRaw(fullUrl) {
-    return axiosInstance.delete(fullUrl).then((response) => response);
+  async deleteRaw(fullUrl, config = {}) {
+    return axiosInstance.delete(fullUrl, config).then((response) => response);
   }
 }

@@ -17,6 +17,7 @@ import CardGiftcardOutlined from '@mui/icons-material/CardGiftcardOutlined'
 import NotificationsNone from '@mui/icons-material/NotificationsNone'
 import RateReviewOutlined from '@mui/icons-material/RateReviewOutlined'
 import ChatOutlined from '@mui/icons-material/ChatOutlined'
+import TranslateOutlined from '@mui/icons-material/TranslateOutlined'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import Menu from '@mui/icons-material/Menu'
 import Close from '@mui/icons-material/Close'
@@ -103,7 +104,10 @@ function SidebarContents() {
       <aside id="dashboard-navigation" className={`dash-sidebar dash-sidebar-grouped${open ? ' open' : ''}`} aria-label="Menú de administración">
         <div className="brand"><Link href="/"><img src="/nuevo_horizontal.png" alt="STL HUB" /></Link></div>
         <nav className="menu" aria-label="Secciones de administración">
-          <ul>{renderItem({ label: 'Dashboard', href: '/dashboard', icon: HomeOutlined })}</ul>
+          <ul>
+            {renderItem({ label: 'Dashboard', href: '/dashboard', icon: HomeOutlined })}
+            {renderItem({ label: 'Live Translate', href: '/dashboard/live-translate', icon: TranslateOutlined })}
+          </ul>
           {groups.map(group => (
             <section className="nav-section" key={group.label} aria-label={group.label}>
               <h2 className="nav-section-label">{group.label}</h2>

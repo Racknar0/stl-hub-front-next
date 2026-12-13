@@ -17,7 +17,7 @@ const axiosInstance = axios.create({
 axiosInstance.interceptors.request.use(
   (config) => {
     const { token } = useStore.getState();
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (token && config.headers.Authorization === undefined) config.headers.Authorization = `Bearer ${token}`;
 
     //full url
     // console.log('Request URL:', config.baseURL + config.url);
