@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import HttpService from '@/services/HttpService';
 import './VideosHorizontales.scss';
 
@@ -25,6 +25,25 @@ function fmtHour(time) {
   const [h, m] = String(time).split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`;
 }
+
+// Video de una tarjeta que solo se carga cuando la tarjeta entra en pantalla (antes se cargaban todos a la vez)
+function LazyCardVideo({ src }) {
+  const ref = useRef(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || visible) return undefined;
+    const io = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting)) { setVisible(true); io.disconnect(); } }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+  return visible
+    ? <video src={src} preload="metadata" muted playsInline />
+    : <div ref={ref} className="vh-thumb-placeholder"><span>🎬</span></div>;
+}
+
+// Tarjetas que se pintan de golpe; al acercarse al final de la cuadrícula se añaden las siguientes
+const MODELS_PAGE = 24;
 
 export default function VideosHorizontales() {
   const [filter, setFilter] = useState('all'); // 'all', 'turn', 'rest'
@@ -139,6 +158,18 @@ export default function VideosHorizontales() {
   const turnModels = modelsList.filter(m => m.status === 'hero' || m.status === 'turn');
   const restModels = modelsList.filter(m => m.status === 'rest');
   const displayModels = filter === 'turn' ? turnModels : filter === 'rest' ? restModels : modelsList;
+  // Carga por partes de la cuadrícula de modelos: empieza con MODELS_PAGE y crece al llegar al final
+  const [shownCount, setShownCount] = useState(MODELS_PAGE);
+  const moreRef = useRef(null);
+  useEffect(() => { setShownCount(MODELS_PAGE); }, [filter]);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el) return undefined;
+    const io = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting)) setShownCount(n => n + MODELS_PAGE); }, { rootMargin: '400px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shownCount, displayModels.length]);
+  const visibleModels = displayModels.slice(0, shownCount);
 
   const totalDurationSec = turnModels.reduce((acc, m) => acc + (m.duration || 10), 0) || 0;
   const totalMinutes = Math.floor(totalDurationSec / 60);
@@ -383,16 +414,19 @@ export default function VideosHorizontales() {
         </div>
 
         <div className="vh-kpi-card">
-          <span className="vh-kpi-label">Orden de canales</span>
-          <div className="vh-queue">
-            <span className="vh-queue-icon yt">▶</span>
-            {channels.length === 0 ? 'Cargando…' : channels.map((ch, i) => (
-              <React.Fragment key={ch.id}>
-                {i > 0 && <span className="vh-queue-arrow">→</span>}
-                <a className={i === 0 ? 'first' : ''} href={youtubeChannelUrl(ch.name)} target="_blank" rel="noreferrer">{ch.name}</a>
-              </React.Fragment>
+          <span className="vh-kpi-label">Hoy en YouTube · uno por canal</span>
+          {/* 3 videos largos al día: cada canal tiene su turno (hora diaria, +2 h, +4 h) */}
+          <ul className="vh-slots">
+            {(kpis.dailySlots || []).length === 0 ? <li>Cargando…</li> : kpis.dailySlots.map(s => (
+              <li key={s.channel} className={`vh-slot vh-slot-${s.state}`}>
+                <span className="vh-slot-time">{s.time}</span>
+                <a href={youtubeChannelUrl(s.channel)} target="_blank" rel="noreferrer">{s.channel}</a>
+                {s.state === 'done' && s.url
+                  ? <a className="vh-slot-state" href={s.url} target="_blank" rel="noreferrer">✓ Publicado</a>
+                  : <span className="vh-slot-state">{s.state === 'done' ? '✓ Publicado' : s.state === 'failed' ? '✕ Falló' : s.state === 'running' ? '⏳ En curso' : '○ Pendiente'}</span>}
+              </li>
             ))}
-          </div>
+          </ul>
           <div className="vh-queue">
             <span className="vh-queue-icon fb">f</span>
             {fbQueue.length === 0 ? 'Sin Páginas de Facebook' : fbQueue.map((page, i) => (
@@ -402,7 +436,7 @@ export default function VideosHorizontales() {
               </React.Fragment>
             ))}
           </div>
-          <span className="vh-kpi-footer">El primero de cada fila recibe el próximo video. Avanza uno con cada video.</span>
+          <span className="vh-kpi-footer">Sin modelos repetidos entre los 3 del día. Facebook: un video largo al día, rotando Páginas (la primera de la fila).</span>
         </div>
       </section>
 
@@ -714,7 +748,7 @@ export default function VideosHorizontales() {
               </p>
             </div>
           ) : (
-            displayModels.map(model => (
+            visibleModels.map(model => (
               <div 
                 key={model.id} 
                 className={`vh-model-card ${model.isHero ? 'is-hero' : model.status === 'turn' ? 'is-turn' : 'is-resting'}`}
@@ -726,7 +760,7 @@ export default function VideosHorizontales() {
                   title={`Reproducir ${model.title}`}
                 >
                   {model.videoPath ? (
-                    <video src={`${resolveMediaUrl(model.videoPath)}#t=0.5`} preload="metadata" muted playsInline />
+                    <LazyCardVideo src={`${resolveMediaUrl(model.videoPath)}#t=0.5`} />
                   ) : model.thumb ? (
                     <img src={model.thumb} alt={model.title} />
                   ) : (
@@ -764,6 +798,7 @@ export default function VideosHorizontales() {
             ))
           )}
         </div>
+        {visibleModels.length < displayModels.length && <div ref={moreRef} className="vh-models-more">Cargando más modelos…</div>}
       </section>
 
       {/* 6. Historial de Videos Publicados y Sincronización Multi-Plataforma */}
