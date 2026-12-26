@@ -23,6 +23,8 @@ const TEXTS = {
     bannerBtn: 'Lanzar Dado Ahora',
     bannerCaption: 'Los regalos rotan cada 24 horas a la medianoche.',
     viewDetail: 'Ver detalle',
+    all: 'Todos',
+    filterLabel: 'Filtrar por categoría',
   },
   en: {
     home: 'Home',
@@ -35,6 +37,8 @@ const TEXTS = {
     bannerBtn: 'Roll Dice Now',
     bannerCaption: 'Gifts rotate every 24 hours at midnight.',
     viewDetail: 'View details',
+    all: 'All',
+    filterLabel: 'Filter by category',
   }
 };
 
@@ -54,6 +58,7 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalAsset, setModalAsset] = useState(null);
+  const [category, setCategory] = useState('');
 
   const UPLOAD_BASE = process.env.NEXT_PUBLIC_UPLOADS_BASE || 'http://localhost:3001/uploads';
   
@@ -101,6 +106,24 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
     });
   }, [initialItems, currentLang]);
 
+  // Categorías con al menos dos modelos hoy, de más a menos
+  const filters = useMemo(() => {
+    const bySlug = new Map();
+    items.forEach((it) => it.categories.forEach((c) => {
+      if (!c?.slug) return;
+      const name = String((currentLang === 'en' && c.nameEn) || c.name || c.slug);
+      const entry = bySlug.get(c.slug) || { slug: c.slug, name: name.charAt(0).toUpperCase() + name.slice(1), count: 0 };
+      entry.count += 1;
+      bySlug.set(c.slug, entry);
+    }));
+    return [...bySlug.values()].filter((c) => c.count > 1).sort((a, b) => b.count - a.count);
+  }, [items, currentLang]);
+
+  const visible = useMemo(
+    () => (category ? items.filter((it) => it.categories.some((c) => c?.slug === category)) : items),
+    [items, category],
+  );
+
   // Manejadores del modal
   const handleOpenAsset = (asset) => {
     setModalAsset(asset);
@@ -113,17 +136,17 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
   };
 
   const handlePrevAsset = () => {
-    if (!items.length || !modalAsset) return;
-    const idx = items.findIndex((a) => a.id === modalAsset.id);
-    const prevIdx = (idx - 1 + items.length) % items.length;
-    setModalAsset(items[prevIdx]);
+    if (!visible.length || !modalAsset) return;
+    const idx = visible.findIndex((a) => a.id === modalAsset.id);
+    const prevIdx = (idx - 1 + visible.length) % visible.length;
+    setModalAsset(visible[prevIdx]);
   };
 
   const handleNextAsset = () => {
-    if (!items.length || !modalAsset) return;
-    const idx = items.findIndex((a) => a.id === modalAsset.id);
-    const nextIdx = (idx + 1) % items.length;
-    setModalAsset(items[nextIdx]);
+    if (!visible.length || !modalAsset) return;
+    const idx = visible.findIndex((a) => a.id === modalAsset.id);
+    const nextIdx = (idx + 1) % visible.length;
+    setModalAsset(visible[nextIdx]);
   };
 
   const gamePath = currentLang === 'en' ? '/en/freebies' : '/freebies';
@@ -159,9 +182,24 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
         <p>{pageDescText}</p>
       </section>
 
+      {filters.length > 1 && (
+        <div className="free-models-filters" role="group" aria-label={t.filterLabel}>
+          {[{ slug: '', name: t.all, count: items.length }, ...filters].map((c) => (
+            <button
+              type="button"
+              key={c.slug || 'all'}
+              aria-pressed={category === c.slug}
+              onClick={() => setCategory(c.slug)}
+            >
+              {c.name} <span>{c.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {magnet && (
         <FreeModelsMagnet
-          items={items}
+          items={visible}
           isEn={currentLang === 'en'}
           loggedIn={!!token}
           ctaHref={minigameLink}
@@ -172,7 +210,7 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
       {/* Grid de 33 modelos */}
       {!magnet && <section className="grid-container">
         <div className="results-grid">
-          {items.map((it) => (
+          {visible.map((it) => (
             <article
               key={it.id}
               className="fcard"
@@ -271,8 +309,8 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
           onClose={handleCloseAsset}
           asset={modalAsset}
           descriptionLimit={250}
-          onPrev={items.length > 1 ? handlePrevAsset : undefined}
-          onNext={items.length > 1 ? handleNextAsset : undefined}
+          onPrev={visible.length > 1 ? handlePrevAsset : undefined}
+          onNext={visible.length > 1 ? handleNextAsset : undefined}
           isEn={currentLang === 'en'}
         />
       )}
