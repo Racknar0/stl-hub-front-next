@@ -169,3 +169,8 @@
     margin-bottom: 0.1rem;
   }
 }
+
+/* Con un modal abierto la barra inferior se esconde para no verse detrás */
+body.modal-open .subscribe-bar {
+    display: none;
+}

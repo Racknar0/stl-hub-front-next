@@ -635,3 +635,9 @@
 
   &:hover { text-decoration: underline; }
 }
+
+// Con un modal abierto (modelo, pagos…) Lía se esconde para no tapar botones
+:global(body.modal-open) .launcher,
+:global(body.modal-open) .panel {
+  display: none;
+}
