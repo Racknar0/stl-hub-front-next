@@ -43,7 +43,7 @@ const Layout = ({ children }) => {
   const setGlobalLoading = useStore((s) => s.setGlobalLoading)
   const pathname = usePathname()
   const isDashboard = pathname?.includes('/dashboard') || pathname?.includes('/admin')
-  const isFreebies = /^\/(?:en\/)?freebies(?:-iman)?\/?$/.test(pathname || '')
+  const isFreebies = /^\/(?:en\/)?freebies\/?$/.test(pathname || '')
   const changeChat = isFreebies ? setGameChatOpen : setChatOpen
 
   // Cada entrada al juego empieza despejada, sin cambiar la preferencia del resto del sitio.

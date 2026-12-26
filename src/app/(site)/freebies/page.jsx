@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import FreebiesGame from "./FreebiesGame";
+import FreebiesView from "./FreebiesView";
 import { buildNoindexMetadata } from "../noindexRouteMetadata";
 
 export async function generateMetadata() {
@@ -17,5 +17,5 @@ export async function generateMetadata() {
 }
 
 export default function Page() {
-  return <FreebiesGame />;
+  return <FreebiesView />;
 }

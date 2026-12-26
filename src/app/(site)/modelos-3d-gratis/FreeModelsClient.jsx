@@ -6,6 +6,8 @@ import CardImageSlider from '../../../components/common/CardImageSlider/CardImag
 import AssetModal from '../../../components/common/AssetModal/AssetModal';
 import { isAssetNSFW } from '../../../helpers/nsfwHelper';
 import useStore from '../../../store/useStore';
+import FreeModelsMagnet from './FreeModelsMagnet';
+import useSmallScreen from '../freebies/useSmallScreen';
 import '../search/search.scss'; // Reutilizar .results-grid y .fcard
 import './FreeModels.scss';
 
@@ -40,6 +42,7 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
   const token = useStore((s) => s.token);
   const currentLang = lang === 'en' ? 'en' : 'es';
   const t = TEXTS[currentLang];
+  const small = useSmallScreen();
 
   const pageDescText = currentLang === 'en'
     ? 'Every 24 hours we select hundreds of models from our premium catalog and release them completely free. Here are the first 33 models for today. Get them before they rotate at midnight!'
@@ -130,8 +133,15 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
 
   const minigameLink = token ? gamePath : loginPath;
 
+  // El servidor manda siempre la cuadrícula (enlaces y textos para Google); con
+  // espacio suficiente, el navegador la cambia por el imán.
+  const magnet = small === false && items.length > 0;
+  let pageClass = 'free-models-page';
+  if (magnet) pageClass += ' free-models-page--magnet';
+  else if (small === null && items.length > 0) pageClass += ' free-models-page--pending';
+
   return (
-    <main className="free-models-page">
+    <main className={pageClass}>
       {/* Breadcrumb */}
       <div className="search-breadcrumb" style={{ maxWidth: '1200px', margin: '0 auto 24px' }}>
         <Link href={currentLang === 'en' ? '/en' : '/'} className="btn btn--purple" style={{ textDecoration: 'none', padding: '0.4rem 0.9rem', fontSize: '0.88rem', borderRadius: '8px' }}>
@@ -149,8 +159,18 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
         <p>{pageDescText}</p>
       </section>
 
+      {magnet && (
+        <FreeModelsMagnet
+          items={items}
+          isEn={currentLang === 'en'}
+          loggedIn={!!token}
+          ctaHref={minigameLink}
+          onOpen={handleOpenAsset}
+        />
+      )}
+
       {/* Grid de 33 modelos */}
-      <section className="grid-container">
+      {!magnet && <section className="grid-container">
         <div className="results-grid">
           {items.map((it) => (
             <article
@@ -211,7 +231,7 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
             </article>
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* Banner de Llamado a la Acción al Minijuego */}
       <section className="minigame-cta-banner">

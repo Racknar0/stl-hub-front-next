@@ -198,3 +198,26 @@
     }
   }
 }
+
+// Con el imán la página usa todo el ancho; solo el escenario va de lado a lado.
+.free-models-page--magnet {
+  max-width: none;
+  padding-inline: 0;
+
+  .free-models-header {
+    margin-bottom: 2rem;
+  }
+
+  .minigame-cta-banner {
+    max-width: 1200px;
+    margin: 3rem auto 0;
+  }
+}
+
+// Mientras no se sabe el tamaño, en pantallas grandes no se enseña la cuadrícula
+// que va a cambiar por el imán.
+@media (min-width: 1280px) {
+  .free-models-page--pending .grid-container {
+    visibility: hidden;
+  }
+}

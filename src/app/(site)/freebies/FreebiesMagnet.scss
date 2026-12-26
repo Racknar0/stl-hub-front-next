@@ -79,6 +79,23 @@ body:has(.freebies-magnet) {
     font-weight: 700;
   }
 
+  .core-title {
+    max-width: 78%;
+    font-size: clamp(1rem, calc(var(--core-size, 280px) * 0.078), 1.7rem);
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  a.core-button {
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: #05020a;
+      filter: brightness(1.1);
+    }
+  }
+
   .core-button {
     border: 0;
     border-radius: 12px;
@@ -186,8 +203,10 @@ body:has(.freebies-magnet) {
     transition: transform 0.2s ease, border-color 0.2s ease;
   }
 
+  a.magnet-card__body,
   button.magnet-card__body {
     cursor: pointer;
+    text-decoration: none;
 
     &:hover,
     &:focus-visible {
