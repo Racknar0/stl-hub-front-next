@@ -152,6 +152,8 @@
   .simple-content { max-width: none; }
 
   .payment-method-list { display: grid; gap: 16px; }
+  // Fuera de Colombia, PayPal va primero (MercadoPago solo funciona en Colombia)
+  .payment-method-list--paypal-first .payment-method-btn--paypal { order: -1; }
 
   .payment-method-btn {
     display: flex;

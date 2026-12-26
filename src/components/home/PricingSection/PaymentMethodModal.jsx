@@ -2,6 +2,7 @@
 
 import SimplyModal from '../../common/SimplyModal/SimplyModal';
 import './PaymentMethodModal.scss';
+import useVisitorCountry from '@/hooks/useVisitorCountry';
 
 function PaymentIcon({ name, className = '' }) {
   const paths = {
@@ -20,6 +21,9 @@ function CardLogo() {
 }
 
 export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, onSelect }) {
+  // Mientras no se sabe el país (null) se mantiene el orden de siempre (MercadoPago primero)
+  const country = useVisitorCountry();
+  const fromColombia = country === null || country === 'CO';
   const duration = Number(selectedPlan?.name || 0);
   const days = isEn ? (duration === 1 ? 'day' : 'days') : (duration === 1 ? 'día' : 'días');
   const total = Number(selectedPlan?.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -34,8 +38,9 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
       closeLabel={isEn ? 'Close' : 'Cerrar'}
       ariaLabelledBy="payment-selection-title"
     >
-      <div className="payment-method-list">
-        <button className="payment-method-btn is-primary" type="button" onClick={() => onSelect('mercadopago')}>
+      {/* Colombia: MercadoPago primero (PayPal no recibe pagos desde Colombia); resto del mundo: PayPal primero */}
+      <div className={`payment-method-list ${fromColombia ? '' : 'payment-method-list--paypal-first'}`}>
+        <button className={`payment-method-btn ${fromColombia ? 'is-primary' : ''}`} type="button" onClick={() => onSelect('mercadopago')}>
           <span className="payment-method-text">
             <span className="payment-method-title">{isEn ? 'Latin America & Colombia' : 'Latinoamérica & Colombia'}</span>
             <span className="payment-method-subtitle">{isEn ? 'Mercado Pago, PSE, Nequi and credit cards' : 'Mercado Pago, PSE, Nequi y Tarjetas de crédito'}</span>
@@ -48,7 +53,7 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
           </span>
         </button>
 
-        <button className="payment-method-btn" type="button" onClick={() => onSelect('paypal')}>
+        <button className={`payment-method-btn payment-method-btn--paypal ${fromColombia ? '' : 'is-primary'}`} type="button" onClick={() => onSelect('paypal')}>
           <span className="payment-method-text">
             <span className="payment-method-title">{isEn ? 'Card / PayPal' : 'Tarjeta / PayPal'}</span>
             <span className="payment-method-subtitle">{isEn ? 'Pay with PayPal and credit cards' : 'Recibe pagos con PayPal y tarjeta de crédito'}</span>
