@@ -20,7 +20,6 @@ import { getAssetHref, getReportHref, getSearchHref, OPEN_SUPPORT_IMAGE_SEARCH }
 import styles from './SupportChat.module.scss'
 import dynamic from 'next/dynamic'
 import { createPortal } from 'react-dom'
-import { useRouter } from 'next/navigation'
 import ChatPlans from './ChatPlans'
 
 // La sección de precios (con PayPal y MercadoPago) solo se carga cuando se abre desde el chat
