@@ -352,6 +352,12 @@ const PricingSection = ({
                 onClose={() => setShowModal(false)}
                 selectedPlan={selectedPlan}
                 isEn={isEn}
+                plans={plansReady ? plans : []}
+                onUpgrade={(plan) => {
+                    // Aceptó la oferta del plan siguiente: cuenta como clic en ese plan
+                    try { httpService.postData('metrics/plan-click', { planId: plan.id }); } catch {}
+                    setSelectedPlan(plan);
+                }}
                 onSelect={(method) => {
                     const plan = selectedPlan || plans[0];
                     if (!selectedPlan) setSelectedPlan(plan);

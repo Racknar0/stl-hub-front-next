@@ -20,7 +20,23 @@ function CardLogo() {
   return <span className="payment-logo-tile payment-logo-tile--card"><PaymentIcon name="card" /></span>;
 }
 
-export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, onSelect }) {
+const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Oferta: el plan siguiente (más días), con cuánto cuesta de más y cuánto ahorra frente a pagar esos días al precio actual
+function getUpgrade(plans, selectedPlan) {
+  if (!selectedPlan || !plans?.length) return null;
+  const sorted = [...plans].sort((a, b) => Number(a.name) - Number(b.name));
+  const index = sorted.findIndex((p) => p.id === selectedPlan.id);
+  const next = index >= 0 ? sorted[index + 1] : null;
+  if (!next) return null;
+  const extra = Number(next.total) - Number(selectedPlan.total);
+  const savings = (Number(selectedPlan.total) / Number(selectedPlan.name)) * Number(next.name) - Number(next.total);
+  if (!(extra > 0) || !(savings > 0)) return null;
+  return { plan: next, extra, savings };
+}
+
+export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, onSelect, plans = [], onUpgrade }) {
+  const upgrade = getUpgrade(plans, selectedPlan);
   // Mientras no se sabe el país (null) se mantiene el orden de siempre (MercadoPago primero)
   const country = useVisitorCountry();
   const fromColombia = country === null || country === 'CO';
@@ -38,6 +54,19 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
       closeLabel={isEn ? 'Close' : 'Cerrar'}
       ariaLabelledBy="payment-selection-title"
     >
+      {upgrade && onUpgrade && (
+        <div className="payment-upsell">
+          <span className="payment-upsell-text">
+            {isEn
+              ? <>For just <strong>US$ {money(upgrade.extra)} more</strong> get <strong>{upgrade.plan.name} days</strong> and save US$ {money(upgrade.savings)}.</>
+              : <>Por solo <strong>US$ {money(upgrade.extra)} más</strong> llévate <strong>{upgrade.plan.name} días</strong> y ahorras US$ {money(upgrade.savings)}.</>}
+          </span>
+          <button type="button" className="payment-upsell-btn" onClick={() => onUpgrade(upgrade.plan)}>
+            {isEn ? `Switch to ${upgrade.plan.name} days` : `Cambiar a ${upgrade.plan.name} días`}
+          </button>
+        </div>
+      )}
+
       {/* Colombia: MercadoPago primero (PayPal no recibe pagos desde Colombia); resto del mundo: PayPal primero */}
       <div className={`payment-method-list ${fromColombia ? '' : 'payment-method-list--paypal-first'}`}>
         <button className={`payment-method-btn ${fromColombia ? 'is-primary' : ''}`} type="button" onClick={() => onSelect('mercadopago')}>
@@ -65,7 +94,6 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
         </button>
       </div>
 
-      <div className="payment-selection-divider" />
       {selectedPlan && (
         <div className="payment-method-plan-summary">
           <span className="payment-plan-detail"><PaymentIcon name="calendar" /><span><strong>Plan:</strong> {duration} {days}</span></span>
