@@ -47,6 +47,8 @@ const PricingSection = ({
     showHeader = true,
     showFinePrint = true,
     containerClass = 'container-narrow',
+    // Abre directamente el pago de este plan ('1m' | '3m' | '6m' | '12m'), p. ej. desde el chat de Lía
+    autoSelectPlanId = null,
 }) => {
     const { t } = useI18n?.() || { t: () => undefined };
     const resolvedLanguage = useResolvedLanguage();
@@ -101,6 +103,19 @@ const PricingSection = ({
         fetchPlans();
         return () => { cancelled = true; };
     }, [httpService]);
+
+    // Plan elegido desde fuera (chat): mismo camino que pulsar "Elegir" en su tarjeta, una sola vez
+    const autoSelectedRef = React.useRef(false);
+    React.useEffect(() => {
+        if (!autoSelectPlanId || autoSelectedRef.current) return;
+        const plan = plans.find(p => p.id === autoSelectPlanId);
+        if (!plan) return;
+        autoSelectedRef.current = true;
+        try { httpService.postData('metrics/plan-click', { planId: plan.id }); } catch {}
+        if (!userId) { setNotLoggedInModal(true); return; }
+        setSelectedPlan(plan);
+        setShowModal(true);
+    }, [autoSelectPlanId, plans, userId, httpService]);
 
     const title =
         (typeof t === 'function' && t('pricing.title')) ||

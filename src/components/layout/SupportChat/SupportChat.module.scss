@@ -538,3 +538,100 @@
   .panel,
   .typingDots i { animation: none; }
 }
+
+// ---------- Planes en miniatura dentro del chat ----------
+.chatPlans {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.chatPlansHint {
+  margin: 0 0 0.1rem;
+  font-size: 0.78rem;
+  color: #6b6b80;
+}
+
+.chatPlan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #e4e1f2;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1f1d2b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+
+  &:hover {
+    border-color: #6d5dfc;
+    box-shadow: 0 2px 10px rgba(109, 93, 252, 0.18);
+    transform: translateY(-1px);
+  }
+}
+
+.chatPlanHighlight {
+  border-color: #6d5dfc;
+  background: #f5f3ff;
+}
+
+.chatPlanName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.chatPlanTag {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #6d5dfc;
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.chatPlanTagValue {
+  background: #16a34a;
+}
+
+.chatPlanPrice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-weight: 800;
+  font-size: 0.95rem;
+  white-space: nowrap;
+
+  small {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: #6b6b80;
+  }
+}
+
+.chatPlansCompare {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  margin-top: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6d5dfc;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+}
