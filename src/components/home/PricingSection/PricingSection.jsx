@@ -49,6 +49,10 @@ const PricingSection = ({
     containerClass = 'container-narrow',
     // Abre directamente el pago de este plan ('1m' | '3m' | '6m' | '12m'), p. ej. desde el chat de Lía
     autoSelectPlanId = null,
+    // Solo el flujo de pago (sin tarjetas de planes): para abrir el pago desde fuera, p. ej. el chat
+    paymentOnly = false,
+    // Se llama cuando el flujo de pago se cierra del todo (paymentOnly)
+    onFlowClosed = null,
 }) => {
     const { t } = useI18n?.() || { t: () => undefined };
     const resolvedLanguage = useResolvedLanguage();
@@ -87,6 +91,8 @@ const PricingSection = ({
 
     // Dynamic plans from API
     const [plans, setPlans] = React.useState(FALLBACK_PLANS);
+    // true cuando ya llegaron los precios reales (o falló la petición y quedan los de respaldo)
+    const [plansReady, setPlansReady] = React.useState(false);
 
     React.useEffect(() => {
         let cancelled = false;
@@ -98,6 +104,8 @@ const PricingSection = ({
                 }
             } catch (err) {
                 console.warn('[PricingSection] Could not fetch dynamic plans, using fallback:', err?.message);
+            } finally {
+                if (!cancelled) setPlansReady(true);
             }
         };
         fetchPlans();
@@ -107,7 +115,8 @@ const PricingSection = ({
     // Plan elegido desde fuera (chat): mismo camino que pulsar "Elegir" en su tarjeta, una sola vez
     const autoSelectedRef = React.useRef(false);
     React.useEffect(() => {
-        if (!autoSelectPlanId || autoSelectedRef.current) return;
+        // Espera a los precios reales: con los de respaldo el pago mostraba otro total
+        if (!autoSelectPlanId || !plansReady || autoSelectedRef.current) return;
         const plan = plans.find(p => p.id === autoSelectPlanId);
         if (!plan) return;
         autoSelectedRef.current = true;
@@ -115,7 +124,7 @@ const PricingSection = ({
         if (!userId) { setNotLoggedInModal(true); return; }
         setSelectedPlan(plan);
         setShowModal(true);
-    }, [autoSelectPlanId, plans, userId, httpService]);
+    }, [autoSelectPlanId, plans, plansReady, userId, httpService]);
 
     const title =
         (typeof t === 'function' && t('pricing.title')) ||
@@ -226,8 +235,17 @@ const PricingSection = ({
         }
     }, [selectedPlan, userId, isMercadoPagoLoading, httpService, isEn]);
 
+    // En modo solo-pago, avisa cuando ya no queda ningún modal abierto
+    const flowStartedRef = React.useRef(false);
+    const anyModalOpen = showModal || paymentModalOpen || notLoggedInModal;
+    React.useEffect(() => {
+        if (!paymentOnly) return;
+        if (anyModalOpen) { flowStartedRef.current = true; return; }
+        if (flowStartedRef.current) onFlowClosed?.();
+    }, [paymentOnly, anyModalOpen, onFlowClosed]);
+
     return (
-        <section className={`pricing ${containerClass} px-4 p-xl-0`}>
+        <section className={paymentOnly ? 'pricing-payment-only' : `pricing ${containerClass} px-4 p-xl-0`}>
             {showHeader && (
                 <header className="pricing-header">
                     <h1 className="pricing-title">{title.split(/(plan)/i).map((part, index) => /^plan$/i.test(part) ? <span key={index}>{part}</span> : part)}</h1>
@@ -235,7 +253,7 @@ const PricingSection = ({
                 </header>
             )}
 
-            <div className="plan-grid">
+            {!paymentOnly && <div className="plan-grid">
                 {plans.map((p) => (
                     <article
                         key={p.id}
@@ -325,9 +343,9 @@ const PricingSection = ({
                         </div>
                     </article>
                 ))}
-            </div>
+            </div>}
 
-            {showFinePrint && <p className="fine-print">{finePrint}</p>}
+            {showFinePrint && !paymentOnly && <p className="fine-print">{finePrint}</p>}
 
             <PaymentMethodModal
                 open={showModal}
@@ -467,7 +485,7 @@ const PricingSection = ({
                 )
             }
 
-            {!promo.active && <SocialProofPopup />}
+            {!promo.active && !paymentOnly && <SocialProofPopup />}
         </section>
     );
 };

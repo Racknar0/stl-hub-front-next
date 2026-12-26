@@ -19,7 +19,8 @@ import useStore from '@/store/useStore'
 import { getAssetHref, getReportHref, getSearchHref, OPEN_SUPPORT_IMAGE_SEARCH } from './supportChatLinks'
 import styles from './SupportChat.module.scss'
 import dynamic from 'next/dynamic'
-import SimplyModal from '@/components/common/SimplyModal/SimplyModal'
+import { createPortal } from 'react-dom'
+import { useRouter } from 'next/navigation'
 import ChatPlans from './ChatPlans'
 
 // La sección de precios (con PayPal y MercadoPago) solo se carga cuando se abre desde el chat
@@ -140,8 +141,9 @@ export default function SupportChat({ open, onOpenChange }) {
   const [greetingReady, setGreetingReady] = useState(false)
   const [problemOpen, setProblemOpen] = useState(false)
   const [navigationLabel, setNavigationLabel] = useState('')
-  // Planes abiertos desde el chat: null = cerrado; { planId } = pago de ese plan; { planId: null } = comparación completa
+  // Pago abierto desde el chat: null = cerrado; { planId } = flujo de pago de ese plan
   const [plansModal, setPlansModal] = useState(null)
+  const router = useRouter()
   const globalLoading = useStore((state) => state.globalLoading)
   const setGlobalLoading = useStore((state) => state.setGlobalLoading)
   const transcript = useRef(null)
@@ -326,7 +328,7 @@ export default function SupportChat({ open, onOpenChange }) {
                     <p className={styles.replyText}>{message.text}</p>
                     <CatalogResults results={message.results} searchHref={searchHref} prefix={prefix} copy={replyCopy.search} onNavigate={navigateToCatalog} />
                     {links.has('premium') && (
-                      <ChatPlans copy={replyCopy.plans} compareLabel={replyCopy.links.premium} locale={message.locale} onPick={(planId) => setPlansModal({ planId })} />
+                      <ChatPlans copy={replyCopy.plans} compareLabel={replyCopy.links.premium} locale={message.locale} onPick={(planId) => (planId ? setPlansModal({ planId }) : router.push(destinations.premium))} />
                     )}
                     {Object.keys(destinations).filter((topic) => topic !== 'premium' && links.has(topic) && (topic !== 'models' || !searchHref)).map((topic) => (
                       <Link key={topic} href={destinations[topic]} className={featuredLinks[topic]} onNavigate={onNavigate}>
@@ -412,10 +414,17 @@ export default function SupportChat({ open, onOpenChange }) {
           </>
         )}
       </button>
-      {plansModal && (
-        <SimplyModal open onClose={() => setPlansModal(null)} title={copy.links.premium} className="lia-plans-modal">
-          <PricingSection key={plansModal.planId || 'all'} showHeader={false} showFinePrint={false} containerClass="" autoSelectPlanId={plansModal.planId} />
-        </SimplyModal>
+      {/* Fuera del chat (portal al body) para que los modales de pago salgan centrados y completos */}
+      {plansModal && createPortal(
+        <PricingSection
+          key={plansModal.planId}
+          paymentOnly
+          showHeader={false}
+          showFinePrint={false}
+          autoSelectPlanId={plansModal.planId}
+          onFlowClosed={() => setPlansModal(null)}
+        />,
+        document.body,
       )}
     </div>
   )
