@@ -10,6 +10,8 @@ function PaymentIcon({ name, className = '' }) {
     calendar: <><rect x="7" y="10" width="34" height="32" rx="4" /><path d="M15 5v10M33 5v10M7 20h34M16 28h1m14 0h1m-16 7h1m14 0h1" /></>,
     coins: <><ellipse cx="30" cy="10" rx="13" ry="6" /><path d="M17 10v9c0 3.3 5.8 6 13 6s13-2.7 13-6v-9M24 33c10 1 19-2 19-6v-8" /><ellipse cx="17" cy="29" rx="13" ry="6" /><path d="M4 29v9c0 3.3 5.8 6 13 6s13-2.7 13-6v-9" /></>,
     secure: <><path d="M24 3c7 5 13 7 18 8v13c0 10-7 18-18 23C13 42 6 34 6 24V11c5-1 11-3 18-8Z" /><path d="m15 24 6 6 13-14" /></>,
+    tag: <><path d="M26 5h15a2 2 0 0 1 2 2v15L22 43a3 3 0 0 1-4.2 0L5 30.2A3 3 0 0 1 5 26L26 5Z" /><circle cx="34" cy="14" r="3" /></>,
+    lock: <><rect x="9" y="21" width="30" height="22" rx="4" /><path d="M15 21v-6a9 9 0 0 1 18 0v6M24 30v5" /></>,
     protection: <><path d="M24 3c7 5 13 7 18 8v13c0 10-7 18-18 23C13 42 6 34 6 24V11c5-1 11-3 18-8Z" /><rect x="17" y="22" width="14" height="14" rx="2" /><path d="M20 22v-5a4 4 0 0 1 8 0v5M24 28v3" /></>,
   };
 
@@ -56,6 +58,7 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
     >
       {upgrade && onUpgrade && (
         <div className="payment-upsell">
+          <span className="payment-upsell-icon"><PaymentIcon name="tag" /></span>
           <span className="payment-upsell-text">
             {isEn
               ? <>For just <strong>US$ {money(upgrade.extra)} more</strong> get <strong>{upgrade.plan.name} days</strong> and save US$ {money(upgrade.savings)}.</>
@@ -70,6 +73,7 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
       {/* Colombia: MercadoPago primero (PayPal no recibe pagos desde Colombia); resto del mundo: PayPal primero */}
       <div className={`payment-method-list ${fromColombia ? '' : 'payment-method-list--paypal-first'}`}>
         <button className={`payment-method-btn ${fromColombia ? 'is-primary' : ''}`} type="button" onClick={() => onSelect('mercadopago')}>
+          <span className={`payment-method-radio ${fromColombia ? 'is-checked' : ''}`} aria-hidden="true" />
           <span className="payment-method-text">
             <span className="payment-method-title">{isEn ? 'Latin America & Colombia' : 'Latinoamérica & Colombia'}</span>
             <span className="payment-method-subtitle">{isEn ? 'Mercado Pago, PSE, Nequi and credit cards' : 'Mercado Pago, PSE, Nequi y Tarjetas de crédito'}</span>
@@ -83,6 +87,7 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
         </button>
 
         <button className={`payment-method-btn payment-method-btn--paypal ${fromColombia ? '' : 'is-primary'}`} type="button" onClick={() => onSelect('paypal')}>
+          <span className={`payment-method-radio ${fromColombia ? '' : 'is-checked'}`} aria-hidden="true" />
           <span className="payment-method-text">
             <span className="payment-method-title">{isEn ? 'Card / PayPal' : 'Tarjeta / PayPal'}</span>
             <span className="payment-method-subtitle">{isEn ? 'Pay with PayPal and credit cards' : 'Recibe pagos con PayPal y tarjeta de crédito'}</span>
@@ -104,7 +109,7 @@ export default function PaymentMethodModal({ open, onClose, selectedPlan, isEn, 
       <div className="payment-security-badges">
         <span className="payment-security-badge"><PaymentIcon name="secure" /><span>{isEn ? '100% SECURE' : '100% SEGURO'}</span></span>
         <span className="payment-security-separator" aria-hidden="true" />
-        <span className="payment-security-badge payment-security-badge--protection"><PaymentIcon name="protection" /><span>{isEn ? <>EXTENDED<br />PROTECTION</> : <>PROTECCIÓN<br />EXTENDIDA</>}</span></span>
+        <span className="payment-security-badge payment-security-badge--protection"><PaymentIcon name="lock" /><span>{isEn ? <>EXTENDED<br />PROTECTION</> : <>PROTECCIÓN<br />EXTENDIDA</>}</span></span>
       </div>
     </SimplyModal>
   );
