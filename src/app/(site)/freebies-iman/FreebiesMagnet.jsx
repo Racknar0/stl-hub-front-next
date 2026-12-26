@@ -242,10 +242,12 @@ const FreebiesMagnet = () => {
         const ease = still ? 1 : 0.16;
         p.x += (target.x - p.x) * ease;
         p.y += (target.y - p.y) * ease;
+        p.scale ??= target.scale;
+        p.scale += (target.scale - p.scale) * ease;
         if (Math.abs(target.x - p.x) + Math.abs(target.y - p.y) > 0.3) moving = true;
         pos.set(key, p);
         el.style.visibility = 'visible';
-        el.style.transform = `translate3d(${(p.x - metrics.cardW / 2).toFixed(1)}px, ${(p.y - metrics.cardH / 2).toFixed(1)}px, 0)`;
+        el.style.transform = `translate3d(${(p.x - metrics.cardW / 2).toFixed(1)}px, ${(p.y - metrics.cardH / 2).toFixed(1)}px, 0) scale(${p.scale})`;
       });
       if (moving) frame = requestAnimationFrame(tick);
     };
@@ -388,7 +390,7 @@ const FreebiesMagnet = () => {
                           images={asset.images}
                           fallback={asset.thumb}
                           alt=""
-                          sizes="180px"
+                          sizes="(max-width: 639px) 40vw, 360px"
                           enabled={false}
                           isAdult={isAssetNSFW(asset)}
                         />

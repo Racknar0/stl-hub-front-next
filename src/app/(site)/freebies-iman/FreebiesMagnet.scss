@@ -224,7 +224,7 @@ body:has(.freebies-magnet) {
     line-clamp: 2;
     overflow: hidden;
     margin: 6px 8px;
-    font-size: 0.78rem;
+    font-size: clamp(0.85rem, calc(var(--card-w, 240px) * 0.065), 1.15rem);
     font-weight: 600;
     line-height: 1.2;
   }
@@ -279,7 +279,7 @@ body:has(.freebies-magnet) {
     animation: magnet-spin 0.8s linear infinite;
   }
 
-  // En celular la card es pequeña: solo foto, el nombre se ve al abrirla
+  // En celular se prioriza la foto al pasar por los lados del dado.
   @media (max-width: 639px) {
     .magnet-card__body { border-radius: 12px; }
 
@@ -293,7 +293,7 @@ body:has(.freebies-magnet) {
 
     .magnet-card__body--secret .magnet-card__title {
       margin: 4px;
-      font-size: 0.65rem;
+      font-size: 0.8rem;
     }
   }
 

@@ -35,6 +35,7 @@ function RouteChangeLoaderReset() {
 const Layout = ({ children }) => {
   const [hydrated, setHydrated] = useState(false)
   const [chatOpen, setChatOpen] = useState(null)
+  const [gameChatOpen, setGameChatOpen] = useState(false)
   const token = useStore((s) => s.token)
   const hydrateToken = useStore((s) => s.hydrateToken)
   const hydrateLanguage = useStore((s) => s.hydrateLanguage)
@@ -42,6 +43,11 @@ const Layout = ({ children }) => {
   const setGlobalLoading = useStore((s) => s.setGlobalLoading)
   const pathname = usePathname()
   const isDashboard = pathname?.includes('/dashboard') || pathname?.includes('/admin')
+  const isFreebies = /^\/(?:en\/)?freebies(?:-iman)?\/?$/.test(pathname || '')
+  const changeChat = isFreebies ? setGameChatOpen : setChatOpen
+
+  // Cada entrada al juego empieza despejada, sin cambiar la preferencia del resto del sitio.
+  useEffect(() => { setGameChatOpen(false) }, [pathname])
 
   const [isMobile, setIsMobile] = useState(false)
 
@@ -86,12 +92,12 @@ const Layout = ({ children }) => {
       {/* Overlay de idioma (primera visita) */}
       {showLanguageOverlay && <LanguageOverlay />}
 
-      <Header onOpenSupport={!isDashboard ? () => setChatOpen(true) : undefined} />
+      <Header compactTools={isFreebies} onOpenSupport={!isDashboard ? () => changeChat(true) : undefined} />
       <main className="app-main">{children}</main>
 
       {!isDashboard && <SubscribeBar />}
       {!isDashboard && <Footer />}
-      {!isDashboard && <SupportChat open={chatOpen} onOpenChange={setChatOpen} />}
+      {!isDashboard && <SupportChat compact={isFreebies} open={isFreebies ? gameChatOpen : chatOpen} onOpenChange={changeChat} />}
     </div>
   )
 }
