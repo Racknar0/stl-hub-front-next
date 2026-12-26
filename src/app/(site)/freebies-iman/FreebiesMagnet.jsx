@@ -193,6 +193,7 @@ const FreebiesMagnet = () => {
     const pos = positions.current;
     let metrics = null;
     let homes = [];
+    let contentHeight = 0;
     let targets = [];
     let stickyTop = 0;
     let lastScroll = null;
@@ -207,8 +208,8 @@ const FreebiesMagnet = () => {
       track.style.setProperty('--magnet-top', `${stickyTop}px`);
       metrics = getMetrics(stage.clientWidth, stage.clientHeight);
       const layout = getHomes(cards.length, metrics);
-      homes = layout.homes;
-      track.style.height = `${Math.max(metrics.height, layout.contentHeight)}px`;
+      ({ homes, contentHeight } = layout);
+      track.style.height = `${contentHeight}px`;
       stage.style.setProperty('--core-size', `${metrics.radius * 2}px`);
       stage.style.setProperty('--card-w', `${metrics.cardW}px`);
       stage.style.setProperty('--card-h', `${metrics.cardH}px`);
@@ -222,7 +223,7 @@ const FreebiesMagnet = () => {
 
       if (scroll !== lastScroll) {
         lastScroll = scroll;
-        targets = getTargets(homes, scroll, metrics);
+        targets = getTargets(homes, scroll, metrics, contentHeight);
         const active = new Set(targets.map((c) => c.index));
         cards.forEach((card, i) => {
           if (active.has(i)) return;

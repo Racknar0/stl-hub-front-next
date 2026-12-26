@@ -6,6 +6,9 @@ const pseudoRandom = (n) => {
   return v - Math.floor(v);
 };
 
+// Margen entre las cards y el principio o el final del tablero.
+const EDGE = 12;
+
 /** Medidas del tablero según el tamaño del escenario (solo se usa desde 1280 px de ancho). */
 export function getMetrics(width, height) {
   const radius = Math.min(172, Math.max(128, Math.min(width * 0.13, height * 0.23)));
@@ -25,13 +28,8 @@ export function getMetrics(width, height) {
 
 /** Posición "de reposo" de cada card, sin imán: filas intercaladas con un leve desorden. */
 export function getHomes(count, m) {
-  // Margen arriba y abajo para que el empuje no saque de pantalla la primera ni la última fila.
-  const cy = m.height / 2;
-  const reach = m.radius + m.cardH / 2;
-  const room = Math.max(0, cy - m.cardH / 2 - 8);
-  const topOffset = Math.max(0, cy - Math.sqrt(Math.max(0, room * room - reach * reach)) - m.cardH / 2);
   const jitter = m.gap * 0.14;
-  const firstRow = topOffset + m.cardH / 2 + 12;
+  const firstRow = m.cardH / 2 + EDGE + jitter / 2;
   const homes = [];
   for (let i = 0; i < count; i++) {
     const col = i % m.cols;
@@ -42,15 +40,16 @@ export function getHomes(count, m) {
     });
   }
   const rows = Math.ceil(count / m.cols);
-  const contentHeight = firstRow + Math.max(0, rows - 1) * m.rowH + m.cardH / 2 + 12 + topOffset;
+  const contentHeight = Math.max(m.height, firstRow + Math.max(0, rows - 1) * m.rowH + m.cardH / 2 + EDGE + jitter / 2);
   return { homes, contentHeight };
 }
 
 /**
  * Posiciones en pantalla para un scroll dado. El centro empuja las cards hacia
  * fuera y luego se separan entre ellas hasta que ninguna se monta sobre otra.
+ * Ninguna sale del tablero: así la primera y la última fila siempre se pueden ver.
  */
-export function getTargets(homes, scroll, m) {
+export function getTargets(homes, scroll, m, contentHeight) {
   const cx = m.width / 2;
   const cy = m.height / 2;
   const reach = m.radius + Math.max(m.cardW, m.cardH) * 0.5;
@@ -61,6 +60,8 @@ export function getTargets(homes, scroll, m) {
   const halfH = m.cardH / 2;
   const ring = m.radius + pad;
   const margin = m.height * 0.5;
+  const minY = halfH + EDGE - scroll;
+  const maxY = contentHeight - scroll - halfH - EDGE;
 
   const active = [];
   homes.forEach((home, index) => {
@@ -108,6 +109,7 @@ export function getTargets(homes, scroll, m) {
       c.x += vx * (ring - d);
       c.y += vy * (ring - d);
     });
+    active.forEach((c) => { c.y = Math.max(minY, Math.min(maxY, c.y)); });
   }
   return active;
 }
