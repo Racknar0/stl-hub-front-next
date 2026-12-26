@@ -9,6 +9,8 @@ import { isAssetNSFW } from '../../../../helpers/nsfwHelper';
 import NsfwPageWrapper from './NsfwPageWrapper';
 import NsfwAssetGate from './NsfwAssetGate';
 import RelatedAssets from './RelatedAssets';
+import { buildAssetJsonLd } from '../../../../lib/assetJsonLd';
+import { freebieDay, secondsToNextFreebieDay } from '../../../../lib/freebieDay';
 
 function toSafeDate(value) {
     const d = new Date(value);
@@ -58,10 +60,11 @@ function buildGenericDescriptionEn(title, tags = [], catName = '') {
 
 export const fetchAsset = cache(async (slug) => {
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3001').replace(/\/$/, '');
-    const url = `${base}/api/assets/slug/${encodeURIComponent(slug)}`;
+    // Gratis o premium cambia cada día: `day` solo cambia la clave de caché.
+    const url = `${base}/api/assets/slug/${encodeURIComponent(slug)}?day=${freebieDay()}`;
     try {
         if (process.env.NODE_ENV !== 'production') console.log('[asset/[slug]] fetch', url);
-        const res = await fetch(url, { next: { revalidate: 86400 } });
+        const res = await fetch(url, { next: { revalidate: secondsToNextFreebieDay() } });
         if (!res.ok) {
             if (process.env.NODE_ENV !== 'production') console.warn('[asset/[slug]] fetch status', res.status, 'slug=', slug);
             return { __error: true, status: res.status };
@@ -252,70 +255,17 @@ export default async function AssetPageContent({ slug, isEn }) {
     const freeLabel = isEn ? 'Free' : 'Gratis';
     const isAdult = isAssetNSFW(asset);
     
-    const priceValidUntil = (() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 365);
-        return d.toISOString().slice(0, 10);
-    })();
-
-    const productLd = {
-        '@context': 'https://schema.org',
-        '@graph': [
-            {
-                '@type': 'CreativeWork',
-                '@id': `${site}/asset/${asset.slug}#creative`,
-                name: asset.title,
-                description: asset.description || undefined,
-                datePublished: asset.createdAt,
-                inLanguage: isEn ? 'en' : 'es',
-                keywords: (isEn ? asset.tagsEn : asset.tagsEs || []).join(', '),
-                url: `${site}/asset/${asset.slug}`,
-                image: imgList,
-            },
-            {
-                '@type': 'Product',
-                '@id': `${site}/asset/${asset.slug}#product`,
-                name: asset.title,
-                description: asset.description || undefined,
-                url: `${site}/asset/${asset.slug}`,
-                image: imgList,
-                isAccessoryOrSparePart: false,
-                offers: {
-                    '@type': 'Offer',
-                    price: '0',
-                    priceCurrency: 'USD',
-                    priceValidUntil,
-                    availability: 'https://schema.org/InStock',
-                    url: `${site}/asset/${asset.slug}`,
-                    itemCondition: 'https://schema.org/NewCondition',
-                },
-            },
-            {
-                '@type': 'BreadcrumbList',
-                '@id': `${site}/asset/${asset.slug}#breadcrumb`,
-                itemListElement: [
-                    {
-                        '@type': 'ListItem',
-                        position: 1,
-                        name: 'Home',
-                        item: site
-                    },
-                    {
-                        '@type': 'ListItem',
-                        position: 2,
-                        name: isEn ? (categories[0]?.en || 'Catalog') : (categories[0]?.es || 'Catálogo'),
-                        item: isEn ? `${site}/en/search${categories[0]?.slug ? `?category=${categories[0].slug}` : ''}` : `${site}/search${categories[0]?.slug ? `?category=${categories[0].slug}` : ''}`
-                    },
-                    {
-                        '@type': 'ListItem',
-                        position: 3,
-                        name: displayTitle,
-                        item: isEn ? `${site}/en/asset/${asset.slug}` : `${site}/asset/${asset.slug}`
-                    }
-                ]
-            }
-        ],
-    };
+    const productLd = buildAssetJsonLd({
+        asset,
+        title: displayTitle,
+        description: displayDesc,
+        keywords: isEn ? tagsEn : tagsEs,
+        category: categories[0],
+        images: imgList,
+        site,
+        isEn,
+        day: freebieDay(),
+    });
 
     return (
         <>
