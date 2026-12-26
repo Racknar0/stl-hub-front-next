@@ -266,10 +266,18 @@ const SocialProofPopup = () => {
         return () => clearTimeout(hideTimer);
     }, [visible]);
 
+    // En celular el aviso se pone arriba, encima de la franja roja de registro y con su misma altura
+    const [barHeight, setBarHeight] = useState(null);
+    useEffect(() => {
+        if (!visible) return;
+        const bar = document.querySelector('.free-registration-alert-bar');
+        setBarHeight(bar ? bar.offsetHeight : null);
+    }, [visible]);
+
     if (!data) return null;
 
     return (
-        <div className={`social-proof-popup ${visible ? 'show' : ''}`}>
+        <div className={`social-proof-popup ${visible ? 'show' : ''}`} style={barHeight ? { '--proof-bar-h': `${barHeight}px` } : undefined}>
             <div className="proof-icon">⭐</div>
             <div className="proof-content">
                 <p className="proof-title">

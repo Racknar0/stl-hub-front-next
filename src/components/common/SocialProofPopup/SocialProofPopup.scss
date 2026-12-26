@@ -81,13 +81,56 @@
   }
 }
 
-// Mobile responsive
+// Celular: franja arriba que tapa un momento la de registro (misma altura), en vez de estorbar abajo
 @media (max-width: 768px) {
   .social-proof-popup {
-    left: 20px;
-    right: 20px;
-    bottom: 20px;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
     max-width: none;
+    height: var(--proof-bar-h, auto);
+    min-height: 34px;
+    padding: 2px 12px;
+    gap: 8px;
+    justify-content: center;
+    border: 0;
+    border-bottom: 1px solid rgba($primary, 0.2);
+    border-radius: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    transform: translateY(-100%);
+    transition: transform 0.35s ease, opacity 0.35s ease;
+
+    &.show {
+      transform: translateY(0);
+    }
+
+    .proof-icon {
+      width: 24px;
+      height: 24px;
+      font-size: 0.85rem;
+    }
+
+    .proof-content {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 4px;
+      row-gap: 0;
+
+      .proof-title,
+      .proof-action {
+        font-size: 0.78rem;
+      }
+
+      .proof-title .proof-country {
+        font-size: 0.74rem;
+      }
+
+      .proof-time {
+        display: none;
+      }
+    }
   }
 }
 
