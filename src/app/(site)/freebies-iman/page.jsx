@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import FreebiesMagnet from "./FreebiesMagnet";
+import FreebiesView from "./FreebiesView";
 import { buildNoindexMetadata } from "../noindexRouteMetadata";
 
 // Vista de prueba del minijuego con el centro anclado; convive con /freebies.
@@ -18,5 +18,5 @@ export async function generateMetadata() {
 }
 
 export default function Page() {
-  return <FreebiesMagnet />;
+  return <FreebiesView />;
 }
