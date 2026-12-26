@@ -1,13 +1,19 @@
-// Datos y utilidades compartidas por el índice (/sitemap.xml) y los archivos
-// de sitemap (/sitemaps/pages.xml, /sitemaps/assets-N.xml).
-//
-// Todo es dinámico: el número de archivos sale del total de assets publicados
-// que devuelve el backend, así que no hay que tocar nada al publicar más.
+import featuredAssets from './sitemapFeatured.json';
 
-// Assets por archivo. Cada asset aporta 2 URLs (ES + EN), así que un archivo
-// lleva como mucho 10.000 URLs: muy por debajo del tope de 50.000 URLs / 50 MB.
-// No cambiar a la ligera: cambia qué asset cae en qué archivo.
-export const ASSETS_PER_SITEMAP = 5000;
+// Datos y utilidades compartidas por el índice (/sitemap.xml) y los archivos
+// de sitemap (/sitemaps/pages.xml, /sitemaps/featured.xml).
+//
+// El sitemap NO lleva todo el catálogo a propósito: con ~65.000 URLs Google
+// dejó casi todas sin rastrear ni indexar. Solo se ofrecen las fichas de
+// sitemapFeatured.json ({ id: slug }): las que ya tuvieron clics en Google y
+// las que más interesan a los usuarios, con buena descripción y sin repetidas.
+// Para ampliar la lista basta con añadir ids; manda el id, el slug es solo
+// para leerla (la URL sale del slug actual que devuelve el backend).
+const FEATURED_IDS = new Set(Object.keys(featuredAssets).map(Number));
+
+// Assets que se piden al backend por petición (cada respuesta debe caber en la
+// caché de fetch de Next, 2 MB).
+const ASSETS_PER_REQUEST = 5000;
 
 // Cada cuánto se vuelve a preguntar al backend.
 export const SITEMAP_REVALIDATE_SECONDS = 3600;
@@ -21,7 +27,7 @@ function apiBase() {
 }
 
 /** Total de assets publicados e indexables. Lanza si el backend falla. */
-export async function fetchPublishedAssetCount() {
+async function fetchPublishedAssetCount() {
   const res = await fetch(`${apiBase()}/api/assets/slugs/count`, {
     next: { revalidate: SITEMAP_REVALIDATE_SECONDS },
   });
@@ -32,13 +38,10 @@ export async function fetchPublishedAssetCount() {
   return count;
 }
 
-/**
- * Tramo de assets de un archivo. Orden fijo por id ascendente para que un
- * asset no cambie de archivo cuando se publican otros. Lanza si el backend falla.
- */
-export async function fetchAssetChunk(index) {
-  const offset = index * ASSETS_PER_SITEMAP;
-  const url = `${apiBase()}/api/assets/slugs?limit=${ASSETS_PER_SITEMAP}&offset=${offset}&sortBy=id&order=asc`;
+/** Tramo de assets publicados, por id ascendente. Lanza si el backend falla. */
+async function fetchAssetChunk(index) {
+  const offset = index * ASSETS_PER_REQUEST;
+  const url = `${apiBase()}/api/assets/slugs?limit=${ASSETS_PER_REQUEST}&offset=${offset}&sortBy=id&order=asc`;
   const res = await fetch(url, { next: { revalidate: SITEMAP_REVALIDATE_SECONDS } });
   if (!res.ok) throw new Error(`slugs respondió ${res.status}`);
   const rows = await res.json();
@@ -46,8 +49,18 @@ export async function fetchAssetChunk(index) {
   return rows.filter((r) => r?.slug);
 }
 
-export function sitemapFileCount(assetCount) {
-  return Math.ceil(assetCount / ASSETS_PER_SITEMAP);
+/**
+ * Fichas destacadas que siguen publicadas y visibles: si una se retira o pasa
+ * a +18, desaparece sola del sitemap. Lanza si el backend falla.
+ */
+export async function fetchFeaturedAssets() {
+  const count = await fetchPublishedAssetCount();
+  const chunks = await Promise.all(
+    Array.from({ length: Math.ceil(count / ASSETS_PER_REQUEST) }, (_, i) => fetchAssetChunk(i)),
+  );
+  const rows = chunks.flat().filter((r) => FEATURED_IDS.has(Number(r.id)));
+  if (rows.length === 0) throw new Error('ninguna ficha destacada está publicada');
+  return rows;
 }
 
 /** Páginas fijas, con su pareja ES/EN. */
