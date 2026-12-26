@@ -84,6 +84,99 @@
     }
   }
 
+  .free-models-empty {
+    margin: 0 1rem 3rem;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.75);
+  }
+
+  .free-models-info {
+    max-width: 960px;
+    margin: 4rem auto 0;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.75);
+
+    section {
+      margin-bottom: 3rem;
+    }
+
+    h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+      font-weight: 800;
+      line-height: 1.2;
+      color: #fff;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    h3,
+    dt {
+      margin: 0 0 0.35rem;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    dd {
+      margin: 0;
+    }
+
+    a {
+      color: #00e7ff;
+    }
+  }
+
+  .info-steps,
+  .info-tips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1.5rem;
+    margin: 1.5rem 0 0;
+    padding: 0;
+  }
+
+  .info-steps {
+    counter-reset: step;
+    list-style: none;
+
+    li {
+      counter-increment: step;
+
+      &::before {
+        content: counter(step);
+        display: block;
+        margin-bottom: 0.35rem;
+        font-size: 1.6rem;
+        font-weight: 800;
+        line-height: 1;
+        color: #00e7ff;
+      }
+    }
+  }
+
+  .free-models-info details {
+    border-bottom: 1px solid rgba(155, 81, 224, 0.35);
+
+    summary {
+      padding: 0.9rem 0;
+      font-weight: 600;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    p {
+      padding: 0 0 1rem;
+    }
+  }
+
+  .info-more a {
+    display: inline-block;
+    margin-left: 1rem;
+  }
+
   .grid-container {
     margin-bottom: 4rem;
   }

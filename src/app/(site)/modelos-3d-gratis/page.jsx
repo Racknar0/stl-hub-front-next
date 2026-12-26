@@ -1,5 +1,6 @@
 import React from 'react';
 import FreeModelsClient from './FreeModelsClient';
+import FreeModelsInfo from './FreeModelsInfo';
 import { fetchFreeModels } from '@/lib/freeModels';
 
 export const dynamic = 'force-dynamic';
@@ -47,5 +48,9 @@ export async function generateMetadata() {
 export default async function Page() {
   const { items, total } = await fetchFreeModels();
 
-  return <FreeModelsClient initialItems={items} totalCount={total} lang="es" />;
+  return (
+    <FreeModelsClient initialItems={items} totalCount={total} lang="es">
+      <FreeModelsInfo items={items} lang="es" />
+    </FreeModelsClient>
+  );
 }

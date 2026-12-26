@@ -24,6 +24,7 @@ const TEXTS = {
     bannerCaption: 'Los regalos rotan cada 24 horas a la medianoche.',
     viewDetail: 'Ver detalle',
     all: 'Todos',
+    empty: 'Estamos preparando los regalos de hoy. Vuelve en un rato.',
     filterLabel: 'Filtrar por categoría',
   },
   en: {
@@ -38,11 +39,12 @@ const TEXTS = {
     bannerCaption: 'Gifts rotate every 24 hours at midnight.',
     viewDetail: 'View details',
     all: 'All',
+    empty: "We are getting today's gifts ready. Please check back soon.",
     filterLabel: 'Filter by category',
   }
 };
 
-export default function FreeModelsClient({ initialItems = [], totalCount = 100, lang = 'es' }) {
+export default function FreeModelsClient({ initialItems = [], totalCount = 100, lang = 'es', children }) {
   const token = useStore((s) => s.token);
   const currentLang = lang === 'en' ? 'en' : 'es';
   const t = TEXTS[currentLang];
@@ -197,6 +199,8 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
         </div>
       )}
 
+      {items.length === 0 && <p className="free-models-empty">{t.empty}</p>}
+
       {magnet && (
         <FreeModelsMagnet
           items={visible}
@@ -301,6 +305,8 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
           <p className="btn-caption">{t.bannerCaption}</p>
         </div>
       </section>
+
+      {children}
 
       {/* Modal del Asset */}
       {modalAsset && (
