@@ -90,3 +90,8 @@
     max-width: none;
   }
 }
+
+/* Con un modal abierto el aviso de compras se esconde para no tapar nada */
+body.modal-open .social-proof-popup {
+  display: none;
+}
