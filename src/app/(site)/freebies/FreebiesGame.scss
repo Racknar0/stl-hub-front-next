@@ -322,7 +322,7 @@
     }
   }
 
-  // El doble del tamaño original, limitado al espacio disponible en la capa.
+  // Grid de tarjetas — mismo diseño inmersivo del Home
   .freebies-grid {
     display: flex;
     flex-wrap: wrap;
@@ -332,9 +332,9 @@
     .card-item {
       background: rgba(10, 10, 12, 0.93);
       border-radius: 20px;
-      width: min(100%, 480px);
-      min-width: 0;
-      aspect-ratio: 480 / 750;
+      min-width: 240px;
+      max-width: 240px;
+      height: 375px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
       position: relative;
       display: flex;
@@ -447,7 +447,7 @@
         .title {
           font-family: 'Syne', sans-serif;
           font-weight: 700;
-          font-size: clamp(1rem, 1.5vw, 1.3rem);
+          font-size: 0.95rem;
           letter-spacing: -0.01em;
           display: -webkit-box;
           -webkit-box-orient: vertical;
@@ -512,7 +512,7 @@
 
     @media (max-width: 992px) {
       .card-item {
-        aspect-ratio: 480 / 660;
+        height: 330px;
       }
     }
   }

@@ -401,7 +401,7 @@ const FreebiesGame = () => {
                             images={it.images}
                             fallback={it.thumb}
                             alt={it.title || 'asset'}
-                            sizes="(max-width: 565px) calc(98vw - 74px), 480px"
+                            sizes="(max-width: 992px) 88vw, 240px"
                             className="thumb-img"
                             isAdult={isAssetNSFW(it)}
                           />

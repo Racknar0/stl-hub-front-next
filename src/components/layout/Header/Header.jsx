@@ -41,7 +41,7 @@ function SearchParamsWatcher({ onReset, setSearchMode }) {
   return null
 }
 
-const Header = ({ onOpenSupport, compactTools = false }) => {
+const Header = ({ onOpenSupport }) => {
   // (storage key removed — searchMode is ephemeral state only)
   const token = useStore((s) => s.token)
   const roleId = useStore((s) => s.roleId)
@@ -174,10 +174,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
   const [globalDragActive, setGlobalDragActive] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [headerHidden, setHeaderHidden] = useState(false)
-  const [siteDropzoneOpen, setSiteDropzoneOpen] = useState(false)
-  const [gameDropzoneOpen, setGameDropzoneOpen] = useState(false)
-  const aiDropzoneOpen = compactTools ? gameDropzoneOpen : siteDropzoneOpen
-  const setAiDropzoneOpen = compactTools ? setGameDropzoneOpen : setSiteDropzoneOpen
+  const [aiDropzoneOpen, setAiDropzoneOpen] = useState(false)
   const [aiRingsVisible, setAiRingsVisible] = useState(false)
   const lastScrollY = useRef(0)
   const headerRef = useRef(null)
@@ -186,10 +183,9 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
     const file = acceptedFiles?.[0];
     if (file && file.type.startsWith('image/')) {
       setSearchMode('ai');
-      if (compactTools) setGameDropzoneOpen(true);
       handleImageFile(file);
     }
-  }, [compactTools]);
+  }, []);
 
   useEffect(() => {
     let dragCounter = 0;
@@ -235,7 +231,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
     }
     window.addEventListener(OPEN_SUPPORT_IMAGE_SEARCH, openSupportImageSearch)
     return () => window.removeEventListener(OPEN_SUPPORT_IMAGE_SEARCH, openSupportImageSearch)
-  }, [setAiDropzoneOpen])
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -266,7 +262,6 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
 
   // Limpiar estados de búsqueda al cambiar de ruta (la nueva página ya cargó)
   useEffect(() => {
-    setGameDropzoneOpen(false)
     setSearchLoading(false)
     setAiVisualSearching(false)
     if (aiVisualTimerRef.current) {
@@ -281,11 +276,10 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
       setImageSearchFile(null)
       setImageSearchPreview('')
       setImageDragActive(false)
-      setSiteDropzoneOpen(false)
-      setGameDropzoneOpen(false)
+      setAiDropzoneOpen(false)
       setAiRingsVisible(false)
     } else {
-      setSiteDropzoneOpen(true)
+      setAiDropzoneOpen(true)
       setAiRingsVisible(true)
       const timer = setTimeout(() => setAiRingsVisible(false), 800)
       return () => clearTimeout(timer)
@@ -629,7 +623,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
         </div>
       )}
     </div>
-  ), [imageDragActive, imageSearchPreview, imageSearchFile, isEn, setAiDropzoneOpen])
+  ), [imageDragActive, imageSearchPreview, imageSearchFile, isEn])
 
   const SpinnerMini = () => (
     <div className="sk-circle" style={{ width: 16, height: 16 }}>

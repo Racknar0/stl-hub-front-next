@@ -129,7 +129,7 @@ function getChatLocale(pathname) {
   return [siteLocale, browserLocale].find((code) => Object.hasOwn(supportChat, code)) ?? 'en'
 }
 
-export default function SupportChat({ open, onOpenChange, compact = false }) {
+export default function SupportChat({ open, onOpenChange }) {
   const pathname = usePathname()
   const [desktop, setDesktop] = useState(false)
   const [locale, setLocale] = useState('en')
@@ -408,7 +408,7 @@ export default function SupportChat({ open, onOpenChange, compact = false }) {
           <span className={styles.launcherClose}><Close /></span>
         ) : (
           <>
-            {!compact && <span className={styles.invitation}>{copy.invitation}</span>}
+            <span className={styles.invitation}>{copy.invitation}</span>
             <LiaPortrait size={53} className={styles.launcherPortrait} />
           </>
         )}
