@@ -1,0 +1,313 @@
+// globals.css pone overflow-x: hidden en html y body, y eso anula position: sticky.
+// Solo en esta ruta se usa clip, que recorta igual sin crear un contenedor de scroll.
+html:has(.freebies-magnet),
+body:has(.freebies-magnet) {
+  overflow-x: clip;
+}
+
+.freebies-magnet {
+  color: #fff;
+  font-family: 'Outfit', 'Inter', sans-serif;
+
+  .magnet-header {
+    text-align: center;
+    padding: 1.25rem 1rem 0.75rem;
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.5rem, 3.4vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1.1;
+      text-transform: uppercase;
+      margin: 0 0 0.4rem;
+    }
+
+    p {
+      font-size: clamp(0.88rem, 1.5vw, 1.1rem);
+      color: rgba(255, 255, 255, 0.7);
+      margin: 0;
+    }
+  }
+
+  .magnet-track {
+    position: relative;
+  }
+
+  // Escenario anclado: ocupa la pantalla menos la cabecera y la barra fija inferior
+  .magnet-stage {
+    position: sticky;
+    top: var(--magnet-top, 0px);
+    height: calc(100vh - var(--magnet-top, 0px) - 84px);
+    height: calc(100svh - var(--magnet-top, 0px) - 84px);
+    min-height: 480px;
+    overflow: hidden;
+    overflow: clip;
+  }
+
+  .magnet-core {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    width: var(--core-size, 280px);
+    height: var(--core-size, 280px);
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid #a06bff;
+    background: radial-gradient(circle, #1b1036 0%, #0d0620 75%);
+    box-shadow: 0 0 40px rgba(160, 107, 255, 0.45), inset 0 0 40px rgba(0, 231, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--core-size, 280px) * 0.035);
+    text-align: center;
+  }
+
+  .core-label {
+    font-size: clamp(0.62rem, calc(var(--core-size, 280px) * 0.042), 0.9rem);
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .core-count {
+    border: 1.5px solid #00e7ff;
+    border-radius: 999px;
+    padding: 0.05rem 1.1rem;
+    font-size: clamp(0.85rem, calc(var(--core-size, 280px) * 0.062), 1.35rem);
+    font-weight: 700;
+  }
+
+  .core-button {
+    border: 0;
+    border-radius: 12px;
+    padding: 0.65em 1.2em;
+    max-width: 88%;
+    background: linear-gradient(90deg, #00ffaa, #00e7ff);
+    color: #05020a;
+    font-size: clamp(0.72rem, calc(var(--core-size, 280px) * 0.052), 1.1rem);
+    font-weight: 800;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:disabled {
+      background: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.6);
+      cursor: not-allowed;
+    }
+  }
+
+  .core-note {
+    max-width: 66%;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    color: #00ffaa;
+
+    &--error {
+      color: #ff8f85;
+    }
+  }
+
+  .dice-scene {
+    --dice: calc(var(--core-size, 280px) * 0.23);
+    width: var(--dice);
+    height: var(--dice);
+    margin: calc(var(--dice) * 0.14) 0;
+    perspective: 600px;
+  }
+
+  .dice {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transform: rotateX(-25deg) rotateY(35deg);
+    transition: transform 0.9s cubic-bezier(0.25, 1.25, 0.5, 1);
+
+    &--1 { transform: rotateX(-14deg) rotateY(18deg); }
+    &--2 { transform: rotateX(-14deg) rotateY(-72deg); }
+    &--3 { transform: rotateX(-14deg) rotateY(198deg); }
+    &--4 { transform: rotateX(-14deg) rotateY(108deg); }
+    &--5 { transform: rotateX(-76deg) rotateY(0deg); }
+    &--6 { transform: rotateX(76deg) rotateY(0deg); }
+    &--rolling { animation: magnet-dice-spin 1.2s linear infinite; }
+  }
+
+  .dice-face {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    place-items: center;
+    padding: 10%;
+    border: 2px solid #00e7ff;
+    border-radius: 16%;
+    background: #120a26;
+
+    span {
+      width: 62%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #00e7ff;
+    }
+
+    &--1 { transform: translateZ(calc(var(--dice) / 2)); }
+    &--2 { transform: rotateY(90deg) translateZ(calc(var(--dice) / 2)); }
+    &--3 { transform: rotateY(180deg) translateZ(calc(var(--dice) / 2)); }
+    &--4 { transform: rotateY(-90deg) translateZ(calc(var(--dice) / 2)); }
+    &--5 { transform: rotateX(90deg) translateZ(calc(var(--dice) / 2)); }
+    &--6 { transform: rotateX(-90deg) translateZ(calc(var(--dice) / 2)); }
+  }
+
+  .magnet-card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--card-w, 120px);
+    height: var(--card-h, 132px);
+    visibility: hidden;
+    will-change: transform;
+  }
+
+  .magnet-card__body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+    border: 1.5px solid #8b5cf6;
+    border-radius: 16px;
+    background: #120a24;
+    color: #fff;
+    font-family: inherit;
+    text-align: center;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+
+  button.magnet-card__body {
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      transform: scale(1.06);
+      border-color: #00e7ff;
+      outline: none;
+    }
+  }
+
+  .magnet-card__body--secret {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .magnet-card__mark {
+    font-size: calc(var(--card-w, 120px) * 0.5);
+    font-weight: 800;
+    line-height: 1;
+    color: #a855f7;
+  }
+
+  .magnet-card__image {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+
+  .magnet-card__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin: 6px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .magnet-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem 1.5rem;
+    padding: 1.5rem 1rem 2rem;
+    color: rgba(255, 255, 255, 0.75);
+
+    a {
+      border: 1.5px solid #8b5cf6;
+      border-radius: 999px;
+      padding: 0.5rem 1.25rem;
+      color: #fff;
+      font-weight: 600;
+
+      &:hover { border-color: #00e7ff; }
+    }
+  }
+
+  .magnet-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    min-height: 60vh;
+    padding: 2rem 1rem;
+    text-align: center;
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 0.6rem 1.5rem;
+      background: #00e7ff;
+      color: #05020a;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  }
+
+  .magnet-spinner {
+    width: 48px;
+    height: 48px;
+    border: 3px solid rgba(0, 231, 255, 0.15);
+    border-top-color: #00e7ff;
+    border-radius: 50%;
+    animation: magnet-spin 0.8s linear infinite;
+  }
+
+  // En celular la card es pequeña: solo foto, el nombre se ve al abrirla
+  @media (max-width: 639px) {
+    .magnet-card__body { border-radius: 12px; }
+
+    button.magnet-card__body .magnet-card__title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      clip-path: inset(50%);
+    }
+
+    .magnet-card__body--secret .magnet-card__title {
+      margin: 4px;
+      font-size: 0.65rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dice,
+    .magnet-card__body { transition: none; }
+    .dice--rolling { animation: none; }
+  }
+}
+
+@keyframes magnet-dice-spin {
+  to { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg); }
+}
+
+@keyframes magnet-spin {
+  to { transform: rotate(360deg); }
+}
