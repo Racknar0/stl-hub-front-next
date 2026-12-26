@@ -7,8 +7,10 @@ export async function sendSupportMessage(payload) {
   return data
 }
 
-export async function listSupportConversations(before, signal) {
-  const { data } = await http.getRaw('/admin/support-chat/conversations', { params: { before }, signal })
+export async function listSupportConversations(before, signal, { includeShortcuts = false } = {}) {
+  const { data } = await http.getRaw('/admin/support-chat/conversations', {
+    params: { before, all: includeShortcuts ? '1' : undefined }, signal,
+  })
   return data
 }
 

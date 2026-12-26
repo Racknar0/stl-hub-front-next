@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Box, Button, Chip, LinearProgress, List, ListItemButton, Paper, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, FormControlLabel, LinearProgress, List, ListItemButton, Paper, Stack, Switch, Typography } from '@mui/material'
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import { listSupportConversations, listSupportConversationTurns } from '@/services/SupportChatService'
@@ -14,6 +14,9 @@ const labels = {
     older: 'Cargar mensajes anteriores', more: 'Más conversaciones',
     listError: 'No se pudieron cargar las conversaciones.', threadError: 'No se pudo cargar esta conversación.',
     one: 'pregunta', many: 'preguntas',
+    shortcutsTitle: 'Clics en atajos', shortcutsHint: 'Solo pulsaron un botón, sin escribir nada.', last7: 'últimos 7 días',
+    showShortcuts: 'Mostrar también los clics sueltos en atajos',
+    topics: { premium: 'Ver planes Premium', freebies: 'Modelos gratis', askModel: 'Buscar modelos', models: 'Buscar modelos', ai_search: 'Buscar con IA', download: 'Descargas', other: 'Otros' },
   },
   en: {
     title: 'Lía conversations', refresh: 'Refresh', conversations: 'Conversations',
@@ -22,6 +25,9 @@ const labels = {
     older: 'Load earlier messages', more: 'More conversations',
     listError: 'Conversations could not be loaded.', threadError: 'This conversation could not be loaded.',
     one: 'question', many: 'questions',
+    shortcutsTitle: 'Shortcut clicks', shortcutsHint: 'They only tapped a button without typing anything.', last7: 'last 7 days',
+    showShortcuts: 'Also show single shortcut clicks',
+    topics: { premium: 'See Premium plans', freebies: 'Free models', askModel: 'Find models', models: 'Find models', ai_search: 'AI search', download: 'Downloads', other: 'Other' },
   },
 }
 const emptyPage = { items: [], nextCursor: null }
@@ -57,6 +63,9 @@ export default function SupportConversations() {
   const [loadingThread, setLoadingThread] = useState(false)
   const [listError, setListError] = useState(false)
   const [threadError, setThreadError] = useState(false)
+  // Apagado: solo conversaciones con alguna pregunta escrita
+  const [includeShortcuts, setIncludeShortcuts] = useState(false)
+  const [shortcutStats, setShortcutStats] = useState([])
   const listRequest = useRef(null)
   const threadRequest = useRef(null)
   const visibleThread = thread.sessionId === selectedId ? thread : emptyPage
@@ -68,8 +77,9 @@ export default function SupportConversations() {
     setLoadingList(true)
     setListError(false)
     try {
-      const page = await listSupportConversations(before, request.signal)
+      const page = await listSupportConversations(before, request.signal, { includeShortcuts })
       if (!request.signal.aborted) {
+        if (page.shortcutStats) setShortcutStats(page.shortcutStats)
         setConversations((current) => before ? { ...page, items: [...current.items, ...page.items] } : page)
       }
     } catch {
@@ -77,7 +87,7 @@ export default function SupportConversations() {
     } finally {
       if (!request.signal.aborted) setLoadingList(false)
     }
-  }, [])
+  }, [includeShortcuts])
 
   const loadThread = useCallback(async (id, before) => {
     threadRequest.current?.abort()
@@ -127,6 +137,26 @@ export default function SupportConversations() {
           {copy.refresh}
         </Button>
       </Stack>
+      {shortcutStats.length > 0 && (
+        <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+          <Typography variant="subtitle2" fontWeight={700}>{copy.shortcutsTitle}</Typography>
+          <Typography variant="caption" color="text.secondary">{copy.shortcutsHint}</Typography>
+          <Stack direction="row" gap={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
+            {shortcutStats.map((stat) => (
+              <Chip
+                key={stat.topic}
+                variant="outlined"
+                label={`${copy.topics[stat.topic] || stat.topic}: ${stat.total} · ${stat.last7Days} ${copy.last7}`}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+      <FormControlLabel
+        sx={{ mb: 1 }}
+        control={<Switch size="small" checked={includeShortcuts} onChange={(event) => setIncludeShortcuts(event.target.checked)} />}
+        label={<Typography variant="body2">{copy.showShortcuts}</Typography>}
+      />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(240px, 320px) minmax(0, 1fr)' }, gap: 2 }}>
         <Paper component="section" aria-label={copy.conversations} variant="outlined" sx={{ minWidth: 0, alignSelf: 'start' }}>
           {loadingList && <LinearProgress aria-label={copy.conversations} />}
