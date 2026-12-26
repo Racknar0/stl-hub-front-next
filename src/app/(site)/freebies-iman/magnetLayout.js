@@ -6,22 +6,21 @@ const pseudoRandom = (n) => {
   return v - Math.floor(v);
 };
 
-/** Medidas del tablero según el tamaño del escenario. */
+/** Medidas del tablero según el tamaño del escenario (solo se usa desde 1280 px de ancho). */
 export function getMetrics(width, height) {
-  const mobile = width < 640;
-  const radius = mobile
-    ? Math.min(92, width * 0.235)
-    : Math.min(172, Math.max(128, Math.min(width * 0.13, height * 0.23)));
-  const target = mobile ? 92 : Math.min(200, Math.max(150, width / 9));
-  // Siempre un número par de columnas: así ninguna card cae justo en el eje del centro.
-  const cols = Math.max(4, 2 * Math.round(width / target / 2));
-  const gap = (width - 16) / (cols + 0.1);
-  const pad = mobile ? 6 : 12;
-  // Que a cada lado del círculo quepan sus columnas sin montarse.
-  const side = (width / 2 - radius - pad - 4) / (cols / 2) - pad;
-  const cardW = Math.round(mobile ? gap * 0.78 : Math.max(gap * 0.66, Math.min(gap * 0.78, side)));
+  const radius = Math.min(172, Math.max(128, Math.min(width * 0.13, height * 0.23)));
+  const pad = 12;
+  const beside = width / 2 - radius - pad - 4; // hueco libre a cada lado del círculo
+  // Tamaño de card: el doble del que daría un tablero de columnas de 150-200 px.
+  const baseCols = 2 * Math.round(width / Math.min(200, Math.max(150, width / 9)) / 2);
+  const baseGap = (width - 16) / (baseCols + 0.1);
+  const baseW = Math.max(baseGap * 0.66, Math.min(baseGap * 0.78, beside / (baseCols / 2) - pad));
+  const cardW = 2 * Math.round(baseW);
   const cardH = Math.round(cardW * 1.1);
-  return { width, height, mobile, radius, cols, gap, pad, cardW, cardH, rowH: gap * (mobile ? 1.3 : 1.02) };
+  // Siempre un número par de columnas: así ninguna card cae justo en el eje del centro.
+  const cols = 2 * Math.max(1, Math.floor(beside / (cardW + pad)));
+  const gap = (width - 16) / (cols + 0.1);
+  return { width, height, radius, cols, gap, pad, cardW, cardH, rowH: (cardH + pad) * 1.08 };
 }
 
 /** Posición "de reposo" de cada card, sin imán: filas intercaladas con un leve desorden. */

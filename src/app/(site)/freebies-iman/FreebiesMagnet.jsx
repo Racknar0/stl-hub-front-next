@@ -388,7 +388,7 @@ const FreebiesMagnet = () => {
                           images={asset.images}
                           fallback={asset.thumb}
                           alt=""
-                          sizes="180px"
+                          sizes="360px"
                           enabled={false}
                           isAdult={isAssetNSFW(asset)}
                         />
