@@ -1,0 +1,179 @@
+"use client"
+import React, { useEffect, useState } from 'react'
+import {
+  Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography,
+} from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
+import CloseIcon from '@mui/icons-material/Close'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import HttpService from '@/services/HttpService'
+import { confirmAlert } from '@/helpers/alerts'
+import { formatCop, isActiveIn } from './salesMonths'
+
+const http = new HttpService()
+const PATH = '/metrics/expenses'
+
+// En pesos el punto separa miles (60.000); en dólares se admite coma o punto decimal
+const parseAmount = (text, currency) => (currency === 'COP'
+  ? Number(String(text).replace(/\D/g, ''))
+  : Number(String(text).replace(',', '.')))
+
+const formatInput = (text, currency) => {
+  if (currency !== 'COP') return String(text).replace(/[^\d.,]/g, '')
+  const digits = String(text).replace(/\D/g, '')
+  return digits ? Number(digits).toLocaleString('es-CO') : ''
+}
+
+export default function ExpensesModal({ open, onClose, months, expenses, onChanged }) {
+  const [month, setMonth] = useState('')
+  const [form, setForm] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    setMonth(months[months.length - 1].key)
+    setForm(null)
+    setError('')
+    onChanged().catch(() => setError('No se pudieron cargar los gastos. Cierra y vuelve a intentarlo.'))
+    // Solo al abrir: recargar los gastos no debe cambiar el mes elegido
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const current = months.find((m) => m.key === month) || months[months.length - 1]
+  const active = expenses.filter((e) => isActiveIn(e, current.key))
+  const sections = [
+    { recurring: true, title: 'Fijos mensuales', add: 'Añadir gasto fijo' },
+    { recurring: false, title: `Solo ${current.longLabel}`, add: 'Añadir gasto de este mes' },
+  ]
+
+  const openForm = (values) => {
+    setError('')
+    setForm({ id: null, name: '', amount: '', currency: 'COP', ...values })
+  }
+
+  const run = async (action) => {
+    setSaving(true)
+    setError('')
+    try {
+      await action()
+      setForm(null)
+      await onChanged().catch(() => setError('Se guardó, pero no se pudo actualizar la lista. Cierra y vuelve a abrir.'))
+    } catch (e) {
+      setError(e?.response?.data?.message || 'No se pudo guardar. Inténtalo de nuevo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const save = (event) => {
+    event.preventDefault()
+    const amount = parseAmount(form.amount, form.currency)
+    if (!form.name.trim()) return setError('Escribe el nombre del gasto')
+    if (!(amount > 0)) return setError('El valor debe ser mayor que cero')
+    const payload = { name: form.name.trim(), amount, currency: form.currency, month: current.key }
+    return run(() => (form.id
+      ? http.putData(PATH, form.id, payload)
+      : http.postData(PATH, { ...payload, recurring: form.recurring })))
+  }
+
+  const remove = async (expense) => {
+    const stops = expense.recurring && expense.startMonth < current.key
+    const ok = await confirmAlert(
+      'Quitar gasto',
+      stops
+        ? `«${expense.name}» dejará de contar desde ${current.longLabel}. Los meses anteriores no cambian.`
+        : `«${expense.name}» se borrará.`,
+      'Sí, quitar',
+      'Cancelar',
+      'warning',
+    )
+    if (ok) run(() => http.deleteData(PATH, `${expense.id}?month=${current.key}`))
+  }
+
+  const renderForm = () => (
+    <Box component="form" onSubmit={save} sx={{ py: 1 }}>
+      <Stack direction="row" spacing={1}>
+        <TextField
+          size="small" label="Nombre" autoFocus fullWidth value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 80 } }}
+        />
+        <TextField
+          size="small" label="Valor" value={form.amount} sx={{ width: 150, flexShrink: 0 }}
+          onChange={(e) => setForm({ ...form, amount: formatInput(e.target.value, form.currency) })}
+          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+        />
+        <TextField
+          select size="small" label="Moneda" value={form.currency} sx={{ width: 92, flexShrink: 0 }}
+          onChange={(e) => setForm({ ...form, currency: e.target.value, amount: '' })}
+        >
+          <MenuItem value="COP">COP</MenuItem>
+          <MenuItem value="USD">USD</MenuItem>
+        </TextField>
+      </Stack>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+          {form.recurring ? `Cuenta desde ${current.longLabel} en adelante.` : `Cuenta solo en ${current.longLabel}.`}
+          {form.currency === 'USD' && ' Se convierte a pesos con la tasa de hoy.'}
+        </Typography>
+        <Button size="small" onClick={() => setForm(null)} disabled={saving}>Cancelar</Button>
+        <Button size="small" type="submit" variant="contained" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</Button>
+      </Stack>
+    </Box>
+  )
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
+        Gastos
+        <IconButton size="small" onClick={onClose} aria-label="Cerrar"><CloseIcon fontSize="small" /></IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <TextField
+          select size="small" label="Mes" fullWidth value={current.key} sx={{ mt: 1, mb: 2 }}
+          onChange={(e) => { setMonth(e.target.value); setForm(null); setError('') }}
+        >
+          {[...months].reverse().map((m) => <MenuItem key={m.key} value={m.key}>{m.longLabel}</MenuItem>)}
+        </TextField>
+
+        {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+
+        {sections.map(({ recurring, title, add }) => (
+          <Box key={title} sx={{ mb: 2 }}>
+            <Typography variant="body2" color="text.secondary">{title}</Typography>
+            {active.filter((e) => Boolean(e.recurring) === recurring).map((e) => (form?.id === e.id ? (
+              <React.Fragment key={e.id}>{renderForm()}</React.Fragment>
+            ) : (
+              <Stack key={e.id} direction="row" alignItems="center" sx={{ py: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+                <Typography variant="body2" noWrap sx={{ flex: 1 }}>{e.name}</Typography>
+                <Typography variant="body2" sx={{ mr: 1 }}>
+                  {formatCop(e.amountCop)}
+                  {e.currency === 'USD' && ` (US$ ${e.amountOriginal})`}
+                </Typography>
+                <IconButton
+                  size="small" aria-label={`Editar ${e.name}`} disabled={saving}
+                  onClick={() => openForm({ id: e.id, recurring, name: e.name, currency: e.currency, amount: formatInput(e.amountOriginal, e.currency) })}
+                >
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+                <IconButton size="small" aria-label={`Quitar ${e.name}`} disabled={saving} onClick={() => remove(e)}>
+                  <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+            )))}
+            {form && !form.id && form.recurring === recurring ? renderForm() : (
+              <Button size="small" startIcon={<AddIcon />} onClick={() => openForm({ recurring })} disabled={saving}>{add}</Button>
+            )}
+          </Box>
+        ))}
+
+        <Stack direction="row" justifyContent="space-between">
+          <Typography fontWeight={600}>Meta de {current.longLabel}</Typography>
+          <Typography fontWeight={600}>{formatCop(current.expenses)}</Typography>
+        </Stack>
+      </DialogContent>
+    </Dialog>
+  )
+}
