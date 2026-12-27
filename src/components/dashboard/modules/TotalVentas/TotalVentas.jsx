@@ -172,7 +172,7 @@ export default function TotalVentas() {
         </div>
       </div>
 
-      <div className="card-body">
+      <div className="card-body" style={view === 'chart' ? { overflow: 'hidden' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
           <div className="range-controls" role="tablist" aria-label="Vista de ventas">
             {[['chart', 'Por mes'], ['list', 'Lista']].map(([key, label]) => (
@@ -194,7 +194,7 @@ export default function TotalVentas() {
         </div>
 
         {view === 'chart' ? (
-          <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 170, marginTop: 8 }}>
+          <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 130, marginTop: 8 }}>
             <Bar data={chartData} options={chartOptions} role="img" aria-label="Ventas y gastos de los últimos 6 meses" />
           </div>
         ) : (

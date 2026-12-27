@@ -50,7 +50,8 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
 
   const openForm = (values) => {
     setError('')
-    setForm({ id: null, name: '', amount: '', currency: 'COP', ...values })
+    // Un fijo nuevo cuenta, por defecto, en todos los meses de la gráfica
+    setForm({ id: null, name: '', amount: '', currency: 'COP', start: months[0].key, ...values })
   }
 
   const run = async (action) => {
@@ -67,12 +68,15 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
     }
   }
 
+  // El mes de inicio solo se elige al crear un gasto fijo; al editar aplica desde el mes abierto
+  const choosesStart = Boolean(form?.recurring && !form.id)
+
   const save = (event) => {
     event.preventDefault()
     const amount = parseAmount(form.amount, form.currency)
     if (!form.name.trim()) return setError('Escribe el nombre del gasto')
     if (!(amount > 0)) return setError('El valor debe ser mayor que cero')
-    const payload = { name: form.name.trim(), amount, currency: form.currency, month: current.key }
+    const payload = { name: form.name.trim(), amount, currency: form.currency, month: choosesStart ? form.start : current.key }
     return run(() => (form.id
       ? http.putData(PATH, form.id, payload)
       : http.postData(PATH, { ...payload, recurring: form.recurring })))
@@ -113,9 +117,19 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
           <MenuItem value="USD">USD</MenuItem>
         </TextField>
       </Stack>
+      {choosesStart && (
+        <TextField
+          select size="small" label="Desde" fullWidth value={form.start} sx={{ mt: 1.5 }}
+          onChange={(e) => setForm({ ...form, start: e.target.value })}
+        >
+          {months.map((m) => <MenuItem key={m.key} value={m.key}>{m.longLabel}</MenuItem>)}
+        </TextField>
+      )}
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
         <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
-          {form.recurring ? `Cuenta desde ${current.longLabel} en adelante.` : `Cuenta solo en ${current.longLabel}.`}
+          {choosesStart && 'Cuenta todos los meses desde el que elijas.'}
+          {form.recurring && form.id && `El cambio aplica desde ${current.longLabel}.`}
+          {!form.recurring && `Cuenta solo en ${current.longLabel}.`}
           {form.currency === 'USD' && ' Se convierte a pesos con la tasa de hoy.'}
         </Typography>
         <Button size="small" onClick={() => setForm(null)} disabled={saving}>Cancelar</Button>
