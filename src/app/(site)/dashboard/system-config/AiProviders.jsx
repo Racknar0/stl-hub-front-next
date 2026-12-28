@@ -82,8 +82,8 @@ export default function AiProviders({ en }) {
           <option value="local">{t('Solo local','Local only')}</option>
         </select>
       </label>
-      <p>{t('OpenAI genera el fondo. El servidor monta las figuras y los textos, y usa un fondo local si falla la generación.',
-        'OpenAI generates the background. The server adds the figures and text, using a local background if generation fails.')}</p>
+      <p>{t('En los largos de YouTube se reutiliza el fondo. OpenAI diseña y verifica un titular por vídeo según la figura principal. Cada diseño nuevo consume API. Si falla, se usa la reserva local.',
+        'YouTube long videos reuse a background. OpenAI designs and checks a headline for each video based on its main figure. Each new design uses the API. A local backup is available.')}</p>
       <div className="ai-head ai-budget"><h2>{t('Solo Google Gemini','Google Gemini only')}</h2></div>
       <div className="ai-fixed">{t('Live Translate · Voz','Live Translate · Voice')}{moduleUsage('audio')}</div>
       <div className="ai-fixed">{t('Búsqueda por similitud e indexación','Similarity search and indexing')}{moduleUsage('similarity')}</div>
