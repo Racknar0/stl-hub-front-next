@@ -234,12 +234,16 @@ const postToForm = (post) => ({
   time: post.trendInfo?.plan?.time || (post.scheduledAt ? fmtTime(post.scheduledAt) : ''), assetId: post.assetId ? String(post.assetId) : '',
 });
 
-function ReelTile({ post }) {
-  const plan = post.trendInfo?.plan;
-  return <video poster={plan?.cover ? resolveMediaUrl(plan.cover) : undefined}
-    src={resolveMediaUrl(post.videoPath) + '#t=' + ((plan?.frameMs ?? 500) / 1000)}
-    preload={plan?.cover ? 'none' : 'metadata'} muted playsInline />;
-}
+// Una tarjeta nunca abre el MP4. Solo los reproductores del día y el editor lo necesitan.
+const ReelTile = React.memo(function ReelTile({ post }) {
+  const src = resolveMediaUrl(post.trendInfo?.plan?.cover || post.previewImage);
+  const [failed, setFailed] = useState(null);
+  if (!src || failed === src) return <span className="rl-poster rl-poster-empty" aria-hidden="true">▶</span>;
+  return <img className="rl-poster" alt="" loading="lazy" decoding="async" draggable={false}
+    src={src} onError={() => setFailed(src)} />;
+});
+
+const TRAY_PAGE_SIZE = 24;
 
 // Un original comparte MP4 entre destinos. No agrupar por modelo ni por nombre de archivo.
 function groupVideos(posts) {
@@ -324,12 +328,12 @@ function ReelClose({ label, onClose }) {
 function DayPlayer({ posts, en }) {
   const [failed, setFailed] = useState(false);
   const preferred = posts.find(p => p.trendInfo?.plan?.cover);
-  const cover = preferred?.trendInfo.plan.cover;
+  const cover = preferred?.trendInfo.plan.cover || posts[0].previewImage;
   const post = posts[0];
   return (
     <div className="rl-screen">
       {failed ? <span role="alert">{en ? 'Could not load this video.' : 'No se pudo cargar el vídeo.'}</span> :
-        <video controls playsInline preload={cover ? 'none' : 'metadata'} aria-label={videoName(post)}
+        <video controls playsInline preload="none" aria-label={videoName(post)}
           poster={cover ? resolveMediaUrl(cover) : undefined} src={resolveMediaUrl(post.videoPath)}
           onError={() => setFailed(true)} />}
     </div>
@@ -454,8 +458,8 @@ export default function ReelsPublisher() {
   const [reserving, setReserving] = useState(false);
   const reviewInput = useRef(null);
   const [reviewProgress, setReviewProgress] = useState('');
-  const postsByDay = accountFilter ? Object.fromEntries(Object.entries(calendar).map(([d, posts]) =>
-    [d, posts.filter(p => belongsTo(p, accountFilter))])) : calendar;
+  const postsByDay = React.useMemo(() => accountFilter ? Object.fromEntries(Object.entries(calendar).map(([d, posts]) =>
+    [d, posts.filter(p => belongsTo(p, accountFilter))])) : calendar, [calendar, accountFilter]);
   const [stats, setStats] = useState({});
   const [settings, setSettings] = useState({ defaultTime: '18:00', language: 'es' });
   const [connection, setConnection] = useState(null);
@@ -515,12 +519,19 @@ export default function ReelsPublisher() {
   }, [fetchConnection]);
 
   // Mientras la IA trabaja en algún reel, refrescar cada 3 s
-  const filteredTray = tray.filter(p => belongsTo(p,accountFilter));
-  const allPosts = [...filteredTray, ...Object.values(postsByDay).flat()];
+  const filteredTray = React.useMemo(() => tray.filter(p => belongsTo(p,accountFilter)), [tray, accountFilter]);
+  const allPosts = React.useMemo(() => [...filteredTray, ...Object.values(postsByDay).flat()], [filteredTray, postsByDay]);
+  // La paginación solo limita las tarjetas visibles. Las reservas siguen usando toda la bandeja.
+  const [trayPage, setTrayPage] = useState(0);
+  const trayPages = Math.ceil(filteredTray.length / TRAY_PAGE_SIZE);
+  const page = Math.max(0, Math.min(trayPage, trayPages - 1));
+  useEffect(() => { setTrayPage(0); }, [accountFilter]);
   useEffect(() => {
-    const timer = setInterval(() => { fetchMonth(); fetchStats(); }, 60000);
+    const timer = setInterval(() => {
+      if (!document.hidden) { fetchMonth(); fetchStats(); fetchTray(); }
+    }, 60000);
     return () => clearInterval(timer);
-  }, [fetchMonth,fetchStats]);
+  }, [fetchMonth,fetchStats,fetchTray]);
   const anyProcessing = allPosts.some(p => p.aiStatus === 'PROCESSING' || p.publishing);
   useEffect(() => {
     if (!anyProcessing) return;
@@ -780,8 +791,9 @@ export default function ReelsPublisher() {
   const toReview = allPosts.filter(p => ['review', 'overdue'].includes(reelState(p).key));
 
   // Orden de revisión para "Aprobar y siguiente": calendario por fecha y luego bandeja
-  const reviewOrder = [...Object.values(postsByDay).flat().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)), ...filteredTray]
-    .filter(p => p.status !== 'PUBLISHED');
+  const reviewOrder = React.useMemo(() => [
+    ...Object.values(postsByDay).flat().sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt)), ...filteredTray
+  ].filter(p => p.status !== 'PUBLISHED'), [postsByDay, filteredTray]);
   const editorPost = allPosts.find(p => p.id === editorId) || null;
 
   const openNextToReview = (afterId) => {
@@ -877,9 +889,14 @@ export default function ReelsPublisher() {
             </button>
           )}
 
-          <div className="rl-tray-list">
+          {trayPages > 1 && <nav className="rl-tray-pages" aria-label={en ? 'Drafts' : 'Borradores'}>
+            <button type="button" aria-label={en ? 'Previous page' : 'Página anterior'} disabled={!page} onClick={() => setTrayPage(page - 1)}>‹</button>
+            <span aria-live="polite">{page + 1} / {trayPages}</span>
+            <button type="button" aria-label={en ? 'Next page' : 'Página siguiente'} disabled={page + 1 >= trayPages} onClick={() => setTrayPage(page + 1)}>›</button>
+          </nav>}
+          <div className="rl-tray-list" key={accountFilter + ':' + page}>
             {tray.length === 0 && !uploading && <p className="pr-muted rl-tray-empty">Sube videos, genera sus metadatos y arrástralos a un día del calendario.</p>}
-            {filteredTray.map(post => {
+            {filteredTray.slice(page * TRAY_PAGE_SIZE, (page + 1) * TRAY_PAGE_SIZE).map(post => {
               const st = reelState(post);
               return (
                 <div key={post.id} className={`rl-tray-card st-${st.key}`} draggable onDragStart={(e) => onDragStartPost(e, post)}

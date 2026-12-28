@@ -123,6 +123,31 @@ $rl-review: #38bdf8;
 
 .rl-autofill { width: 100%; }
 
+.rl-tray-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  button {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid $rl-line;
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font-size: 20px;
+    &:disabled { opacity: 0.35; }
+  }
+}
+
+.reels-publisher .rl-poster.rl-poster-empty {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, #242435, #12131e);
+  color: $rl-muted;
+}
+
 .rl-tray-list {
   flex: 1;
   min-height: 0;
@@ -152,7 +177,7 @@ $rl-review: #38bdf8;
   &.st-approved { border-color: rgba(168, 85, 247, 0.35); }
   &.st-failed { border-color: rgba(239, 68, 68, 0.45); }
 
-  video { width: 42px; height: 74px; object-fit: cover; border-radius: 6px; background: #000; flex-shrink: 0; pointer-events: none; }
+  .rl-poster { width: 42px; height: 74px; object-fit: cover; border-radius: 6px; background: #000; flex-shrink: 0; pointer-events: none; }
   .rl-tray-info {
     display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1;
     b { font-size: 0.78rem; color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -201,7 +226,7 @@ $rl-review: #38bdf8;
     &.st-published { border-color: $rl-ok; cursor: pointer; }
     &.st-failed, &.st-overdue { border-color: $rl-err; }
     &.st-ai { border-color: rgba(168, 85, 247, 0.4); border-style: dashed; }
-    video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .rl-poster { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
     .rl-day-state {
       position: absolute; top: 4px; right: 4px;
       min-width: 18px; height: 18px; border-radius: 999px;
@@ -233,7 +258,7 @@ $rl-review: #38bdf8;
   .rl-side-reel-video {
     aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; background: #000; cursor: pointer;
     border: 1px solid $rl-line;
-    video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .rl-poster { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
   }
   .rl-side-reel-info {
     display: flex; flex-direction: column; gap: 0.3rem; min-width: 0;
@@ -764,7 +789,7 @@ dialog.rl-viewer {
   small { color: #bfbdce; font-size: 0.78rem; }
   .rl-summary-covers {
     display: flex; gap: 8px; justify-content: center; margin-bottom: 6px; width: 100%;
-    video { width: 28%; max-width: 62px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; }
+    .rl-poster { width: 28%; max-width: 62px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; }
   }
 }
 
@@ -1003,10 +1028,10 @@ dialog.rl-viewer {
   }
   .rl-agenda-covers {
     display: flex; flex: none;
-    video {
+    .rl-poster {
       display: block; width: 34px; height: 56px; object-fit: cover; border-radius: 5px;
       border: 1px solid #343343; background: #0e0d17;
-      & + video { margin-left: -7px; }
+      & + .rl-poster { margin-left: -7px; }
     }
   }
   .rl-agenda-info {
@@ -1019,8 +1044,8 @@ dialog.rl-viewer {
   }
   @container (max-width: 1190px) {
     .rl-agenda-day { gap: 8px; padding: 8px; }
-    .rl-agenda-covers video { width: 27px; height: 49px; }
-    .rl-agenda-covers video + video { margin-left: -12px; }
+    .rl-agenda-covers .rl-poster { width: 27px; height: 49px; }
+    .rl-agenda-covers .rl-poster + .rl-poster { margin-left: -12px; }
     .rl-agenda-label { padding: 6px 10px; }
   }
   @container (max-width: 976px) {
