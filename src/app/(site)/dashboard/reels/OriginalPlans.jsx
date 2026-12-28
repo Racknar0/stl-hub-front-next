@@ -91,9 +91,10 @@ export function PlanTools({ post, form, en, update, readOnly, blocked, dirty, co
         <div>
           <strong>{en ? 'Thumbnail' : 'Miniatura'}</strong>
           <p>{plan.frameMs != null ? (en ? 'Frame at ' : 'Fotograma en ') + plan.frameMs / 1000 + ' s' :
-            !channelCover ? (en ? 'Calendar preview only' : 'Solo vista previa del calendario') :
+            plan.platform === 'pinterest' ? (en ? 'Video frame at 1 s' : 'Fotograma del vídeo en 1 s') :
+            !channelCover ? (en ? 'Selected by the platform. No image is sent.' : 'La elige la red. No se envía una imagen.') :
             plan.cover ? (en ? 'Custom cover · ' : 'Personalizada · ') + plan.platform : (en ? 'Platform default' : 'Automática de la red')}</p>
-          {!readOnly && <div className="rl-cover-actions">
+          {!readOnly && channelCover && <div className="rl-cover-actions">
             <label className="pr-btn ghost">{en ? 'Select JPG or PNG' : 'Elegir JPG o PNG'}
               <input type="file" hidden accept="image/jpeg,image/png" disabled={blocked || dirty}
                 onChange={e => { const file = e.target.files[0]; if (file) coverAction(file); e.target.value = ''; }} />
@@ -101,7 +102,7 @@ export function PlanTools({ post, form, en, update, readOnly, blocked, dirty, co
             {(plan.cover || plan.frameMs != null) && <button type="button" className="pr-btn ghost" disabled={blocked || dirty}
               onClick={() => { if (confirm(en ? 'Remove this thumbnail?' : '¿Quitar esta miniatura?')) coverAction(null); }}>{en ? 'Remove' : 'Quitar'}</button>}
           </div>}
-          {!readOnly && <small>{dirty ? (en ? 'Save your edits first' : 'Guarda primero los cambios') :
+          {!readOnly && channelCover && <small>{dirty ? (en ? 'Save your edits first' : 'Guarda primero los cambios') :
             (en ? '9:16 · up to 5 MB. Changes reset approval.' : '9:16 · máximo 5 MB. Cambiarla retira la aprobación.')}</small>}
           {coverJob && <p>{({pending:en ? 'Processing' : 'Procesando',done:en ? 'Sent' : 'Enviada',failed:en ? 'Failed' : 'Falló la miniatura'})[coverJob.state]}
             {coverJob.state === 'failed' && <button type="button" className="pr-btn ghost" disabled={blocked} onClick={() => coverAction('retry')}>{en ? 'Retry cover' : 'Reintentar portada'}</button>}</p>}

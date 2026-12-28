@@ -61,6 +61,8 @@ function Viewer({ item, slot, en, page, disabled, publish }) {
           <span>{item.duration}</span><span>{item.fileSize}</span>
           {video && <a href={video} download>{en ? 'Download MP4' : 'Descargar MP4'}</a>}
           {thumbnail && <a href={thumbnail} target="_blank" rel="noopener noreferrer">{en ? 'Open thumbnail' : 'Abrir miniatura'}</a>}
+          {item.design?.mode && <span>YouTube · {item.design.mode === 'hybrid'
+            ? (en ? 'Hybrid thumbnail' : 'Miniatura híbrida') : (en ? 'Local thumbnail' : 'Miniatura local')}</span>}
           {item.coverStatus && <span>YouTube · {en ? 'Thumbnail' : 'Miniatura'} · {statusLabel(item.coverStatus,en)}</span>}
         </div>
         {!!item.music?.length && <span className="vh-music"><MusicNoteOutlinedIcon /> {item.music.join(' · ')}</span>}
