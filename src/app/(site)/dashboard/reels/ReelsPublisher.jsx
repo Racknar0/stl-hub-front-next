@@ -287,9 +287,10 @@ function DayViewer({ date, posts, connection, en, close, edit, unassign, filter,
   const networks = PLATFORMS.filter(network => posts.some(p => p.trendInfo?.plan?.platform === network.key));
   if (posts.some(p => !p.trendInfo?.plan)) networks.push({ key:'classic', label:en ? 'Classic' : 'Clásicos' });
   const active = networks.find(n => n.key === tab)?.key || networks[0]?.key;
-  // Mantener cada vídeo en la misma columna al cambiar de red.
+  // Ordenar por la hora de cada red y conservar el orden de importación en los empates.
   const visibleGroups = groups.map(group => group.filter(p => (p.trendInfo?.plan?.platform || 'classic') === active))
-    .filter(group => group.length);
+    .filter(group => group.length)
+    .sort(([a], [b]) => new Date(a.scheduledAt) - new Date(b.scheduledAt) || a.id - b.id);
   const navigate = e => {
     const keys = ['ArrowRight','ArrowLeft','Home','End'];
     if (!keys.includes(e.key)) return;
