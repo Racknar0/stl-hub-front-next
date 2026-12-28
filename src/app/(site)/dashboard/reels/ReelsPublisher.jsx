@@ -280,8 +280,8 @@ function DailyAgenda({ month, postsByDay, today, en, open }) {
           const key = month + '-' + pad(day);
           const dateLabel = key === today ? (en ? 'Today' : 'Hoy') : weekday.format(new Date(key + 'T12:00:00Z'));
           const posts = [...postsByDay[day]].sort((a,b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
-          const videos = groupVideos(posts);
           const ready = posts.filter(p => p.approved && p.status === 'PENDING');
+          const videos = groupVideos([...ready, ...posts.filter(p => !p.approved || p.status !== 'PENDING')]);
           const published = posts.filter(p => p.status === 'PUBLISHED').length;
           const failed = posts.filter(p => p.status === 'FAILED').length;
           const review = posts.length - ready.length - published - failed;

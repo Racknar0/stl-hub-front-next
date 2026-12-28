@@ -1014,7 +1014,7 @@ dialog.rl-viewer {
     strong { font-size: 14px; color: #fff; text-transform: capitalize; }
     time { font-variant-numeric: tabular-nums; color: #eeeaf8; font-size: 13px; font-weight: 600; }
     small { display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 11px; color: #72d3ff; }
-    b { color: #7ce6c1; font-weight: 600; }
+    b { color: #facc65; font-weight: 600; }
     em { color: #ff848e; font-style: normal; }
   }
   @container (max-width: 1190px) {
@@ -1027,15 +1027,44 @@ dialog.rl-viewer {
     .rl-agenda-days { grid-template-columns: repeat(2,minmax(0,1fr)); }
   }
   @container (max-width: 540px) {
-    .rl-agenda-label { padding: 6px; font-size: 12px; }
-    .rl-agenda-label button { display: block; height: 34px; }
+    .rl-agenda-label {
+      padding: 4px 8px; font-size: 12px; flex-direction: row; justify-content: flex-start;
+      align-items: center; gap: 6px; border: none;
+      div { margin-left: auto; }
+      button { height: 30px; width: 32px; }
+    }
     .rl-agenda-days { grid-template-columns: 1fr; }
-    .rl-agenda-day { padding: 6px 8px; }
+    .rl-agenda-day { padding: 5px 8px; }
+    .rl-agenda-day + button { box-shadow: 0 -1px $rl-line; }
     .rl-agenda-covers { width: 48px; }
     .rl-agenda-covers video { width: 24px; height: 40px; }
     .rl-agenda-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
     .rl-agenda-info small { flex-basis: 100%; }
     .rl-agenda-info strong, .rl-agenda-info time { font-size: 12px; }
+  }
+  @container (max-width: 295px) {
+    .rl-agenda-covers { display: none; }
+  }
+}
+
+@media (max-width: 660px) {
+  .pinterest-calendar-container.reels-publisher {
+    padding: 8px;
+    .calendar-header {
+      gap: 6px;
+      .month-navigation {
+        width: 100%; gap: 3px; justify-content: space-between; padding: 3px;
+        h3 { margin: 0; min-width: 0; font-size: 13px; }
+        .nav-btn { width: 30px; height: 30px; }
+        .pr-today-btn { padding: 5px; font-size: 11px; }
+      }
+      .calendar-stats {
+        gap: 3px;
+        .stat { padding: 2px 4px; font-size: 10px; white-space: normal; }
+      }
+    }
+    .rl-account-filter { width: 100%; select { flex: 1; } }
+    .rl-agenda { flex-direction: column; }
   }
 }
 .rl-plan-tools {
