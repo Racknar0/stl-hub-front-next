@@ -1,4 +1,5 @@
 import React from 'react';
+import MemoryOutlined from '@mui/icons-material/MemoryOutlined';
 import DownloadOutlined from '@mui/icons-material/DownloadOutlined';
 import RedeemOutlined from '@mui/icons-material/RedeemOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
@@ -9,6 +10,7 @@ import HelpOutline from '@mui/icons-material/HelpOutline';
 import VpnKeyOutlined from '@mui/icons-material/VpnKeyOutlined';
 
 export const CONFIG_SECTIONS = [
+  { id: 'ai', label: 'IA', icon: MemoryOutlined, description: 'Proveedor de generación por módulo.' },
   { id: 'access', label: 'Acceso y descargas', icon: DownloadOutlined, description: 'Acceso gratuito al catálogo premium y límites de descarga por tipo de usuario.' },
   { id: 'freebies', label: 'Freebies', icon: RedeemOutlined, description: 'Selección diaria de modelos gratuitos y tiradas disponibles en el minijuego.' },
   { id: 'prices', label: 'Suscripciones', icon: PaymentsOutlined, description: 'Precios de los planes y duración de cada suscripción.' },

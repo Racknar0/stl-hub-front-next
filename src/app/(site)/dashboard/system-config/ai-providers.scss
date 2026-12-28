@@ -1,0 +1,49 @@
+.system-config-page .ai-providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+  gap: 18px;
+  max-width: 1280px;
+  align-items: start;
+  color: #e2e8f0;
+  section {
+    border: 1px solid #26354b;
+    background: #101726;
+    padding: clamp(16px, 2vw, 24px);
+    border-radius: 16px;
+    min-width: 0;
+  }
+  h2 { font-size: 18px; font-weight: 700; margin: 0; }
+  label, button, p, input, select { font: inherit; font-size: 13px; }
+  label { display: block; }
+  p, small { color: #a5b6ce; line-height: 1.55; margin: 12px 0; }
+  strong, [role=status] { font-size: 13px; color: #6ee7bc; }
+  [role=alert] { color: #fda4af; }
+  .ai-head, .ai-head div, .ai-module {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ai-head { margin-bottom: 14px; }
+  .ai-module { padding: 14px 0; border-top: 1px solid #293649; }
+  input:not([type=checkbox]), select, button {
+    color: #edf6ff;
+    background: #182439;
+    padding: 9px 12px;
+    border-radius: 9px;
+    border: 1px solid #35465f;
+  }
+  select { width: 170px; }
+  button { cursor: pointer; }
+  button:hover { border-color: #7dd3fc; }
+  button:disabled { opacity: .6; cursor: wait; }
+  input:not([type=checkbox]) { width: 100%; margin-top: 6px; background: #0a1120; }
+  progress { width: 100%; height: 8px; accent-color: #38bdf8; }
+  .ai-cost { font-size: 24px; font-weight: 700; }
+  .ai-cost small { font-size: 14px; }
+  .ai-switch { display: flex; gap: 10px; align-items: start; line-height: 1.5; }
+  input[type=checkbox] { accent-color: #38bdf8; width: 17px; height: 17px; flex-shrink: 0; margin-top: 2px; }
+  button.ai-save { width: 100%; background: #79d4fe; color: #061531; font-weight: 700; padding: 12px; margin-top: 18px; }
+  @media (max-width: 1180px) { grid-template-columns: minmax(0, 1fr); }
+}

@@ -8,10 +8,13 @@ import './system-config.scss';
 import { CONFIG_SECTIONS, ConfigHelp, configSection } from './configSections';
 import SettingEditor from './SettingEditor';
 import SoftwareKeysPanel from './SoftwareKeysPanel';
+import AiProviders from './AiProviders';
+import { useI18n } from '@/i18n';
 import { Switch } from '@mui/material';
 
 export default function SystemConfigPage() {
   const router = useRouter();
+  const { lang } = useI18n();
   const token = useStore((s) => s.token);
   const roleId = useStore((s) => s.roleId);
   const hydrateToken = useStore((s) => s.hydrateToken);
@@ -39,7 +42,10 @@ export default function SystemConfigPage() {
 
   const http = new HttpService();
 
-  useEffect(() => { hydrateToken() }, [hydrateToken]);
+  useEffect(() => {
+    hydrateToken();
+    if (window.location.hash === '#ai') setActiveSection('ai');
+  }, [hydrateToken]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -146,12 +152,12 @@ export default function SystemConfigPage() {
               else return;
               event.preventDefault(); setActiveSection(CONFIG_SECTIONS[next].id);
               document.getElementById(`config-tab-${CONFIG_SECTIONS[next].id}`)?.focus();
-            }}><Icon aria-hidden="true" />{label}</button>
+            }}><Icon aria-hidden="true" />{id === 'ai' && lang === 'en' ? 'AI' : label}</button>
         ))}
       </nav>
-      <p className="config-section-description">{selectedSection.description}</p>
+      <p className="config-section-description">{activeSection === 'ai' && lang === 'en' ? 'Generation provider by module.' : selectedSection.description}</p>
       <div className="dashboard-page-content" id="config-panel" role="tabpanel" aria-labelledby={`config-tab-${activeSection}`}>
-        {activeSection === 'licenses' ? (
+        {activeSection === 'ai' ? <AiProviders en={lang === 'en'} /> : activeSection === 'licenses' ? (
           <SoftwareKeysPanel />
         ) : loading ? (
           <div className="loading-state">Cargando configuraciones...</div>
