@@ -255,6 +255,16 @@ const videoCount = (n, en) => n + (en ? (n === 1 ? ' video' : ' videos') : (n ==
 const postCount = (n, en) => n + (en ? (n === 1 ? ' post' : ' posts') : (n === 1 ? ' publicación' : ' publicaciones'));
 const videoName = p => (p.assetTitle || p.subject || p.title || p.originalName || '#' + p.assetId).replace(/^STL\s*-\s*/i, '');
 
+function ReelClose({ label, onClose }) {
+  return (
+    <button type="button" className="rl-modal-close" aria-label={label} title={label} onClick={onClose}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M6 6L18 18M18 6L6 18" />
+      </svg>
+    </button>
+  );
+}
+
 function DayPlayer({ posts, en }) {
   const [failed, setFailed] = useState(false);
   const preferred = posts.find(p => p.trendInfo?.plan?.cover);
@@ -277,8 +287,9 @@ function DayViewer({ date, posts, connection, en, close, edit, unassign, filter,
   const networks = PLATFORMS.filter(network => posts.some(p => p.trendInfo?.plan?.platform === network.key));
   if (posts.some(p => !p.trendInfo?.plan)) networks.push({ key:'classic', label:en ? 'Classic' : 'Clásicos' });
   const active = networks.find(n => n.key === tab)?.key || networks[0]?.key;
-  const rows = posts.filter(p => (p.trendInfo?.plan?.platform || 'classic') === active);
-  const visibleGroups = groupVideos(rows);
+  // Mantener cada vídeo en la misma columna al cambiar de red.
+  const visibleGroups = groups.map(group => group.filter(p => (p.trendInfo?.plan?.platform || 'classic') === active))
+    .filter(group => group.length);
   const navigate = e => {
     const keys = ['ArrowRight','ArrowLeft','Home','End'];
     if (!keys.includes(e.key)) return;
@@ -312,7 +323,7 @@ function DayViewer({ date, posts, connection, en, close, edit, unassign, filter,
         </div>
         {filter && <button type="button" className="rl-show-all" onClick={() => { setTab(active); resetFilter(); }}>
           {en ? 'Show all accounts' : 'Ver todas las cuentas'}</button>}
-        <button type="button" aria-label={en ? 'Close preview' : 'Cerrar vista previa'} onClick={close}>✕</button>
+        <ReelClose label={en ? 'Close preview' : 'Cerrar vista previa'} onClose={close} />
       </div>
       <div className="rl-viewer-tabs" role="tablist" aria-label={en ? 'Social networks' : 'Redes sociales'} onKeyDown={navigate}>
         {networks.map(n => <button type="button" role="tab" key={n.key} id={'rl-network-' + n.key}
@@ -1167,8 +1178,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
           <h3>{post.subject || post.originalName}</h3>
           <span className={`rl-state st-${st.key}`}>{st.icon} {st.label}</span>
           {post.scheduledAt ? <span className="pr-topbar-stats">📅 {plan?.day || fmtDayLong(post.scheduledAt)}</span> : <span className="pr-topbar-stats">📥 En la bandeja (sin día)</span>}
-          <span className="pr-spacer" />
-          <button className="close-modal" onClick={requestClose}>✕</button>
+          <ReelClose label={en ? 'Close editor' : 'Cerrar editor'} onClose={requestClose} />
         </div>
 
         <div className="rl-editor-body">

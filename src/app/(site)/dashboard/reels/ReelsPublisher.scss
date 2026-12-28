@@ -258,6 +258,26 @@ $rl-review: #38bdf8;
 }
 
 // ---------- Editor ----------
+.rl-editor-overlay .rl-editor .pr-topbar,
+dialog.rl-viewer .rl-viewer-head {
+  .rl-modal-close {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+    background: #2c2b39;
+    color: #e4e4eb;
+    cursor: pointer;
+    &:hover { background: #474559; color: white; }
+    &:focus-visible { outline: 2px solid $rl-accent2; outline-offset: 2px; }
+  }
+}
+
 .rl-editor-overlay .rl-editor {
   width: min(1180px, 96vw);
   max-width: none;
@@ -267,7 +287,12 @@ $rl-review: #38bdf8;
   padding: 0;
   overflow: hidden;
 
-  .pr-topbar h3 { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; text-transform: none; }
+  .pr-topbar {
+    min-height: 60px;
+    padding-right: 68px;
+    h3 { max-width: min(100%, 40vw); overflow: hidden; text-overflow: ellipsis; text-transform: none; }
+    .rl-modal-close { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+  }
 }
 
 .rl-editor-body {
@@ -670,8 +695,7 @@ dialog.rl-viewer {
     h2 { margin: 0 0 3px; font-size: 1.25rem; color: white; font-weight: 700; }
     h2::first-letter { text-transform: uppercase; }
     span { font-size: 0.82rem; color: #bfbdce; }
-    button { color: #fff; background: #2c2b39; border: none; border-radius: 50%; width: 38px; height: 38px; flex: none; }
-    .rl-show-all { margin-left: auto; width: auto; padding: 0 10px; border-radius: 8px; font-size: 0.75rem; }
+    .rl-show-all { margin-left: auto; color: #fff; background: #2c2b39; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.75rem; }
   }
   button { cursor: pointer; }
   button:focus-visible { outline: 2px solid $rl-accent2; outline-offset: 2px; }

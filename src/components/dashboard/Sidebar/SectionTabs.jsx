@@ -16,7 +16,13 @@ import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 
 const sections = [
   { title: 'Taxonomía', tabs: [['Categorías', '/dashboard/categories'], ['Tags', '/dashboard/tags']] },
-  { title: 'Publicaciones', tabs: [['Pinterest', '/dashboard/pinterest'], ['Reels', '/dashboard/reels'], ['Videos horizontales', '/dashboard/videos-horizontales'], ['Banners del home', '/dashboard/hero-banners'], ['Enlaces cortos', '/dashboard/enlaces-cortos']] },
+  { title: 'Publicaciones', titleEn: 'Publishing', tabs: [
+    ['Reels', '/dashboard/reels'],
+    ['Vídeos horizontales', '/dashboard/videos-horizontales', 'Horizontal videos'],
+    ['Pinterest', '/dashboard/pinterest'],
+    ['Enlaces cortos', '/dashboard/enlaces-cortos', 'Short links'],
+    ['Banners del home', '/dashboard/hero-banners', 'Homepage banners'],
+  ] },
   { title: 'Telegram', tabs: [['Descargas', '/dashboard/telegram-downloader'], ['Organizador', '/dashboard/telegram-organizer']] },
   { title: 'Soporte', titleEn: 'Support', tabs: [['Conversaciones de Lía', '/dashboard/conversaciones', 'Lía conversations'], ['Reportes', '/dashboard/conversaciones/reportes', 'Reports']] },
 ]
