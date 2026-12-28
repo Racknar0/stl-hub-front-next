@@ -7,7 +7,7 @@ import PlatformIcon from '@/components/dashboard/SocialConnections/PlatformIcon'
 import { CONNECTIONS_EVENT } from '@/components/dashboard/SocialConnections/SocialConnections';
 import '../pinterest/PinterestCalendar.scss';
 import '../pinterest/PinterestRedesign.scss';
-import { ChannelStrip, belongsTo, PlanTools } from './OriginalPlans';
+import { ChannelStrip, belongsTo, connectionLabels, PlanTools } from './OriginalPlans';
 import './ReelsPublisher.scss';
 
 const PLATFORMS = [
@@ -240,6 +240,131 @@ function ReelTile({ post }) {
     preload={plan?.cover ? 'none' : 'metadata'} muted playsInline />;
 }
 
+// Un original comparte MP4 entre destinos. No agrupar por modelo ni por nombre de archivo.
+function groupVideos(posts) {
+  const groups = new Map();
+  for (const p of posts) {
+    const key = p.trendInfo?.plan && p.videoPath ? p.videoPath : p.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  return [...groups.values()];
+}
+
+const videoCount = (n, en) => n + (en ? (n === 1 ? ' video' : ' videos') : (n === 1 ? ' vídeo' : ' vídeos'));
+const postCount = (n, en) => n + (en ? (n === 1 ? ' post' : ' posts') : (n === 1 ? ' publicación' : ' publicaciones'));
+const videoName = p => (p.assetTitle || p.subject || p.title || p.originalName || '#' + p.assetId).replace(/^STL\s*-\s*/i, '');
+
+function DayPlayer({ posts, en }) {
+  const [failed, setFailed] = useState(false);
+  const preferred = posts.find(p => p.trendInfo?.plan?.cover);
+  const cover = preferred?.trendInfo.plan.cover;
+  const post = posts[0];
+  return (
+    <div className="rl-screen">
+      {failed ? <span role="alert">{en ? 'Could not load this video.' : 'No se pudo cargar el vídeo.'}</span> :
+        <video controls playsInline preload={cover ? 'none' : 'metadata'} aria-label={videoName(post)}
+          poster={cover ? resolveMediaUrl(cover) : undefined} src={resolveMediaUrl(post.videoPath)}
+          onError={() => setFailed(true)} />}
+    </div>
+  );
+}
+
+function DayViewer({ date, posts, connection, en, close, edit, unassign, filter, resetFilter, tab, setTab }) {
+  const ref = useRef(null);
+  const labels = connectionLabels(connection);
+  const groups = groupVideos(posts);
+  const networks = PLATFORMS.filter(network => posts.some(p => p.trendInfo?.plan?.platform === network.key));
+  if (posts.some(p => !p.trendInfo?.plan)) networks.push({ key:'classic', label:en ? 'Classic' : 'Clásicos' });
+  const active = networks.find(n => n.key === tab)?.key || networks[0]?.key;
+  const rows = posts.filter(p => (p.trendInfo?.plan?.platform || 'classic') === active);
+  const visibleGroups = groupVideos(rows);
+  const navigate = e => {
+    const keys = ['ArrowRight','ArrowLeft','Home','End'];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    const index = networks.findIndex(n => n.key === active);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? networks.length - 1 :
+      (index + (e.key === 'ArrowLeft' ? -1 : 1) + networks.length) % networks.length;
+    setTab(networks[next].key);
+    e.currentTarget.children[next].focus();
+  };
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  useEffect(() => {
+    ref.current.querySelector('[aria-selected=true]')?.scrollIntoView({ block:'nearest', inline:'nearest' });
+  }, [active]);
+  const pauseOthers = e => {
+    for (const player of ref.current.querySelectorAll('video')) {
+      if (player !== e.target) player.pause();
+    }
+  };
+  return (
+    <dialog ref={ref} className="rl-viewer" aria-labelledby="rl-viewer-title" onCancel={close}
+      onClick={e => { if (e.target === ref.current) close(); }}>
+      <div className="rl-viewer-head">
+        <div>
+          <h2 id="rl-viewer-title">{date.toLocaleDateString(en ? 'en-US' : 'es-CO', { weekday:'long', day:'numeric', month:'long' })}</h2>
+          <span>{videoCount(groups.length,en)} · {postCount(posts.length,en)} · {en ? 'Bogotá time' : 'Hora de Bogotá'}</span>
+        </div>
+        {filter && <button type="button" className="rl-show-all" onClick={() => { setTab(active); resetFilter(); }}>
+          {en ? 'Show all accounts' : 'Ver todas las cuentas'}</button>}
+        <button type="button" aria-label={en ? 'Close preview' : 'Cerrar vista previa'} onClick={close}>✕</button>
+      </div>
+      <div className="rl-viewer-tabs" role="tablist" aria-label={en ? 'Social networks' : 'Redes sociales'} onKeyDown={navigate}>
+        {networks.map(n => <button type="button" role="tab" key={n.key} id={'rl-network-' + n.key}
+          tabIndex={active === n.key ? 0 : -1} aria-selected={active === n.key} aria-controls="rl-day-videos"
+          onClick={() => setTab(n.key)}>
+          {n.key !== 'classic' && <span aria-hidden><PlatformIcon platform={n.key} /></span>}
+          {n.label.replace(/ (Reels|Shorts)$/, '')}
+        </button>)}
+      </div>
+      <div className="rl-viewer-grid" role="tabpanel" id="rl-day-videos" aria-labelledby={'rl-network-' + active}
+        key={active} onPlayCapture={pauseOthers}>
+        {visibleGroups.map(group => {
+          const p = group[0];
+          return (
+            <article key={p.id}>
+              <DayPlayer posts={group} en={en} />
+              <h3>{videoName(p)}</h3>
+              <small>{p.assetId && '#' + p.assetId + ' · '}{fmtDuration(p.durationSec)} · {p.language?.toUpperCase()}</small>
+              <div className="rl-viewer-posts">
+                {group.map(item => {
+                  const plan = item.trendInfo?.plan;
+                  const label = plan && labels.get(JSON.stringify([plan.platform,plan.accountId]))?.label;
+                  const platform = PLATFORMS.find(x => x.key === plan?.platform);
+                  const state = reelState(item);
+                  const status = en ? ({ review:'To review', published:'Published', approved:'Approved', overdue:'Overdue', failed:'Error', publishing:'Publishing', ai:'Processing', nometa:'Unchecked' })[state.key] : state.label;
+                  return (
+                    <div key={item.id}>
+                      <button type="button" onClick={() => edit(item.id)}
+                        title={en ? 'View post details' : 'Ver detalles de la publicación'}>
+                        {platform ? <PlatformIcon platform={plan.platform} title={platform.label} /> : <PlatformBadges list={item.platforms} />}
+                        <span>{label || platform?.label || (en ? 'Details' : 'Detalles')}<small>{status}</small></span>
+                        <time>{plan?.time || fmtTime(item.scheduledAt)}</time><b aria-hidden>›</b>
+                      </button>
+                      <div className="rl-viewer-actions">
+                        <button type="button" onClick={() => edit(item.id)}>{en ? 'View details' : 'Ver detalles'}</button>
+                        {item.status !== 'PUBLISHED' && !item.publishing && <button type="button"
+                          onClick={() => { if (confirm(en ? 'Return this post to the tray?' : '¿Devolver esta publicación a la bandeja?')) unassign(item.id); }}>
+                          {en ? 'To tray' : 'A bandeja'}
+                        </button>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </dialog>
+  );
+}
+
 function PlanLabel({ post }) {
   const plan = post.trendInfo?.plan;
   if (!plan) return null;
@@ -253,6 +378,8 @@ export default function ReelsPublisher() {
   const http = useRef(new HttpService()).current;
   const [currentDate, setCurrentDate] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
+  const [viewingDay, setViewingDay] = useState(false);
+  const [networkTab, setNetworkTab] = useState('youtube');
   const [tray, setTray] = useState([]);
   const [calendar, setPostsByDay] = useState({});
   const [accountFilter, setAccountFilter] = useState('');
@@ -400,7 +527,7 @@ export default function ReelsPublisher() {
       if (failed.length) {
         showToast(`${uploaded} de ${files.length} subidos. No entraron ${failed.length}: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`, 'err');
       } else if (original) {
-        showToast(en ? created + ' new drafts. Nothing scheduled.' : created + ' borradores nuevos. Ningún destino programado.');
+        showToast(videoCount(files.length,en) + ' · ' + created + (en ? ' new drafts. Nothing scheduled.' : ' borradores nuevos. Sin programar.'));
       } else {
         showToast(`${files.length} ${files.length === 1 ? 'video subido' : 'videos subidos'}. Los textos se generan solos antes de publicar (o pulsa "Generar Metadatos" en los manuales)`);
       }
@@ -527,6 +654,8 @@ export default function ReelsPublisher() {
   const goToday = () => { setCurrentDate(new Date(today.getFullYear(), today.getMonth(), 1)); setSelectedDay(today.getDate()); };
 
   const selectedPosts = postsByDay[selectedDay] || [];
+  const selectedVideos = groupVideos(selectedPosts);
+  const pendingOriginals = allPosts.filter(p => p.trendInfo?.plan && !p.approved && p.status === 'PENDING');
   const month = dayKeyOf(currentDate.getFullYear(), currentDate.getMonth(), 1).slice(0,7);
   const monthDrafts = tray.filter(p => p.status === 'PENDING' && !p.approved && !p.publishing &&
     p.trendInfo?.plan?.day?.startsWith(month) && belongsTo(p, accountFilter));
@@ -576,7 +705,7 @@ export default function ReelsPublisher() {
         <div className="calendar-stats">
           <span className="stat published">✅ {stats.published ?? 0} Publicados</span>
           <span className="stat pending">✔ {stats.scheduled ?? 0} Aprobados</span>
-          <span className="stat rl-stat-review">● {stats.pendingReview ?? 0} Por revisar</span>
+          <span className="stat rl-stat-review">● {postCount(stats.pendingReview ?? 0, en)} {en ? 'to review' : 'por revisar'}</span>
           <span className="stat rl-stat-cover" title="Días seguidos con reel desde hoy">📆 {stats.coveredDays ?? 0} días cubiertos</span>
         </div>
       </div>
@@ -592,7 +721,8 @@ export default function ReelsPublisher() {
           <div className="rl-tray-head">
             <div>
               <span className="pr-side-eyebrow">Bandeja</span>
-              <h4>{filteredTray.length} {filteredTray.length === 1 ? 'video sin día' : 'videos sin día'}</h4>
+              <h4>{videoCount(groupVideos(filteredTray).length,en)} {en ? 'without a date' : 'sin día'}</h4>
+              {!!filteredTray.length && <small>{postCount(filteredTray.length,en)}</small>}
             </div>
           </div>
 
@@ -665,6 +795,11 @@ export default function ReelsPublisher() {
 
         {/* CALENDARIO */}
         <div className="calendar-grid rl-calendar">
+          {!!pendingOriginals.length && <div className="rl-summary">
+            <strong>{videoCount(groupVideos(pendingOriginals).length,en)}</strong>
+            <span>{postCount(pendingOriginals.length,en)} {en ? 'pending approval' : 'por aprobar'}</span>
+            {accountFilter && <button type="button" onClick={() => setAccountFilter('')}>{en ? 'Show all accounts' : 'Ver todas las cuentas'}</button>}
+          </div>}
           <div className="pr-cal-legend">
             <span><i className="ok" />Publicado</span>
             <span><i className="pen" />Aprobado</span>
@@ -681,30 +816,35 @@ export default function ReelsPublisher() {
               const dayPosts = postsByDay[day] || [];
               // El que se muestra: el pendiente si lo hay (lo que falta por hacer), si no el primero
               const post = dayPosts.find(p => p.status !== 'PUBLISHED') || dayPosts[0];
-              const extra = dayPosts.length - 1;
+              const multiple = dayPosts.length > 1;
+              const count = groupVideos(dayPosts).length;
+              const viewLabel = (en ? 'View ' : 'Ver ') + videoCount(count,en);
+              const openDay = () => { setSelectedDay(day); setViewingDay(true); };
               const isPast = isDayPast(day);
               const st = post ? reelState(post) : null;
               const canDrop = !isPast;
               return (
                 <div key={`day-${day}`}
                   className={`day rl-day ${isCurrentMonth && day === today.getDate() ? 'today' : ''} ${selectedDay === day ? 'selected' : ''} ${isPast ? 'past' : ''} ${!post && !isPast ? 'gap' : ''} ${dragOver === day ? (canDrop ? 'drop-ok' : 'drop-no') : ''}`}
-                  onClick={() => setSelectedDay(day)}
-                  onDoubleClick={() => post && setEditorId(post.id)}
+                  onClick={() => multiple ? openDay() : setSelectedDay(day)}
                   onDragOver={(e) => { if (canDrop && !isFileDrag(e)) { e.preventDefault(); setDragOver(day); } }}
                   onDragLeave={() => setDragOver(d => (d === day ? null : d))}
                   onDrop={(e) => onDropDay(e, day)}>
                   <div className="day-top">
                     <div className="day-number">{day}</div>
-                    {post && <span className="rl-day-time">{post.trendInfo?.plan?.time || fmtTime(post.scheduledAt)}</span>}
+                    {post && <span className="rl-day-time">{multiple ? postCount(dayPosts.length,en) : post.trendInfo?.plan?.time || fmtTime(post.scheduledAt)}</span>}
                   </div>
                   {post ? (
-                    <div className={`rl-day-reel st-${st.key}`} draggable={post.status !== 'PUBLISHED' && !post.publishing} onDragStart={(e) => onDragStartPost(e, post)}
-                      onClick={(e) => { e.stopPropagation(); setSelectedDay(day); setEditorId(post.id); }} title={`${st.label} · ${post.subject || ''}`}>
+                    <div className={`rl-day-reel st-${st.key}`} draggable={!multiple && post.status !== 'PUBLISHED' && !post.publishing} onDragStart={(e) => onDragStartPost(e, post)}
+                      onClick={(e) => { e.stopPropagation(); if (multiple) openDay(); else { setSelectedDay(day); setEditorId(post.id); } }}
+                      title={multiple ? viewLabel : st.label + ' · ' + videoName(post)}>
                       <ReelTile post={post} />
                       <span className="rl-day-state">{st.icon}</span>
-                      {extra > 0 && <span className="rl-day-extra" title={`${dayPosts.length} reels este día`}>+{extra}</span>}
-                      <button type="button" className="rl-delete-btn" title="Eliminar reel" draggable={false}
-                        onClick={(e) => deletePost(e, post)} onMouseDown={(e) => e.stopPropagation()}>🗑</button>
+                      {multiple ? <button type="button" className="rl-day-extra" aria-haspopup="dialog"
+                        aria-label={viewLabel + ' · ' + day} onClick={e => { e.stopPropagation(); openDay(); }}>
+                        <span aria-hidden>▶</span> {viewLabel}
+                      </button> : <button type="button" className="rl-delete-btn" title="Eliminar reel" draggable={false}
+                        onClick={(e) => deletePost(e, post)} onMouseDown={(e) => e.stopPropagation()}>🗑</button>}
                     </div>
                   ) : !isPast ? <span className="pr-gap-label">{dragOver === day ? 'Suelta aquí' : 'Vacío'}</span> : null}
                 </div>
@@ -757,9 +897,16 @@ export default function ReelsPublisher() {
             </div>
           </div>
 
-          {selectedPosts.length > 0 ? (
+          {selectedPosts.length > 1 ? (
+            <button type="button" className="rl-day-summary" onClick={() => setViewingDay(true)} aria-haspopup="dialog">
+              <span className="rl-summary-covers">
+                {selectedVideos.slice(0,3).map(([p]) => <ReelTile key={p.id} post={p} />)}
+              </span>
+              <strong>▶ {en ? 'View' : 'Ver'} {videoCount(selectedVideos.length,en)}</strong>
+              <small>{postCount(selectedPosts.length,en)} · {en ? 'By network' : 'Por red'}</small>
+            </button>
+          ) : selectedPosts.length === 1 ? (
             <div className="rl-side-list">
-              {selectedPosts.length > 1 && <span className="pr-side-eyebrow">{selectedPosts.length} reels este día</span>}
               {selectedPosts.map(selectedPost => {
                 const st = reelState(selectedPost);
                 return (
@@ -803,7 +950,7 @@ export default function ReelsPublisher() {
             <div className="pr-alerts">
               {toReview.length > 0 && (
                 <div className="pr-alert warn">
-                  <span>{toReview.length} {toReview.length === 1 ? 'reel por revisar' : 'reels por revisar'}</span>
+                  <span>{postCount(toReview.length,en)} {en ? 'to review' : 'por revisar'}</span>
                   <button type="button" onClick={() => setEditorId(toReview[0].id)}>Revisar</button>
                 </div>
               )}
@@ -818,6 +965,12 @@ export default function ReelsPublisher() {
         </aside>
       </div>
 
+      {viewingDay && !editorPost && selectedPosts.length > 0 && createPortal(
+        <DayViewer date={selectedDate} posts={selectedPosts} en={en} connection={connection}
+          tab={networkTab} setTab={setNetworkTab}
+          filter={accountFilter} resetFilter={() => setAccountFilter('')} close={() => setViewingDay(false)}
+          unassign={id => { setViewingDay(false); assign(id,null); }} edit={setEditorId} />, document.body,
+      )}
       {editorPost && createPortal(
         <ReelEditor key={editorPost.id} post={editorPost} http={http} settings={settings} ytConnected={ytConnected} ttConnected={ttConnected} thConnected={thConnected} bsConnected={bsConnected} tbConnected={tbConnected} mdConnected={mdConnected} pnConnected={pnConnected} ytChannels={connection?.youtube?.channels || []} fbPages={connection?.facebook?.pages || []} igAccounts={connection?.instagram?.accounts || []} thAccounts={connection?.threads?.accounts || (connection?.threads?.account ? [connection.threads.account] : [])} visible={visible} onSaveSetting={saveSetting}
           onClose={() => setEditorId(null)}

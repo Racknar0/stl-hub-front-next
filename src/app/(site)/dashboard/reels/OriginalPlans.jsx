@@ -13,7 +13,7 @@ export function belongsTo(post, selected) {
   return Array.isArray(post[field]) ? post[field].includes(account) : post.status !== 'PUBLISHED' || !!post.results?.[platform]?.id;
 }
 
-export function ChannelStrip({ stats, connection, posts, selected, select, en }) {
+export function connectionLabels(connection, posts = [], coverage = []) {
   const channels = new Map();
   const add = (platform, id, label) => {
     if (!id) return;
@@ -34,11 +34,16 @@ export function ChannelStrip({ stats, connection, posts, selected, select, en })
     const plan = p.trendInfo?.plan;
     if (plan) add(plan.platform,plan.accountId);
   }
-  for (const item of stats.coverage || []) {
+  for (const item of coverage) {
     if (item.accountId === '*' || !item.accountId) continue;
     add(item.platform,item.accountId);
     channels.get(keyOf(item.platform,item.accountId)).stats = item;
   }
+  return channels;
+}
+
+export function ChannelStrip({ stats, connection, posts, selected, select, en }) {
+  const channels = connectionLabels(connection, posts, stats.coverage || []);
   for (const channel of channels.values()) {
     const legacy = stats.coverage?.find(item => item.platform === channel.platform && item.accountId === '*');
     if (!legacy || !stats.today) continue;
@@ -67,7 +72,7 @@ export function ChannelStrip({ stats, connection, posts, selected, select, en })
             onClick={() => select(selected === key ? '' : key)}>
             <small>{platform}</small>
             <strong>{label}</strong>
-            <span><b className={n < 3 ? 'warn' : ''}>{n} {en ? 'days' : 'días'}</b> · {entry?.review || 0} {en ? 'to review' : 'por revisar'}</span>
+            <span><b className={n < 3 ? 'warn' : ''}>{n} {n === 1 ? (en ? 'day' : 'día') : (en ? 'days' : 'días')}</b> · {entry?.review || 0} {en ? 'days to review' : 'días por revisar'}</span>
             <small>{en ? 'First gap' : 'Primer hueco'} · {gap?.split('-').reverse().join('/') || '—'}</small>
           </button>;
         })}
