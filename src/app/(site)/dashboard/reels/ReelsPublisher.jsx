@@ -7,6 +7,7 @@ import PlatformIcon from '@/components/dashboard/SocialConnections/PlatformIcon'
 import { CONNECTIONS_EVENT } from '@/components/dashboard/SocialConnections/SocialConnections';
 import '../pinterest/PinterestCalendar.scss';
 import '../pinterest/PinterestRedesign.scss';
+import { ChannelStrip, belongsTo, PlanTools } from './OriginalPlans';
 import './ReelsPublisher.scss';
 
 const PLATFORMS = [
@@ -14,7 +15,6 @@ const PLATFORMS = [
   { key: 'facebook', label: 'Facebook Reels', short: 'FB', maxSec: 90, linkHint: 'Link en el primer comentario (automático, con UTM)' },
   // YouTube queda para más adelante: se muestra en gris y no se puede elegir
   { key: 'youtube', label: 'YouTube Shorts', short: 'YT', maxSec: 180, linkHint: 'Link al final de la descripción (automático, con UTM)' },
-  { key: 'tiktok', label: 'TikTok', short: 'TT', maxSec: 600, linkHint: null },
   { key: 'threads', label: 'Threads', short: 'TH', maxSec: 300, linkHint: 'Link clicable al final del texto (automático, con UTM)' },
   { key: 'pinterest', label: 'Pinterest', short: 'PI', maxSec: 900, linkHint: 'El pin lleva directo a la página del modelo en inglés' },
   { key: 'bluesky', label: 'Bluesky', short: 'BS', maxSec: 180, linkHint: 'Link clicable al final del texto (automático); texto recortado a 300 caracteres' },
@@ -25,11 +25,11 @@ const PLATFORMS = [
 const CAPTION_HEADER = '🌐 stlgratis com · Premium STL';
 const CAPTION_FOOTERS = ['📦 +1MM Premium STL · 🔗 link in bio', '📦 +1MM Premium STL · 🔗 link 👇'];
 const captionBody = (caption) => CAPTION_FOOTERS.reduce((t, f) => t.replace(f, ''), String(caption || '').replace(CAPTION_HEADER, '')).trim();
-// Redes que se muestran en la interfaz: todas, o solo una en el modo enfocado (/dashboard/reels?solo=tiktok)
+// Redes que se muestran en la interfaz: todas, o solo una en el modo enfocado (/dashboard/reels?solo=youtube)
 const VisiblePlatforms = createContext(PLATFORMS);
 
 const FOCUS_KEY = 'reels_focus_platform';
-// Sin ?solo= se muestran todas las redes (?solo=tiktok enfoca una sola; ?solo=all vuelve a todas)
+// Sin ?solo= se muestran todas las redes (?solo=youtube enfoca una sola; ?solo=all vuelve a todas)
 const DEFAULT_FOCUS = null;
 
 // Privacidades de TikTok, con los textos que ve el usuario
@@ -228,16 +228,37 @@ const postToForm = (post) => ({
   facebookVariants: post.facebookVariants && typeof post.facebookVariants === 'object' ? post.facebookVariants : {},
   youtubeVariants: post.youtubeVariants && typeof post.youtubeVariants === 'object' ? post.youtubeVariants : {},
   tiktokOptions: { ...TIKTOK_DEFAULT_OPTIONS, ...(post.tiktokOptions && typeof post.tiktokOptions === 'object' ? post.tiktokOptions : {}) },
-  hashtags: toList(post.hashtags), platforms: toList(post.platforms),
-  time: post.scheduledAt ? fmtTime(post.scheduledAt) : '', assetId: post.assetId ? String(post.assetId) : '',
+  hashtags: toList(post.hashtags), platforms: toList(post.platforms).filter(p => p !== 'tiktok'),
+  ...(post.trendInfo?.plan && { hybrid:!!post.trendInfo.plan.hybrid }),
+  time: post.trendInfo?.plan?.time || (post.scheduledAt ? fmtTime(post.scheduledAt) : ''), assetId: post.assetId ? String(post.assetId) : '',
 });
 
+function ReelTile({ post }) {
+  const plan = post.trendInfo?.plan;
+  return <video poster={plan?.cover ? resolveMediaUrl(plan.cover) : undefined}
+    src={resolveMediaUrl(post.videoPath) + '#t=' + ((plan?.frameMs ?? 500) / 1000)}
+    preload={plan?.cover ? 'none' : 'metadata'} muted playsInline />;
+}
+
+function PlanLabel({ post }) {
+  const plan = post.trendInfo?.plan;
+  if (!plan) return null;
+  return <small className="rl-asset-ok">Original · {plan.platform} · {plan.accountId} · {plan.language.toUpperCase()} · {plan.day} {plan.time} Bogotá</small>;
+}
+
 export default function ReelsPublisher() {
+  const { lang } = useI18n();
+  const en = lang === 'en';
+  const originalInput = useRef(null);
   const http = useRef(new HttpService()).current;
   const [currentDate, setCurrentDate] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
   const [tray, setTray] = useState([]);
-  const [postsByDay, setPostsByDay] = useState({});
+  const [calendar, setPostsByDay] = useState({});
+  const [accountFilter, setAccountFilter] = useState('');
+  const [reserving, setReserving] = useState(false);
+  const postsByDay = accountFilter ? Object.fromEntries(Object.entries(calendar).map(([d, posts]) =>
+    [d, posts.filter(p => belongsTo(p, accountFilter))])) : calendar;
   const [stats, setStats] = useState({});
   const [settings, setSettings] = useState({ defaultTime: '18:00', language: 'es' });
   const [connection, setConnection] = useState(null);
@@ -249,7 +270,7 @@ export default function ReelsPublisher() {
   const mdConnected = !!connection?.mastodon?.connected;
   // Pinterest se conecta en Publicaciones → Pinterest (la misma cuenta de los pines automáticos)
   const pnConnected = !!connection?.pinterest?.connected;
-  // Modo enfocado: ?solo=tiktok muestra solo esa red (se recuerda en la pestaña; ?solo=all vuelve a todas)
+  // Modo enfocado: ?solo=youtube muestra solo esa red (se recuerda en la pestaña; ?solo=all vuelve a todas)
   const [focus, setFocus] = useState(DEFAULT_FOCUS);
   useEffect(() => {
     try {
@@ -261,7 +282,7 @@ export default function ReelsPublisher() {
         window.history.replaceState(null, '', `${window.location.pathname}${params.toString() ? `?${params}` : ''}`);
       }
       const saved = sessionStorage.getItem(FOCUS_KEY) || DEFAULT_FOCUS;
-      setFocus(saved === 'all' ? null : saved);
+      setFocus(PLATFORMS.some(p => p.key === saved) ? saved : null);
     } catch { setFocus(DEFAULT_FOCUS); }
   }, []);
   const visible = focus ? PLATFORMS.filter(p => p.key === focus) : PLATFORMS;
@@ -297,7 +318,12 @@ export default function ReelsPublisher() {
   }, [fetchConnection]);
 
   // Mientras la IA trabaja en algún reel, refrescar cada 3 s
-  const allPosts = [...tray, ...Object.values(postsByDay).flat()];
+  const filteredTray = tray.filter(p => belongsTo(p,accountFilter));
+  const allPosts = [...filteredTray, ...Object.values(postsByDay).flat()];
+  useEffect(() => {
+    const timer = setInterval(() => { fetchMonth(); fetchStats(); }, 60000);
+    return () => clearInterval(timer);
+  }, [fetchMonth,fetchStats]);
   const anyProcessing = allPosts.some(p => p.aiStatus === 'PROCESSING' || p.publishing);
   useEffect(() => {
     if (!anyProcessing) return;
@@ -310,10 +336,31 @@ export default function ReelsPublisher() {
   // varios videos no cabía en ese tiempo con una conexión normal (se cortaba a medias con un 400).
   // Si un video falla se reintenta una vez y se sigue con los demás; al final se avisa de los que no entraron.
   const MAX_UPLOAD_FILES = 200;
-  const uploadFiles = async (fileList) => {
+  const uploadFiles = async (fileList, original = false) => {
+    const json = [...(fileList || [])].filter(f => /\.json$/i.test(f.name));
+    if (json.length) original = true;
     const files = [...(fileList || [])].filter(f => /^video\/(mp4|quicktime)$/.test(f.type));
     if (!files.length) return showToast('Solo se aceptan videos MP4 o MOV', 'err');
     if (files.length > MAX_UPLOAD_FILES) return showToast(`Máximo ${MAX_UPLOAD_FILES} videos por subida`, 'err');
+    const plans = new Map();
+    const covers = new Map([...fileList].filter(f => /\.(png|jpe?g)$/i.test(f.name)).map(f => [f.name,f]));
+    if (original) {
+      try {
+        if (json.length !== 1) throw new Error();
+        const manifest = JSON.parse(await json[0].text());
+        for (const item of manifest) {
+          if (item.thumbnail && (!covers.has(item.thumbnail) || covers.get(item.thumbnail).size > 5242880)) throw new Error();
+          plans.set(item.file, item);
+        }
+        if (new Set(manifest.map(i => i.thumbnail).filter(Boolean)).size !== covers.size ||
+          files.length + 1 + covers.size !== fileList.length) throw new Error();
+        if (!Array.isArray(manifest) || plans.size !== manifest.length || plans.size !== files.length ||
+          new Set(files.map(file => file.name)).size !== files.length || files.some(file => !plans.has(file.name))) throw new Error();
+      } catch {
+        return showToast(en ? 'Check JSON, MP4 and named JPG/PNG covers (max 5 MB).' : 'Revisa el JSON, los MP4 y sus portadas JPG/PNG (máx. 5 MB). Los nombres deben coincidir.', 'err');
+      }
+    }
+    let created = 0;
     const totalBytes = files.reduce((n, f) => n + f.size, 0) || 1;
     let sentBytes = 0;
     let uploaded = 0;
@@ -325,14 +372,23 @@ export default function ReelsPublisher() {
           const form = new FormData();
           form.append('videos', file);
           form.append('meta', JSON.stringify([await readVideoMeta(file)]));
-          if (focus) form.append('platforms', JSON.stringify([focus]));
-          await http.postFormData('/reels/upload', form, {
+          if (original) {
+            const plan = plans.get(file.name);
+            form.append('manifest', JSON.stringify(plan));
+            if (plan.thumbnail) form.append('thumbnail', covers.get(plan.thumbnail));
+          }
+          else if (focus) form.append('platforms', JSON.stringify([focus]));
+          const response = await http.postFormData(original ? '/reels/originals' : '/reels/upload', form, {
             timeout: 0,
             onUploadProgress: (e) => setUploading({ count: files.length, done: uploaded, pct: Math.min(99, Math.round(((sentBytes + (e.loaded || 0)) / totalBytes) * 100)) }),
           });
+          if (original) created += response.data.created;
         };
         try {
-          try { await send(); } catch { await send(); } // un reintento ante cortes puntuales
+          try { await send(); } catch (error) {
+            if (error.response?.status < 500) throw error;
+            await send();
+          }
           uploaded += 1;
           if (uploaded % 5 === 0) refreshAll();
         } catch (e) {
@@ -343,6 +399,8 @@ export default function ReelsPublisher() {
       refreshAll();
       if (failed.length) {
         showToast(`${uploaded} de ${files.length} subidos. No entraron ${failed.length}: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`, 'err');
+      } else if (original) {
+        showToast(en ? created + ' new drafts. Nothing scheduled.' : created + ' borradores nuevos. Ningún destino programado.');
       } else {
         showToast(`${files.length} ${files.length === 1 ? 'video subido' : 'videos subidos'}. Los textos se generan solos antes de publicar (o pulsa "Generar Metadatos" en los manuales)`);
       }
@@ -469,6 +527,22 @@ export default function ReelsPublisher() {
   const goToday = () => { setCurrentDate(new Date(today.getFullYear(), today.getMonth(), 1)); setSelectedDay(today.getDate()); };
 
   const selectedPosts = postsByDay[selectedDay] || [];
+  const month = dayKeyOf(currentDate.getFullYear(), currentDate.getMonth(), 1).slice(0,7);
+  const monthDrafts = tray.filter(p => p.status === 'PENDING' && !p.approved && !p.publishing &&
+    p.trendInfo?.plan?.day?.startsWith(month) && belongsTo(p, accountFilter));
+  const reserve = async () => {
+    const count = monthDrafts.length;
+    const destinations = new Set(monthDrafts.map(p => p.trendInfo.plan.platform + ' · ' + p.trendInfo.plan.accountId));
+    const question = en ? 'Reserve dates without approving or publishing?' : '¿Reservar las fechas sin aprobar ni publicar?';
+    if (!count || !confirm([question, month + ' · ' + count + ' · Bogotá', ...destinations].join('\n'))) return;
+    setReserving(true);
+    try {
+      const items = monthDrafts.map(({id,updatedAt}) => ({id,updatedAt}));
+      const r = await http.postData('/reels/originals/calendar', { items });
+      showToast((en ? 'Dates reserved, pending approval · ' : 'Fechas reservadas, pendientes de aprobación · ') + r.data.scheduled);
+    } catch (e) { showToast(errMsg(e),'err'); }
+    finally { await refreshAll(); setReserving(false); }
+  };
   const selectedDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), selectedDay);
   const firstFutureDay = isCurrentMonth ? today.getDate() : currentDate > today ? 1 : daysInMonth + 1;
   const emptyDays = [];
@@ -476,7 +550,7 @@ export default function ReelsPublisher() {
   const toReview = allPosts.filter(p => ['review', 'overdue'].includes(reelState(p).key));
 
   // Orden de revisión para "Aprobar y siguiente": calendario por fecha y luego bandeja
-  const reviewOrder = [...Object.values(postsByDay).flat().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)), ...tray]
+  const reviewOrder = [...Object.values(postsByDay).flat().sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)), ...filteredTray]
     .filter(p => p.status !== 'PUBLISHED');
   const editorPost = allPosts.find(p => p.id === editorId) || null;
 
@@ -507,6 +581,8 @@ export default function ReelsPublisher() {
         </div>
       </div>
 
+      <ChannelStrip stats={stats} connection={connection} posts={[...tray,...Object.values(calendar).flat()]}
+        selected={accountFilter} select={setAccountFilter} en={en} />
       <div className="main-layout pr-main-layout rl-layout">
         {/* BANDEJA */}
         <aside className={`rl-tray ${dragOver === 'tray' ? 'drag-over' : ''}`}
@@ -516,16 +592,26 @@ export default function ReelsPublisher() {
           <div className="rl-tray-head">
             <div>
               <span className="pr-side-eyebrow">Bandeja</span>
-              <h4>{tray.length} {tray.length === 1 ? 'video sin día' : 'videos sin día'}</h4>
+              <h4>{filteredTray.length} {filteredTray.length === 1 ? 'video sin día' : 'videos sin día'}</h4>
             </div>
           </div>
 
+          <input ref={originalInput} type="file" accept=".json,.mp4,.jpg,.jpeg,.png" multiple hidden onChange={(e) => { uploadFiles([...e.target.files], true); e.target.value = ''; }} />
+          <button type="button" className="pr-btn primary" disabled={!!uploading} onClick={() => originalInput.current?.click()}>
+            {en ? 'Import originals · JSON + MP4' : 'Importar originales · JSON + MP4'}
+          </button>
+          <small className="pr-muted">{en ? 'One draft per account. Exact time in Bogotá. Excluded from compilations.' : 'Un borrador por cuenta. Hora de Bogotá. Excluido de recopilaciones.'}</small>
+
+          <button type="button" className="pr-btn ghost" disabled={!!uploading || reserving || !monthDrafts.length} onClick={reserve}>
+            {reserving ? (en ? 'Reserving…' : 'Reservando…') : (en ? 'Reserve dates' : 'Reservar fechas') + ' · ' + month + ' (' + monthDrafts.length + ')'}
+          </button>
+          <small className="pr-muted">{en ? 'All matching drafts for this month. Approval stays off.' : 'Todos los originales del mes y la cuenta elegida. Quedan por aprobar.'}</small>
           <button type="button" className="rl-upload" onClick={() => fileInputRef.current?.click()} disabled={!!uploading}>
             <input ref={fileInputRef} type="file" accept="video/mp4,video/quicktime" multiple hidden onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
             {uploading ? (
               <div className="rl-progress"><i style={{ width: `${uploading.pct}%` }} /><small>Subiendo {uploading.count > 1 ? `${uploading.done || 0} de ${uploading.count} videos` : '1 video'} · {uploading.pct}%</small></div>
             ) : (
-              <><b>⬇ Suelta tus videos aquí</b><span>el nombre empieza por el ID del asset: «11848 squall.mp4»</span></>
+              <><b>{en ? 'Standard upload · variants' : 'Carga clásica · con variantes'}</b><span>el nombre empieza por el ID del asset: «11848 squall.mp4»</span></>
             )}
           </button>
 
@@ -555,15 +641,16 @@ export default function ReelsPublisher() {
 
           <div className="rl-tray-list">
             {tray.length === 0 && !uploading && <p className="pr-muted rl-tray-empty">Sube videos, genera sus metadatos y arrástralos a un día del calendario.</p>}
-            {tray.map(post => {
+            {filteredTray.map(post => {
               const st = reelState(post);
               return (
                 <div key={post.id} className={`rl-tray-card st-${st.key}`} draggable onDragStart={(e) => onDragStartPost(e, post)}
                   onClick={() => setEditorId(post.id)} title="Arrástralo a un día · clic para revisar">
-                  <video src={`${resolveMediaUrl(post.videoPath)}#t=0.5`} preload="metadata" muted playsInline />
+                  <ReelTile post={post} />
                   <div className="rl-tray-info">
                     <span className={`rl-state st-${st.key}`}>{st.icon} {st.label}</span>
                     <b>{post.subject || post.originalName}</b>
+                    <PlanLabel post={post} />
                     {post.assetTitle ? <small className="rl-asset-ok">🔗 #{post.assetId} {post.assetTitle}</small>
                       : <small className="rl-asset-none">Sin asset: el nombre no empieza por un ID</small>}
                     <small className="pr-muted">{fmtDuration(post.durationSec)} · {fmtSize(post.fileSizeB)}</small>
@@ -597,7 +684,7 @@ export default function ReelsPublisher() {
               const extra = dayPosts.length - 1;
               const isPast = isDayPast(day);
               const st = post ? reelState(post) : null;
-              const canDrop = !isPast && !dayPosts.some(p => p.status === 'PUBLISHED');
+              const canDrop = !isPast;
               return (
                 <div key={`day-${day}`}
                   className={`day rl-day ${isCurrentMonth && day === today.getDate() ? 'today' : ''} ${selectedDay === day ? 'selected' : ''} ${isPast ? 'past' : ''} ${!post && !isPast ? 'gap' : ''} ${dragOver === day ? (canDrop ? 'drop-ok' : 'drop-no') : ''}`}
@@ -608,12 +695,12 @@ export default function ReelsPublisher() {
                   onDrop={(e) => onDropDay(e, day)}>
                   <div className="day-top">
                     <div className="day-number">{day}</div>
-                    {post && <span className="rl-day-time">{fmtTime(post.scheduledAt)}</span>}
+                    {post && <span className="rl-day-time">{post.trendInfo?.plan?.time || fmtTime(post.scheduledAt)}</span>}
                   </div>
                   {post ? (
                     <div className={`rl-day-reel st-${st.key}`} draggable={post.status !== 'PUBLISHED' && !post.publishing} onDragStart={(e) => onDragStartPost(e, post)}
                       onClick={(e) => { e.stopPropagation(); setSelectedDay(day); setEditorId(post.id); }} title={`${st.label} · ${post.subject || ''}`}>
-                      <video src={`${resolveMediaUrl(post.videoPath)}#t=0.5`} preload="metadata" muted playsInline />
+                      <ReelTile post={post} />
                       <span className="rl-day-state">{st.icon}</span>
                       {extra > 0 && <span className="rl-day-extra" title={`${dayPosts.length} reels este día`}>+{extra}</span>}
                       <button type="button" className="rl-delete-btn" title="Eliminar reel" draggable={false}
@@ -660,7 +747,7 @@ export default function ReelsPublisher() {
                 <option value="en">English</option>
               </select>
             </label>
-            <p className="pr-autopilot-line">1 reel al día. Al llegar su hora se publica{visible.length > 1 ? ' en las redes marcadas' : ''}, solo si está <b>aprobado</b>.</p>
+            <p className="pr-autopilot-line">{en ? 'Originals use Bogotá time. Pinterest, Bluesky, Tumblr and Mastodon allow three separate times a day. Approval required.' : 'Originales en hora de Bogotá. Hasta tres horarios al día en Pinterest, Bluesky, Tumblr y Mastodon. Solo salen los aprobados.'}</p>
           </div>
 
           <div className="pr-side-head">
@@ -678,12 +765,13 @@ export default function ReelsPublisher() {
                 return (
                   <div key={selectedPost.id} className="rl-side-reel">
                     <div className="rl-side-reel-video" onClick={() => setEditorId(selectedPost.id)}>
-                      <video src={`${resolveMediaUrl(selectedPost.videoPath)}#t=0.5`} preload="metadata" muted playsInline />
+                      <ReelTile post={selectedPost} />
                     </div>
                     <div className="rl-side-reel-info">
                       <span className={`rl-state st-${st.key}`}>{st.icon} {st.label}</span>
                       <b>{selectedPost.subject || selectedPost.originalName}</b>
-                      <small>🕒 {fmtTime(selectedPost.scheduledAt)}</small>
+                      <PlanLabel post={selectedPost} />
+                      {!selectedPost.trendInfo?.plan && <small>🕒 {fmtTime(selectedPost.scheduledAt)}</small>}
                       <PlatformBadges list={selectedPost.platforms} />
                       {selectedPost.assetTitle && <small className="rl-asset-ok">🔗 #{selectedPost.assetId} {selectedPost.assetTitle}</small>}
                     </div>
@@ -749,6 +837,14 @@ export default function ReelsPublisher() {
 function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnected, bsConnected, tbConnected, mdConnected, pnConnected, ytChannels = [], fbPages = [], igAccounts = [], thAccounts = [], visible, onSaveSetting, onClose, onChanged, onApprovedNext, onDeleted, showToast }) {
   const { lang } = useI18n();
   const en = lang === 'en';
+  const plan = post.trendInfo?.plan;
+  if (plan) {
+    visible = PLATFORMS.filter(p => p.key === plan.platform);
+    ytChannels = ytChannels.filter(a => a.id === plan.accountId);
+    igAccounts = igAccounts.filter(a => a.id === plan.accountId);
+    fbPages = fbPages.filter(a => a.id === plan.accountId);
+    thAccounts = thAccounts.filter(a => a.id === plan.accountId);
+  }
   // Una red no disponible: YouTube, TikTok o Threads sin la cuenta conectada
   const unavailable = (p) => (p.key === 'youtube' && !ytConnected) || (p.key === 'tiktok' && !ttConnected) || (p.key === 'threads' && !thConnected) || (p.key === 'bluesky' && !bsConnected) || (p.key === 'tumblr' && !tbConnected) || (p.key === 'mastodon' && !mdConnected) || (p.key === 'pinterest' && !pnConnected);
   const isVisible = (key) => visible.some(p => p.key === key);
@@ -764,7 +860,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
   const [aiNotes, setAiNotes] = useState('');
   const [assetTitle, setAssetTitle] = useState(post.assetTitle || '');
   const st = reelState(post);
-  const readOnly = post.status === 'PUBLISHED';
+  const readOnly = post.status === 'PUBLISHED' || Object.values(post.results || {}).some(r => r?.id && !r.simulated);
   const processing = post.aiStatus === 'PROCESSING';
   // Automático (por defecto): los textos se generan solos ~3 h antes de publicar con las tendencias del día
   const isAuto = post.textMode === 'auto';
@@ -826,17 +922,22 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
     try { await fn(); } catch (e) { showToast(errMsg(e), 'err'); } finally { setBusy(null); }
   };
 
-  const onSave = () => run('save', async () => { await save(); showToast('Cambios guardados'); });
+  const onSave = () => run('save', async () => {
+    await save();
+    showToast(plan && post.approved
+      ? (en ? 'Saved. Approval required again.' : 'Guardado. Vuelve a aprobar el original.')
+      : 'Cambios guardados');
+  });
   const onApprove = () => run('approve', async () => {
     if (tiktokProblem) throw new Error(tiktokProblem);
     await save({ approved: true });
-    showToast(post.scheduledAt ? `✔ Aprobado: se publicará el ${fmtDayLong(post.scheduledAt)} a las ${form.time}` : '✔ Aprobado (arrástralo a un día para programarlo)');
+    showToast(plan ? (en ? 'Approved · ' : 'Aprobado · ') + plan.day + ' ' + plan.time + ' Bogotá' : post.scheduledAt ? `✔ Aprobado: se publicará el ${fmtDayLong(post.scheduledAt)} a las ${form.time}` : '✔ Aprobado (arrástralo a un día para programarlo)');
     onApprovedNext();
   });
   const onUnapprove = () => run('approve', async () => { await save({ approved: false }); showToast('Aprobación retirada'); });
   const onRegenerate = () => run('ai', async () => {
-    if (dirty && !confirm('La revisión reemplazará los textos actuales. ¿Continuar?')) return;
-    await http.postData(`/reels/${post.id}/ai`, { notes: aiNotes, ...(String(post.assetId || '') !== form.assetId && { assetId: form.assetId || null }) });
+    if (!confirm('La revisión reemplazará los textos actuales. ¿Continuar?')) return;
+    await http.postData(`/reels/${post.id}/ai`, { replaceTexts: true, notes: aiNotes, ...(String(post.assetId || '') !== form.assetId && { assetId: form.assetId || null }) });
     setDirty(false);
     await onChanged();
     showToast('Revisión completada');
@@ -844,7 +945,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
   // Cambiar entre textos automáticos (con tendencias) y manuales (los del editor)
   const onToggleTextMode = () => run('mode', async () => {
     const next = isAuto ? 'manual' : 'auto';
-    if (next === 'auto' && post.aiGenerated && !confirm('En automático, los textos se regeneran solos con las tendencias unas 3 h antes de publicar (los actuales se reemplazan). ¿Continuar?')) return;
+    if (next === 'auto' && (dirty || post.title || post.caption)) return showToast(en ? 'Manual text is protected.' : 'El texto manual está protegido.', 'err');
     await save({ textMode: next });
     showToast(next === 'auto' ? '⚡ Textos automáticos con tendencias' : '✍️ Textos manuales: se publican los del editor');
   });
@@ -912,7 +1013,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
         <div className="pr-topbar">
           <h3>{post.subject || post.originalName}</h3>
           <span className={`rl-state st-${st.key}`}>{st.icon} {st.label}</span>
-          {post.scheduledAt ? <span className="pr-topbar-stats">📅 {fmtDayLong(post.scheduledAt)}</span> : <span className="pr-topbar-stats">📥 En la bandeja (sin día)</span>}
+          {post.scheduledAt ? <span className="pr-topbar-stats">📅 {plan?.day || fmtDayLong(post.scheduledAt)}</span> : <span className="pr-topbar-stats">📥 En la bandeja (sin día)</span>}
           <span className="pr-spacer" />
           <button className="close-modal" onClick={requestClose}>✕</button>
         </div>
@@ -933,11 +1034,24 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
 
           {/* Formulario */}
           <div className="rl-editor-form">
+            <PlanLabel post={post} />
+            {plan && <PlanTools post={post} form={form} en={en} update={update} readOnly={readOnly} blocked={!!busy || post.publishing}
+              dirty={dirty} coverUrl={resolveMediaUrl(plan.cover)} coverAction={file => run('cover',async () => {
+                if (file === 'retry') await http.postData('/reels/' + post.id + '/cover/retry', {});
+                else {
+                  const data = new FormData();
+                  if (file) data.append('thumbnail',file);
+                  else data.append('remove','true');
+                  await http.postFormData('/reels/' + post.id + '/cover',data);
+                }
+                await onChanged();
+                showToast(en ? 'Cover updated' : 'Portada actualizada');
+              })} />}
             {processing ? (
               <div className="rl-ai-working"><span className="rl-spinner" />Revisando el video y preparando los textos…</div>
             ) : isAuto && !post.autoTextsAt && !readOnly ? (
               <div className="rl-ai-working rl-ai-none rl-auto-note">
-                <span>⚡ <b>Textos automáticos:</b> se generan solos unas 3 h antes de publicar, con las tendencias de ese día, para todas las redes y cuentas.</span>
+                <span>⚡ <b>Textos automáticos:</b> se generan solos unas 3 h antes de publicar, solo con tendencias que coinciden con el modelo.</span>
                 <button type="button" className="pr-btn ghost" onClick={onAutoNow} disabled={!!busy}>{busy === 'autotexts' ? '🔥 Generando…' : '🔥 Generar ahora con tendencias'}</button>
               </div>
             ) : post.aiStatus === 'NONE' ? (
@@ -956,7 +1070,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
               <div className="rl-row">
                 <label className="rl-field rl-field-asset">
                   Asset de STL HUB
-                  <input type="number" className="form-input" placeholder="ID" value={form.assetId} disabled={readOnly}
+                  <input type="number" className="form-input" placeholder="ID" value={form.assetId} disabled={readOnly || !!plan}
                     onChange={(e) => update({ assetId: e.target.value })} onBlur={lookupAsset} onKeyDown={(e) => e.key === 'Enter' && lookupAsset()} />
                 </label>
                 <div className="rl-asset-info">
@@ -966,7 +1080,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
               </div>
               <div className="rl-platform-toggles row">
                 {visible.map(p => (
-                  <button key={p.key} type="button" disabled={readOnly || unavailable(p)} title={unavailable(p) ? `Conecta ${p.key === 'tiktok' ? 'tu cuenta de TikTok' : p.key === 'threads' ? 'tu cuenta de Threads' : p.key === 'bluesky' ? 'tu cuenta de Bluesky' : p.key === 'tumblr' ? 'tu blog de Tumblr' : p.key === 'mastodon' ? 'tu cuenta de Mastodon' : p.key === 'pinterest' ? 'Pinterest en Publicaciones → Pinterest' : 'tu canal de YouTube'} en la cabecera` : undefined}
+                  <button key={p.key} type="button" disabled={readOnly || !!plan || unavailable(p)} title={unavailable(p) ? `Conecta ${p.key === 'tiktok' ? 'tu cuenta de TikTok' : p.key === 'threads' ? 'tu cuenta de Threads' : p.key === 'bluesky' ? 'tu cuenta de Bluesky' : p.key === 'tumblr' ? 'tu blog de Tumblr' : p.key === 'mastodon' ? 'tu cuenta de Mastodon' : p.key === 'pinterest' ? 'Pinterest en Publicaciones → Pinterest' : 'tu canal de YouTube'} en la cabecera` : undefined}
                     className={`rl-platform-toggle ${form.platforms.includes(p.key) ? 'on' : ''} ${unavailable(p) ? 'rl-soon' : ''}`} onClick={() => togglePlatform(p.key)}>
                     <PlatformIcon platform={p.key} title={p.label} />{p.label}{unavailable(p) && <small>Sin conectar</small>}
                   </button>
@@ -979,7 +1093,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 <span className="pr-side-eyebrow">Textos</span>
                 {post.aiGenerated && <span className="pr-ai ok">🔍 revisado</span>}
                 {trendLabel && <span className="pr-ai ok rl-trend-badge" title={`Tendencia usada (${post.trendInfo?.kind === 'bridge' ? 'puente creativo' : post.trendInfo?.kind === 'seasonal' ? 'fecha' : 'relacionada'})${post.autoTextsAt ? ` · generados ${fmtTime(post.autoTextsAt)}` : ''}`}>🔥 {trendLabel}</span>}
-                {!readOnly && (
+                {!readOnly && !plan && (
                   <button type="button" className={`rl-mode-switch ${isAuto ? 'on' : ''}`} onClick={onToggleTextMode} disabled={!!busy || processing}
                     title={isAuto ? 'Automático: los textos se generan solos con tendencias ~3 h antes de publicar. Pulsa para pasar a manual.' : 'Manual: se publican los textos del editor. Pulsa para volver a automático.'}>
                     <span className="rl-mode-knob" />{isAuto ? '⚡ Automático' : '✍️ Manual'}
@@ -1009,7 +1123,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                       <div className="rl-subtabs">
                         {igAccounts.map((acc, i) => (
                           <div key={acc.id} className={`rl-subtab ${current?.id === acc.id ? 'on' : ''} ${chosen.includes(acc.id) ? '' : 'excluded'}`}>
-                            <input type="checkbox" checked={chosen.includes(acc.id)} disabled={readOnly} title={chosen.includes(acc.id) ? 'Publicar en esta cuenta' : 'No se publica en esta cuenta'}
+                            <input type="checkbox" checked={chosen.includes(acc.id)} disabled={readOnly || !!plan} title={chosen.includes(acc.id) ? 'Publicar en esta cuenta' : 'No se publica en esta cuenta'}
                               onChange={(e) => update({ instagramAccounts: e.target.checked ? [...chosen, acc.id] : chosen.filter(id => id !== acc.id) })} />
                             <button type="button" onClick={() => setIgTab(acc.id)}>@{acc.username}<small>{i === 0 ? 'al momento' : `+${2 * i - 1} h`}</small></button>
                           </div>
@@ -1041,7 +1155,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                       <div className="rl-subtabs">
                         {fbPages.map((pg, i) => (
                           <div key={pg.id} className={`rl-subtab ${current?.id === pg.id ? 'on' : ''} ${chosen.includes(pg.id) ? '' : 'excluded'}`}>
-                            <input type="checkbox" checked={chosen.includes(pg.id)} disabled={readOnly} title={chosen.includes(pg.id) ? 'Publicar en esta página' : 'No se publica en esta página'}
+                            <input type="checkbox" checked={chosen.includes(pg.id)} disabled={readOnly || !!plan} title={chosen.includes(pg.id) ? 'Publicar en esta página' : 'No se publica en esta página'}
                               onChange={(e) => update({ facebookPages: e.target.checked ? [...chosen, pg.id] : chosen.filter(id => id !== pg.id) })} />
                             <button type="button" onClick={() => setFbTab(pg.id)}>{pg.name}<small>{i === 0 ? 'al momento' : `+${i * 2} h`}</small></button>
                           </div>
@@ -1083,7 +1197,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                       <div className="rl-subtabs">
                         {ytChannels.map((ch, i) => (
                           <div key={ch.id} className={`rl-subtab ${current?.id === ch.id ? 'on' : ''} ${chosen.includes(ch.id) ? '' : 'excluded'}`}>
-                            <input type="checkbox" checked={chosen.includes(ch.id)} disabled={readOnly} title={chosen.includes(ch.id) ? 'Publicar en este canal' : 'No se publica en este canal'}
+                            <input type="checkbox" checked={chosen.includes(ch.id)} disabled={readOnly || !!plan} title={chosen.includes(ch.id) ? 'Publicar en este canal' : 'No se publica en este canal'}
                               onChange={(e) => update({ youtubeChannels: e.target.checked ? [...chosen, ch.id] : chosen.filter(id => id !== ch.id) })} />
                             <button type="button" onClick={() => setYtTab(ch.id)}>{ch.title}<small>{i === 0 ? 'al momento' : `+${i * 2} h`}</small></button>
                           </div>
@@ -1110,7 +1224,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                         <option value="private">Privado</option>
                       </select>
                     </label>
-                    <p className="rl-tt-note">🔗 El link va al final de la descripción.</p>
+                    <p className="rl-tt-note">{plan ? (en ? 'Use your profile link in the call to action.' : 'Dirige al enlace del perfil en la descripción.') : '🔗 El link va al final de la descripción.'}</p>
                   </>
                 );
               })()}
@@ -1124,7 +1238,12 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </label>
               )}
 
-              {activeText === 'threads' && (
+              {plan && ['threads', 'bluesky', 'mastodon', 'tumblr'].includes(activeText) && (
+                <label className="rl-field">{en ? 'Text' : 'Texto'}
+                  <textarea className="form-input" rows={5} value={form.caption} disabled={readOnly} onChange={e => update({ caption: e.target.value })} />
+                </label>
+              )}
+              {!plan && activeText === 'threads' && (
                 <div className="rl-field">
                   <span>{en ? 'Text' : 'Texto'} <small>{en ? 'automatic' : 'automático'}</small></span>
                   {thAccounts.length > 0 && (
@@ -1146,7 +1265,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </div>
               )}
 
-              {activeText === 'bluesky' && (
+              {!plan && activeText === 'bluesky' && (
                 <div className="rl-field">
                   <span>Texto <small>automático · máx. 300 caracteres</small></span>
                   <p className="rl-tt-note">Igual que Threads: el caption de Instagram sin la cabecera ni el pie, recortado a 300 caracteres, y al final el link del modelo (clicable).</p>
@@ -1156,7 +1275,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </div>
               )}
 
-              {activeText === 'mastodon' && (
+              {!plan && activeText === 'mastodon' && (
                 <div className="rl-field">
                   <span>Texto <small>automático · máx. 500 caracteres</small></span>
                   <p className="rl-tt-note">El caption de Instagram sin la cabecera ni el pie, el link del modelo y hasta 5 hashtags del reel (en Mastodon no hay algoritmo: los hashtags son cómo te encuentran).</p>
@@ -1164,7 +1283,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </div>
               )}
 
-              {activeText === 'tumblr' && (
+              {!plan && activeText === 'tumblr' && (
                 <div className="rl-field">
                   <span>Texto <small>automático</small></span>
                   <p className="rl-tt-note">El video, debajo el caption de Instagram sin la cabecera ni el pie, una tarjeta con el link del modelo y los hashtags como etiquetas de Tumblr.</p>
@@ -1211,7 +1330,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
                 </div>
               )}
 
-              {!readOnly && (
+              {!readOnly && !plan && (
                 <div className="rl-regenerate">
                   <input type="text" className="form-input" placeholder="Notas para la revisión (opcional): ej. es una figura premium de colección" value={aiNotes} onChange={(e) => setAiNotes(e.target.value)} />
                   <button type="button" className="pr-btn" onClick={onRegenerate} disabled={!!busy || processing}>{busy === 'ai' ? '🔍 Revisando…' : '🔍 Re-revisar'}</button>
@@ -1320,7 +1439,7 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
             )}
 
             {/* Solo las redes en las que el link se añade solo (comentario de Facebook, descripción de YouTube) */}
-            {visible.some(p => p.linkHint && form.platforms.includes(p.key)) && (
+            {!['instagram', 'youtube'].includes(plan?.platform) && visible.some(p => p.linkHint && form.platforms.includes(p.key)) && (
             <section className="rl-section">
               <div className="rl-section-head"><span className="pr-side-eyebrow">Enlaces al publicar</span></div>
               <ul className="rl-link-plan">
@@ -1401,20 +1520,20 @@ function ReelEditor({ post, http, settings, ytConnected, ttConnected, thConnecte
         {!readOnly && !post.publishing && (
           <div className="rl-editor-footer">
             <button type="button" className="pr-btn ghost rl-danger" onClick={onDelete}>🗑 Eliminar</button>
-            {post.scheduledAt && (
+            {post.scheduledAt && !plan && (
               <label className="rl-time">
                 🕒 Hora
                 <input type="time" value={form.time} onChange={(e) => update({ time: e.target.value })} />
               </label>
             )}
             <span className="pr-spacer" />
-            <button type="button" className="pr-btn rl-publish-real" onClick={onPublishNow} disabled={!!busy || processing || !!tiktokProblem} title={tiktokProblem || undefined}>
+            {!plan && <button type="button" className="pr-btn rl-publish-real" onClick={onPublishNow} disabled={!!busy || processing || !!tiktokProblem} title={tiktokProblem || undefined}>
               {post.status === 'FAILED' ? '🔄 Reintentar publicación' : '🚀 Publicar ahora'}
-            </button>
+            </button>}
             {dirty && <button type="button" className="pr-btn" onClick={onSave} disabled={!!busy}>{busy === 'save' ? 'Guardando…' : '💾 Guardar'}</button>}
             {post.approved
               ? <button type="button" className="pr-btn on" onClick={onUnapprove} disabled={!!busy}>✔ Aprobado · quitar</button>
-              : <button type="button" className="pr-btn primary rl-approve" onClick={onApprove} disabled={!!busy || processing || !!tiktokProblem} title={tiktokProblem || undefined}>{busy === 'approve' ? 'Aprobando…' : '✔ Aprobar y siguiente'}</button>}
+              : <button type="button" className="pr-btn primary rl-approve" onClick={onApprove} disabled={!!busy || processing || !!tiktokProblem || (!!plan && !post.scheduledAt)} title={tiktokProblem || undefined}>{busy === 'approve' ? 'Aprobando…' : '✔ Aprobar y siguiente'}</button>}
           </div>
         )}
       </div>
