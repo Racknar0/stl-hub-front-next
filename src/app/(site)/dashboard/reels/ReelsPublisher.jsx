@@ -8,6 +8,7 @@ import { CONNECTIONS_EVENT } from '@/components/dashboard/SocialConnections/Soci
 import '../pinterest/PinterestCalendar.scss';
 import '../pinterest/PinterestRedesign.scss';
 import { ChannelStrip, belongsTo, connectionLabels, PlanTools } from './OriginalPlans';
+import { textReview } from './textReview';
 import './ReelsPublisher.scss';
 
 const PLATFORMS = [
@@ -396,6 +397,8 @@ export default function ReelsPublisher() {
   const [calendar, setPostsByDay] = useState({});
   const [accountFilter, setAccountFilter] = useState('');
   const [reserving, setReserving] = useState(false);
+  const reviewInput = useRef(null);
+  const [reviewProgress, setReviewProgress] = useState('');
   const postsByDay = accountFilter ? Object.fromEntries(Object.entries(calendar).map(([d, posts]) =>
     [d, posts.filter(p => belongsTo(p, accountFilter))])) : calendar;
   const [stats, setStats] = useState({});
@@ -684,6 +687,37 @@ export default function ReelsPublisher() {
     } catch (e) { showToast(errMsg(e),'err'); }
     finally { await refreshAll(); setReserving(false); }
   };
+  const updateCopy = async file => {
+    if (!file || reviewProgress) return;
+    let done = 0;
+    setReviewProgress(en ? 'Checking…' : 'Comprobando…');
+    try {
+      const doc = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      const monthUrl = '/reels/month?year=' + currentDate.getFullYear() + '&month=' + currentDate.getMonth();
+      const getReview = async () => {
+        const r = await http.getData(monthUrl);
+        return textReview(doc, Object.values(r.data.postsByDay).flat().filter(p => belongsTo(p,accountFilter)), en);
+      };
+      const { question } = await getReview();
+      if (!confirm(question)) return;
+      const { edits } = await getReview();
+      for (const edit of edits) {
+        setReviewProgress((done + 1) + ' / ' + edits.length);
+        const res = await http.putData('/reels', edit.id, edit.data);
+        const saved = res.data.post;
+        if (saved?.id !== edit.id || Object.entries(edit.data).some(([k,v]) => JSON.stringify(saved[k]) !== JSON.stringify(v))) {
+          throw new Error((en ? 'Check destination #' : 'Verifica el destino #') + edit.id);
+        }
+        done++;
+      }
+      showToast((en ? 'Updated destinations · ' : 'Destinos actualizados · ') + done);
+    } catch (e) {
+      alert((en ? 'Confirmed updates · ' : 'Cambios confirmados · ') + done + '\n' + errMsg(e));
+    } finally {
+      await refreshAll();
+      setReviewProgress('');
+    }
+  };
   const selectedDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), selectedDay);
   const firstFutureDay = isCurrentMonth ? today.getDate() : currentDate > today ? 1 : daysInMonth + 1;
   const emptyDays = [];
@@ -748,6 +782,10 @@ export default function ReelsPublisher() {
             {reserving ? (en ? 'Reserving…' : 'Reservando…') : (en ? 'Reserve dates' : 'Reservar fechas') + ' · ' + month + ' (' + monthDrafts.length + ')'}
           </button>
           <small className="pr-muted">{en ? 'All matching drafts for this month. Approval stays off.' : 'Todos los originales del mes y la cuenta elegida. Quedan por aprobar.'}</small>
+          <input ref={reviewInput} type="file" accept=".json" hidden onChange={e => { updateCopy(e.target.files[0]); e.target.value = ''; }} />
+          <button type="button" className="pr-btn ghost" disabled={!!uploading || reserving || !!reviewProgress || !pendingOriginals.some(p => p.scheduledAt)} onClick={() => reviewInput.current?.click()}>
+            {reviewProgress || (en ? 'Update texts · JSON' : 'Actualizar textos · JSON')}
+          </button>
           <button type="button" className="rl-upload" onClick={() => fileInputRef.current?.click()} disabled={!!uploading}>
             <input ref={fileInputRef} type="file" accept="video/mp4,video/quicktime" multiple hidden onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
             {uploading ? (
