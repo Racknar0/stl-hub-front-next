@@ -26,6 +26,9 @@
     align-items: center;
   }
   .ai-head { margin-bottom: 14px; }
+  .ai-budget { margin-top: 10px; padding-top: 18px; border-top: 1px solid #293649; }
+  strong.is-missing { color: #fbbf24; }
+  .ai-module strong::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; margin-right: 7px; }
   .ai-module { padding: 14px 0; border-top: 1px solid #293649; }
   input:not([type=checkbox]), select, button {
     color: #edf6ff;

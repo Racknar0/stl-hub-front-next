@@ -60,7 +60,12 @@ export default function AiProviders({ en }) {
       <p>{t('La búsqueda por similitud y la voz de Live Translate siguen en Google. Los vídeos horizontales se montan localmente.','Similarity search and Live Translate voice stay on Google. Horizontal videos use local rendering.')}</p>
     </section>
     <section>
-      <div className="ai-head"><h2>OpenAI</h2><strong>{data.connected ? t('Configurado en servidor','Configured on server') : t('Sin configurar','Not configured')}</strong></div>
+      <div className="ai-head"><h2>{t('Conexiones del servidor','Server connections')}</h2></div>
+      {[['OpenAI',data.connected], ['Google Gemini',data.google]].map(([name,ready])=>
+        <div className="ai-module" key={name}><span>{name}</span>
+          <strong className={ready ? 'is-ready' : 'is-missing'}>{ready ? t('Configurado','Configured') : t('Sin configurar','Not configured')}</strong>
+        </div>)}
+      <div className="ai-head ai-budget"><h2>{t('Consumo de OpenAI','OpenAI usage')}</h2></div>
       <p>{data.model} · {usage.cycle} UTC</p>
       <div className="ai-cost">{dollars(usage.used)} <small> / {data.monthlyUsd} USD</small></div>
       <progress value={usage.used} max={Math.max(1,Number(data.monthlyUsd) * 1e6)} aria-label={t('Consumo estimado','Estimated usage')} />
@@ -70,7 +75,6 @@ export default function AiProviders({ en }) {
         <input type="number" min="1" max="100" step="1" disabled={busy} value={data.monthlyUsd}
           onChange={e=>setData({...data,monthlyUsd:e.target.value})}/></label>
       <p>{t('Estimación del uso de este servidor por mes natural. Incluye reservas de solicitudes en curso.','Estimated use on this server per calendar month, including pending requests.')}</p>
-      <p>{t('Gemini en servidor','Gemini on server')} · {data.google ? t('Configurado','Configured') : t('Sin configurar','Not configured')}</p>
       <label className="ai-switch"><input type="checkbox" checked={data.fallback} disabled={busy} onChange={e=>setData({...data,fallback:e.target.checked})}/>
         {t('Usar Gemini si hay fallos técnicos o se agota el límite. Puede generar costes en Google.','Use Gemini on technical failures or at the limit. Google charges may apply.')}</label>
       {error && <p role="alert">{t('No se pudo confirmar el cambio.','Could not confirm this change.')} {error}</p>}
