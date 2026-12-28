@@ -13,6 +13,7 @@
     min-width: 0;
   }
   h2 { font-size: 18px; font-weight: 700; margin: 0; }
+  h3 { font-size: 16px; font-weight: 700; margin: 0; }
   label, button, p, input, select { font: inherit; font-size: 13px; }
   label { display: block; }
   p, small { color: #a5b6ce; line-height: 1.55; margin: 12px 0; }
@@ -28,8 +29,12 @@
   .ai-head { margin-bottom: 14px; }
   .ai-budget { margin-top: 10px; padding-top: 18px; border-top: 1px solid #293649; }
   strong.is-missing { color: #fbbf24; }
-  .ai-module strong::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; margin-right: 7px; }
+  .ai-head strong::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; margin-right: 7px; }
   .ai-module { padding: 14px 0; border-top: 1px solid #293649; }
+  .ai-module > span { flex: 1 1 196px; }
+  .ai-fixed { padding: 8px 0; font-size: 13px; }
+  .ai-breakdown { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 3px 0 0; font-size: 12px; }
+  .ai-head.ai-budget + .ai-module { border: 0; padding-top: 0; }
   input:not([type=checkbox]), select, button {
     color: #edf6ff;
     background: #182439;
@@ -45,7 +50,7 @@
   progress { width: 100%; height: 8px; accent-color: #38bdf8; }
   .ai-cost { font-size: 24px; font-weight: 700; }
   .ai-cost small { font-size: 14px; }
-  .ai-switch { display: flex; gap: 10px; align-items: start; line-height: 1.5; }
+  .ai-switch { display: flex; gap: 10px; align-items: start; line-height: 1.5; margin-top: 14px; }
   input[type=checkbox] { accent-color: #38bdf8; width: 17px; height: 17px; flex-shrink: 0; margin-top: 2px; }
   button.ai-save { width: 100%; background: #79d4fe; color: #061531; font-weight: 700; padding: 12px; margin-top: 18px; }
   @media (max-width: 1180px) { grid-template-columns: minmax(0, 1fr); }

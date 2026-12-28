@@ -13,7 +13,7 @@ const fields = {
   translation:['Live Translate · Texto', 'Live Translate · Text'],
   support:['Lía · Conversaciones', 'Lía · Conversations'],
 };
-const dollars = micros => '$' + (micros / 1e6).toFixed(4);
+const dollars = micros => micros > 0 && micros < 50 ? '< $0.0001' : '$' + (micros / 1e6).toFixed(4);
 
 export default function AiProviders({ en }) {
   const t = (es,english) => en ? english : es;
@@ -32,9 +32,9 @@ export default function AiProviders({ en }) {
     setBusy(true);
     setError('');
     setMessage('');
-    const {providers,fallback,monthlyUsd,revision} = data;
+    const {providers,fallback,monthlyUsd,revision,thumbnails} = data;
     try {
-      const result = await api.postData(route,{providers,fallback,monthlyUsd:Number(monthlyUsd),revision});
+      const result = await api.postData(route,{providers,fallback,monthlyUsd:Number(monthlyUsd),revision,thumbnails});
       setData(result.data);
       setMessage(t('Cambios guardados. Se aplican a las próximas solicitudes.','Saved. Changes apply to future requests.'));
     } catch(e) {
@@ -43,40 +43,77 @@ export default function AiProviders({ en }) {
     } finally { setBusy(false); }
   }
   if (!data) return <p role="status">{error || t('Cargando proveedores…','Loading providers…')}</p>;
-  const {usage,providers} = data;
+  const {usage,providers,geminiUsage:gemini} = data;
+  const locale = en ? 'en-US' : 'es-CO';
+  const googleSummary = row => [
+    row.calls + ' ' + (row.calls === 1 ? t('solicitud','request') : t('solicitudes','requests')),
+    row.measured ? row.tokens.toLocaleString(locale) + ' tokens' : null,
+    row.priced ? dollars(row.used) : null,
+  ].filter(Boolean).join(' · ');
+  const moduleUsage = id => {
+    const openai = usage.byArea[id];
+    const google = gemini?.byArea[id];
+    if (openai == null && !google) return null;
+    return <small className="ai-breakdown">
+      {openai != null && <span>OpenAI · {dollars(openai)}</span>}
+      {google && <span>Gemini · {googleSummary(google)}</span>}
+    </small>;
+  };
+  const status = ready => <strong className={ready ? 'is-ready' : 'is-missing'}>
+    {ready ? t('Configurado','Configured') : t('Sin configurar','Not configured')}</strong>;
   return <div className="ai-providers">
     <section>
       <div className="ai-head"><h2>{t('Proveedor por módulo','Provider by module')}</h2>
         <div>{['openai','gemini'].map(p=><button key={p} onClick={()=>all(p)} disabled={busy} type="button">
-          {t('Todo con ', 'All with ')}{p==='openai'?'OpenAI':'Gemini'}</button>)}</div>
+          {t('Los 6 con ', 'All 6 with ')}{p==='openai'?'OpenAI':'Gemini'}</button>)}</div>
       </div>
       {Object.entries(fields).map(([id,labels])=><label key={id} className="ai-module">
-        <span>{labels[en?1:0]}{usage.byArea[id]>0 && <small> · {dollars(usage.byArea[id])}</small>}</span>
+        <span>{labels[en?1:0]}{moduleUsage(id)}</span>
         <select value={providers[id]} disabled={busy} onChange={e=>setData({...data,providers:{...providers,[id]:e.target.value}})}>
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI</option>
         </select>
       </label>)}
-      <p>{t('La búsqueda por similitud y la voz de Live Translate siguen en Google. Los vídeos horizontales se montan localmente.','Similarity search and Live Translate voice stay on Google. Horizontal videos use local rendering.')}</p>
+      <div className="ai-head ai-budget"><h2>{t('Vídeos horizontales','Horizontal videos')}</h2></div>
+      <label className="ai-module">
+        <span>{t('Miniaturas','Thumbnails')}{moduleUsage('thumbnails')}</span>
+        <select value={data.thumbnails} disabled={busy || !data.thumbnails} onChange={e=>setData({...data,thumbnails:e.target.value})}>
+          <option value="openai">{t('OpenAI + local','OpenAI + local')}</option>
+          <option value="local">{t('Solo local','Local only')}</option>
+        </select>
+      </label>
+      <p>{t('OpenAI genera el fondo. El servidor monta las figuras y los textos, y usa un fondo local si falla la generación.',
+        'OpenAI generates the background. The server adds the figures and text, using a local background if generation fails.')}</p>
+      <div className="ai-head ai-budget"><h2>{t('Solo Google Gemini','Google Gemini only')}</h2></div>
+      <div className="ai-fixed">{t('Live Translate · Voz','Live Translate · Voice')}{moduleUsage('audio')}</div>
+      <div className="ai-fixed">{t('Búsqueda por similitud e indexación','Similarity search and indexing')}{moduleUsage('similarity')}</div>
     </section>
     <section>
-      <div className="ai-head"><h2>{t('Conexiones del servidor','Server connections')}</h2></div>
-      {[['OpenAI',data.connected], ['Google Gemini',data.google]].map(([name,ready])=>
-        <div className="ai-module" key={name}><span>{name}</span>
-          <strong className={ready ? 'is-ready' : 'is-missing'}>{ready ? t('Configurado','Configured') : t('Sin configurar','Not configured')}</strong>
-        </div>)}
-      <div className="ai-head ai-budget"><h2>{t('Consumo de OpenAI','OpenAI usage')}</h2></div>
-      <p>{data.model} · {usage.cycle} UTC</p>
+      <div className="ai-head"><h2>{t('Consumo mensual','Monthly usage')}</h2><span>{usage.cycle} UTC</span></div>
+      <div className="ai-head ai-budget"><h3>OpenAI</h3>{status(data.connected)}</div>
       <div className="ai-cost">{dollars(usage.used)} <small> / {data.monthlyUsd} USD</small></div>
-      <progress value={usage.used} max={Math.max(1,Number(data.monthlyUsd) * 1e6)} aria-label={t('Consumo estimado','Estimated usage')} />
+      <progress value={usage.used} max={Math.max(1,Number(data.monthlyUsd) * 1e6)} aria-label={t('Consumo estimado de OpenAI','Estimated OpenAI usage')} />
       <p>{usage.calls} {t('solicitudes','requests')} · {usage.errors} {t('errores','errors')} · {usage.fallbacks} {t('respaldos con Gemini','Gemini fallbacks')}</p>
       {usage.lastError && <p>{t('Último error','Last error')} · {usage.lastError.area} · {usage.lastError.code} · {new Date(usage.lastError.at).toLocaleString()}</p>}
+      <p>{t('Texto','Text')} · {data.model}{usage.byArea.thumbnails != null && <> · {t('Miniaturas','Thumbnails')} {dollars(usage.byArea.thumbnails)}</>}</p>
+      <div className="ai-head ai-budget"><h3>Google Gemini</h3>{status(data.google)}</div>
+      {gemini?.calls ? <>
+        <div className="ai-cost">{gemini.priced ? dollars(gemini.used) : t('Sin estimación','No estimate')}
+          {gemini.measured > 0 && <small> · {gemini.tokens.toLocaleString(locale)} tokens</small>}
+        </div>
+        <p>{gemini.calls} {t('solicitudes','requests')} · {gemini.errors} {t('errores','errors')} · {gemini.fallbacks} {t('de respaldo','fallbacks')}</p>
+        <p>{t('Desde el ','Since ')}{new Date(gemini.since).toLocaleDateString(locale,{timeZone:'UTC'})} UTC · {t('Coste estimado para','Estimated cost for')} {gemini.priced}/{gemini.calls} {t('solicitudes','requests')}.</p>
+      </> : <p>{t('Sin solicitudes registradas este mes. El seguimiento empieza con la próxima llamada a Gemini.',
+        'No requests recorded this month. Tracking starts with the next Gemini call.')}</p>}
+      <p>{t('Estimaciones de este servidor. OpenAI incluye reservas. Gemini usa tarifas estándar cuando hay datos suficientes. Consulta el importe real en cada proveedor.',
+        'Estimates for this server. OpenAI includes reservations. Gemini applies standard rates where data is available. Check each provider for actual charges.')}</p>
+      <div className="ai-head ai-budget"><h3>{t('Presupuesto y respaldo','Budget and fallback')}</h3></div>
       <label>{t('Límite mensual de OpenAI en USD','Monthly OpenAI limit in USD')}
         <input type="number" min="1" max="100" step="1" disabled={busy} value={data.monthlyUsd}
           onChange={e=>setData({...data,monthlyUsd:e.target.value})}/></label>
-      <p>{t('Estimación del uso de este servidor por mes natural. Incluye reservas de solicitudes en curso.','Estimated use on this server per calendar month, including pending requests.')}</p>
       <label className="ai-switch"><input type="checkbox" checked={data.fallback} disabled={busy} onChange={e=>setData({...data,fallback:e.target.checked})}/>
-        {t('Usar Gemini si hay fallos técnicos o se agota el límite. Puede generar costes en Google.','Use Gemini on technical failures or at the limit. Google charges may apply.')}</label>
+        {t('Usar Gemini en los seis módulos si falla OpenAI o se agota el límite. Google se factura aparte.',
+          'Use Gemini for the six modules if OpenAI fails or reaches its limit. Google bills separately.')}</label>
       {error && <p role="alert">{t('No se pudo confirmar el cambio.','Could not confirm this change.')} {error}</p>}
       {message && <p role="status">{message}</p>}
       <button type="button" className="ai-save" disabled={busy || !Number.isInteger(Number(data.monthlyUsd)) || data.monthlyUsd<1 || data.monthlyUsd>100}
