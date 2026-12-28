@@ -3,6 +3,7 @@
 // Barra de redes conectadas (cuentas, canales y páginas) común a todas las vistas de Publicaciones.
 // Cada red tiene un botón con desplegable para ver sus cuentas, conectar otra o desconectarla.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import HttpService from '@/services/HttpService'
@@ -261,9 +262,10 @@ export default function SocialConnections() {
     return { items: c[key]?.configured ? [{ id: key, name: 'Configurada', title: 'Credenciales configuradas' }] : [] }
   }
 
+  const onReels = usePathname()?.replace(/\/$/, '').endsWith('/dashboard/reels')
   return (
     <div className="social-connections" aria-label="Redes conectadas">
-      {NETWORKS.map(n => {
+      {NETWORKS.filter(n => !onReels || n.key !== 'tiktok').map(n => {
         const { items, action } = groupFor(n.key)
         return <ConnGroup key={n.key} platform={n.key} label={n.label} iconTitle={n.title} items={items} action={action} />
       })}

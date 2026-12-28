@@ -9,7 +9,8 @@ export function belongsTo(post, selected) {
   const [platform, account] = JSON.parse(selected);
   if (post.results?.[platform + ':' + account]?.id) return true;
   const field = { youtube:'youtubeChannels', facebook:'facebookPages', instagram:'instagramAccounts' }[platform];
-  return post.platforms?.includes(platform) && post[field]?.includes(account);
+  if (!post.platforms?.includes(platform)) return false;
+  return Array.isArray(post[field]) ? post[field].includes(account) : post.status !== 'PUBLISHED' || !!post.results?.[platform]?.id;
 }
 
 export function ChannelStrip({ stats, connection, posts, selected, select, en }) {
@@ -25,23 +26,37 @@ export function ChannelStrip({ stats, connection, posts, selected, select, en })
     for (const account of accounts || []) add(platform, account.id, account.title || account.username || account.name);
   }
   for (const platform of ['pinterest','mastodon','bluesky','tumblr']) {
-    const account = connection?.[platform]?.account;
+    const account = platform === 'pinterest' ? connection?.pinterest : connection?.[platform]?.account;
     const field = { pinterest:'username', bluesky:'did', tumblr:'uuid', mastodon:'acct' }[platform];
-    if (account) add(platform, account[field], account.username || account.name || account.handle || account.acct);
+    if (account) add(platform, account[field], account.username || account.blog || account.name || account.handle || account.acct);
   }
   for (const p of posts) {
     const plan = p.trendInfo?.plan;
     if (plan) add(plan.platform,plan.accountId);
   }
   for (const item of stats.coverage || []) {
+    if (item.accountId === '*' || !item.accountId) continue;
     add(item.platform,item.accountId);
     channels.get(keyOf(item.platform,item.accountId)).stats = item;
+  }
+  for (const channel of channels.values()) {
+    const legacy = stats.coverage?.find(item => item.platform === channel.platform && item.accountId === '*');
+    if (!legacy || !stats.today) continue;
+    const dates = new Set([...(legacy.coveredDates || []), ...(channel.stats?.coveredDates || [])]);
+    const review = new Set([...(legacy.reviewDates || []), ...(channel.stats?.reviewDates || [])]);
+    const cursor = new Date(stats.today + 'T00:00:00Z');
+    let days = 0;
+    while (dates.has(cursor.toISOString().slice(0,10))) {
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      days++;
+    }
+    channel.stats = { days, review:review.size, nextGap:cursor.toISOString().slice(0,10) };
   }
   return (
     <section className="rl-coverage">
       <div className="rl-coverage-heading">
         <strong>{en ? 'Coverage by account' : 'Cobertura por cuenta'}</strong>
-        <small>{en ? 'Consecutive days from today in Bogotá · confirmed destinations only' : 'Días seguidos desde hoy en Bogotá · solo destinos explícitos'}</small>
+        <small>{en ? 'Consecutive days from today in Bogotá · includes legacy schedules' : 'Días seguidos desde hoy en Bogotá · incluye la cola anterior'}</small>
         <button type="button" disabled={!selected} onClick={() => select('')}>{en ? 'Show all' : 'Ver todas'}</button>
       </div>
       <div className="rl-coverage-strip">
