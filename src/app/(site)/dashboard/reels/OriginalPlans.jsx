@@ -58,27 +58,21 @@ export function ChannelStrip({ stats, connection, posts, selected, select, en })
     channel.stats = { days, review:review.size, nextGap:cursor.toISOString().slice(0,10) };
   }
   return (
-    <section className="rl-coverage">
-      <div className="rl-coverage-heading">
-        <strong>{en ? 'Coverage by account' : 'Cobertura por cuenta'}</strong>
-        <small>{en ? 'Consecutive days from today in Bogotá · includes legacy schedules' : 'Días seguidos desde hoy en Bogotá · incluye la cola anterior'}</small>
-        <button type="button" disabled={!selected} onClick={() => select('')}>{en ? 'Show all' : 'Ver todas'}</button>
-      </div>
-      <div className="rl-coverage-strip">
+    <div className="rl-account-filter">
+      <select aria-label={en ? 'Filter by account' : 'Filtrar por cuenta'} value={selected} onChange={e => select(e.target.value)}>
+        <option value="">{en ? 'All accounts' : 'Todas las cuentas'} ({channels.size})</option>
         {[...channels.values()].map(({key,platform,label,stats:entry}) => {
           const n = entry?.days || 0;
           const gap = entry?.nextGap || stats.today;
-          return <button type="button" key={key} aria-pressed={selected === key} title={label}
-            onClick={() => select(selected === key ? '' : key)}>
-            <small>{platform}</small>
-            <strong>{label}</strong>
-            <span><b className={n < 3 ? 'warn' : ''}>{n} {n === 1 ? (en ? 'day' : 'día') : (en ? 'days' : 'días')}</b> · {entry?.review || 0} {en ? 'days to review' : 'días por revisar'}</span>
-            <small>{en ? 'First gap' : 'Primer hueco'} · {gap?.split('-').reverse().join('/') || '—'}</small>
-          </button>;
+          const days = n + ' ' + (n === 1 ? (en ? 'day' : 'día') : (en ? 'days' : 'días'));
+          return <option key={key} value={key}>
+            {platform + ' · ' + label + ' — ' + days + ' · ' + (entry?.review || 0) +
+              (en ? ' to review · First gap ' : ' por revisar · Primer hueco ') + (gap?.split('-').reverse().join('/') || '—')}
+          </option>;
         })}
-      </div>
-      {!channels.size && <small>{en ? 'No accounts available' : 'Sin cuentas disponibles'}</small>}
-    </section>
+      </select>
+      {selected && <button type="button" onClick={() => select('')}>{en ? 'Clear' : 'Quitar filtro'}</button>}
+    </div>
   );
 }
 

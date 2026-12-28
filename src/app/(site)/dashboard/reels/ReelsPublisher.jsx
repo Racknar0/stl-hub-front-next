@@ -256,6 +256,61 @@ const videoCount = (n, en) => n + (en ? (n === 1 ? ' video' : ' videos') : (n ==
 const postCount = (n, en) => n + (en ? (n === 1 ? ' post' : ' posts') : (n === 1 ? ' publicación' : ' publicaciones'));
 const videoName = p => (p.assetTitle || p.subject || p.title || p.originalName || '#' + p.assetId).replace(/^STL\s*-\s*/i, '');
 
+function DailyAgenda({ month, postsByDay, today, en, open }) {
+  const [page, setPage] = useState(0);
+  const dates = Object.keys(postsByDay).map(Number).filter(day => postsByDay[day].length &&
+    (month !== today.slice(0,7) || day >= Number(today.slice(-2)))).sort((a,b) => a - b);
+  const last = Math.max(0, Math.ceil(dates.length / 4) - 1);
+  const current = Math.min(page, last);
+  const clock = new Intl.DateTimeFormat('es-CO', { timeZone:'America/Bogota', hour:'2-digit', minute:'2-digit', hourCycle:'h23' });
+  const weekday = new Intl.DateTimeFormat(en ? 'en' : 'es-CO', { weekday:'short', timeZone:'UTC' });
+  if (!dates.length) return null;
+  return (
+    <nav className="rl-agenda" aria-label={en ? 'Daily schedule' : 'Agenda por día'}>
+      <div className="rl-agenda-label">
+        <strong>{en ? 'Schedule' : 'Agenda'}</strong>
+        <small>Bogotá</small>
+        {last > 0 && <div>
+          <button type="button" disabled={!current} onClick={() => setPage(current-1)} aria-label={en ? 'Previous days' : 'Días anteriores'}>‹</button>
+          <button type="button" disabled={current === last} onClick={() => setPage(current+1)} aria-label={en ? 'Next days' : 'Días siguientes'}>›</button>
+        </div>}
+      </div>
+      <div className="rl-agenda-days" aria-live="polite">
+        {dates.slice(current*4,current*4+4).map(day => {
+          const key = month + '-' + pad(day);
+          const dateLabel = key === today ? (en ? 'Today' : 'Hoy') : weekday.format(new Date(key + 'T12:00:00Z'));
+          const posts = [...postsByDay[day]].sort((a,b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
+          const videos = groupVideos(posts);
+          const ready = posts.filter(p => p.approved && p.status === 'PENDING');
+          const published = posts.filter(p => p.status === 'PUBLISHED').length;
+          const failed = posts.filter(p => p.status === 'FAILED').length;
+          const review = posts.length - ready.length - published - failed;
+          const times = [...new Set(ready.map(p => clock.format(new Date(p.scheduledAt))))];
+          const range = times.length > 1 ? times[0] + '–' + times.at(-1) : times[0];
+          const target = ready[0] || posts.find(p => p.status !== 'PUBLISHED') || posts[0];
+          return <button type="button" className="rl-agenda-day" key={key} aria-haspopup="dialog"
+            title={videos.map(([p]) => videoName(p)).join(' · ')}
+            onClick={() => open(day, target.trendInfo?.plan?.platform || 'classic')}>
+            <span className="rl-agenda-covers" aria-hidden="true">
+              {videos.slice(0,3).map(group => <ReelTile key={group[0].id} post={group.find(p => p.trendInfo?.plan?.cover) || group[0]} />)}
+            </span>
+            <span className="rl-agenda-info">
+              <span><strong>{dateLabel} {day}</strong> · {videoCount(videos.length,en)}</span>
+              {range && <time>{range}</time>}
+              <small>
+                {!!ready.length && <b>{ready.length} {en ? 'approved' : ready.length === 1 ? 'aprobada' : 'aprobadas'}</b>}
+                {!!published && <span>{published} {en ? 'posted' : published === 1 ? 'publicada' : 'publicadas'}</span>}
+                {!!review && <span>{review} {en ? 'to review' : 'por revisar'}</span>}
+                {!!failed && <em>{failed} {en ? 'failed' : 'con error'}</em>}
+              </small>
+            </span>
+          </button>;
+        })}
+      </div>
+    </nav>
+  );
+}
+
 function ReelClose({ label, onClose }) {
   return (
     <button type="button" className="rl-modal-close" aria-label={label} title={label} onClick={onClose}>
@@ -750,14 +805,17 @@ export default function ReelsPublisher() {
         </div>
         <div className="calendar-stats">
           <span className="stat published">✅ {stats.published ?? 0} Publicados</span>
-          <span className="stat pending">✔ {stats.scheduled ?? 0} Aprobados</span>
+          <span className="stat pending">✔ {stats.scheduled ?? 0} {stats.scheduled === 1 ? 'Aprobado' : 'Aprobados'}</span>
           <span className="stat rl-stat-review">● {postCount(stats.pendingReview ?? 0, en)} {en ? 'to review' : 'por revisar'}</span>
-          <span className="stat rl-stat-cover" title="Días seguidos con reel desde hoy">📆 {stats.coveredDays ?? 0} días cubiertos</span>
+          <span className="stat rl-stat-cover" title="Días seguidos con reel desde hoy">📆 {stats.coveredDays ?? 0} {stats.coveredDays === 1 ? 'día cubierto' : 'días cubiertos'}</span>
         </div>
+        <ChannelStrip stats={stats} connection={connection} posts={[...tray,...Object.values(calendar).flat()]}
+          selected={accountFilter} select={setAccountFilter} en={en} />
       </div>
 
-      <ChannelStrip stats={stats} connection={connection} posts={[...tray,...Object.values(calendar).flat()]}
-        selected={accountFilter} select={setAccountFilter} en={en} />
+      <DailyAgenda key={month + accountFilter} month={month} postsByDay={postsByDay} en={en}
+        today={stats.today || dayKeyFromDate(today)}
+        open={(day,tab) => { setSelectedDay(day); setNetworkTab(tab); setViewingDay(true); }} />
       <div className="main-layout pr-main-layout rl-layout">
         {/* BANDEJA */}
         <aside className={`rl-tray ${dragOver === 'tray' ? 'drag-over' : ''}`}
