@@ -41,11 +41,17 @@ export const isAssetNSFW = (item) => {
         });
     };
 
+    // Coincidir con nsfwFilter.js para el busto revisado. Mantener el filtro de etiquetas.
+    const reviewedTitles = ['STL - Busto de Gladiador con Espada', 'STL - Gladiator Bust with Sword'];
+    const reviewedBust = item.id === 37759 && item.slug === 'stl---busto-de-gladiador-con-espada'
+        && reviewedTitles.includes(item.title);
+    const restrictedTitle = (title) => !(reviewedBust && reviewedTitles.includes(title)) && isRestricted(title);
+
     return (
-        isRestricted(item.title) ||
-        isRestricted(item.slug) ||
-        isRestricted(item.titleEs) ||
-        isRestricted(item.titleEn) ||
+        restrictedTitle(item.title) ||
+        (!reviewedBust && isRestricted(item.slug)) ||
+        restrictedTitle(item.titleEs) ||
+        restrictedTitle(item.titleEn) ||
         hasAdults(item.tags) ||
         hasAdults(item.tagSlugs) ||
         hasAdults(item.chips) ||
