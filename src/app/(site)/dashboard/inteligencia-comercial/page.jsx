@@ -12,10 +12,10 @@ import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import { Summary, Funnel, Profit } from './Overview'
 import './Commerce.scss'
 
-const lazy = { loading: () => <LinearProgress /> }
-const Catalog = dynamic(() => import('./Catalog'), lazy)
-const Audience = dynamic(() => import('./Audience'), lazy)
-const Reports = dynamic(() => import('./Reports'), lazy)
+const loading = () => <LinearProgress />
+const Catalog = dynamic(() => import('./Catalog'), { loading })
+const Audience = dynamic(() => import('./Audience'), { loading })
+const Reports = dynamic(() => import('./Reports'), { loading })
 
 const tabs = [
   ['overview','Resumen','Overview'],
