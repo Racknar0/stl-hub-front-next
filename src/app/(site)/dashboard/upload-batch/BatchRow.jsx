@@ -336,8 +336,11 @@ const BatchRow = React.memo(function BatchRow({
                             Similares
                         </Button>
                         {row.codex?.state === 'review' && (
-                            <Button size="small" color="warning" variant="outlined" data-qr-control
-                                onClick={() => onReviewCodex(row.id)}>Dudoso</Button>
+                            <Tooltip title={row.codex.reason + ' · Conservar este borrador'}>
+                                <Button size="small" color="warning" variant="outlined"
+                                    sx={{ py: 0, fontSize: 11, textTransform: 'none' }}
+                                    onClick={e => { e.currentTarget.blur(); onReviewCodex(row.id) }}>✓ Conservar</Button>
+                            </Tooltip>
                         )}
 
                         {qrStatusLabel && (
@@ -1775,7 +1778,9 @@ const BatchRow = React.memo(function BatchRow({
                     </Box>
                 )}
                 {row.codex?.state === 'review' && (
-                    <Button size="small" color="warning" variant="outlined" onClick={() => onReviewCodex(row.id)}>Dudoso</Button>
+                    <Tooltip title={row.codex.reason}>
+                        <Button size="small" color="warning" variant="outlined" onClick={() => onReviewCodex(row.id)}>✓ Conservar</Button>
+                    </Tooltip>
                 )}
                 {isOk && <CheckCircleOutlineIcon color="success" />}
                 {isError && (

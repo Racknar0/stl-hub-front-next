@@ -266,6 +266,10 @@ export default function BatchTable() {
   const [distributionAccountIds, setDistributionAccountIds] = useState([])
   const [reviewMode, setReviewMode] = useState(false)
   const [codexOpen, setCodexOpen] = useState(false)
+  const [onlyDoubts, setOnlyDoubts] = useState(false)
+  const decisionPending = useRef(new Set())
+  const nextDoubt = useRef(null)
+  const [undoDecision, setUndoDecision] = useState(null)
   const [codexTrash, setCodexTrash] = useState([])
   const [codexHistory, setCodexHistory] = useState([])
   const codexRevision = useRef(0)
@@ -547,16 +551,18 @@ export default function BatchTable() {
   }, [isRowReadyForQueue, sizeFilterGb])
 
   const handleSummaryFilterChange = useCallback((nextFilter) => {
+    setOnlyDoubts(false)
     const normalized = String(nextFilter || 'all').toLowerCase()
     setSummaryFilter((prev) => (prev === normalized ? 'all' : normalized))
   }, [])
 
   const reviewRows = useMemo(() => {
     return rows.filter((r) => {
+      if (onlyDoubts) return r.estado === 'borrador' && r.codex?.state === 'review'
       const st = String(r?.estado || '').toLowerCase()
       return st === 'borrador' || st === 'error'
     })
-  }, [rows])
+  }, [rows, onlyDoubts])
 
   const pendingBatchIds = useMemo(() => reviewRows
     .filter((row) => row.qrReview?.status === 'review' && row.qrReview.pending > 0)
@@ -589,7 +595,7 @@ export default function BatchTable() {
 
   const visibleRows = useMemo(() => {
     const base = reviewMode ? reviewRows : rows
-    const filtered = base.filter((r) => matchesSummaryFilter(r, summaryFilter))
+    const filtered = onlyDoubts ? reviewRows : base.filter((r) => matchesSummaryFilter(r, summaryFilter))
 
     // 1. Group items by priority status
     const priorityGroups = [[], [], [], []]
@@ -645,7 +651,7 @@ export default function BatchTable() {
 
     // 3. Flatten sorted groups into a single array
     return sortedGroups.flat()
-  }, [reviewMode, reviewRows, rows, matchesSummaryFilter, summaryFilter, semanticSort])
+  }, [reviewMode, reviewRows, rows, matchesSummaryFilter, summaryFilter, semanticSort, onlyDoubts])
 
   const rowIndexById = useMemo(() => {
     const m = new Map()
@@ -941,6 +947,19 @@ export default function BatchTable() {
     const exists = visibleEntries.some((entry) => Number(entry?.row?.id || 0) === Number(similaritySelectedId || 0))
     if (!exists) setSimilaritySelectedId(null)
   }, [reviewMode, similaritySelectedId, visibleEntries])
+
+  useEffect(() => {
+    if (nextDoubt.current == null) return
+    const target = nextDoubt.current
+    nextDoubt.current = null
+    if (!visibleEntries.length) {
+      setSimilaritySelectedId(null)
+      return
+    }
+    const index = Math.max(0, visibleEntries.findIndex(e => e.row.id === target))
+    if (reviewMode) openSimilarAtVisibleIndex(index)
+    virtualizer.scrollToIndex(index, { align: 'start' })
+  }, [visibleEntries, reviewMode, openSimilarAtVisibleIndex, virtualizer])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -1374,14 +1393,15 @@ export default function BatchTable() {
           variant="outlined"
           color="warning"
           size="small"
-          startIcon={<TaskAltIcon />}
+          startIcon={reviewMode ? undefined : <TaskAltIcon />}
+          aria-label={qrText.batchApprovePending}
           loading={isApprovingPendingBatch}
-          loadingPosition="start"
+          loadingPosition={reviewMode ? 'center' : 'start'}
           disabled={!pendingBatchIds.length || isProcessing || isStoppingAll}
           onClick={approveAllBatchPending}
-          sx={{ whiteSpace: 'nowrap', textTransform: 'none', fontWeight: 700 }}
+          sx={{ whiteSpace: 'nowrap', textTransform: 'none', fontWeight: 700, ...(reviewMode && { minWidth: 24, width: 24, height: 24, p: 0 }) }}
         >
-          {qrText.batchApprovePending}
+          {reviewMode ? <TaskAltIcon sx={{ fontSize: 16 }} /> : qrText.batchApprovePending}
         </Button>
       </span>
     </Tooltip>
@@ -1390,6 +1410,7 @@ export default function BatchTable() {
   const batchPhotoRescan = (
     <Box sx={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
       <BatchPhotoRescan
+        compact={reviewMode}
         progress={photoProgress}
         runKey={showTrackedRescan ? photoRescan.runKey : 'queue'}
         text={qrText}
@@ -2125,11 +2146,43 @@ export default function BatchTable() {
     }
   }, [excludeGalleryImage, qrText])
 
+  const saveCodex = useCallback(async (row, action) => {
+    const { data } = await http.postData('/batch-imports/items/' + row.id + '/codex', { action, version: row.codex.version })
+    if (!data?.codex) throw Error(data?.message || 'No se pudo guardar la decisión')
+    codexRevision.current++
+    const updated = { ...row, codex: data.codex }
+    setRows(prev => action === 'discard' ? prev.filter(r => r.id !== row.id)
+      : prev.some(r => r.id === row.id) ? prev.map(r => r.id === row.id ? { ...r, codex: data.codex } : r) : [updated, ...prev])
+    setCodexTrash(prev => action === 'discard' ? [updated, ...prev] : prev.filter(r => r.id !== row.id))
+    return updated
+  }, [http])
+
+  const decideDoubt = useCallback(async (rowId, action = 'keep', undo = false) => {
+    const row = undo ? undoDecision?.row : rowsRef.current.find(r => r.id === rowId)
+    if (!row || decisionPending.current.has(row.id) || (!undo && row.codex?.state !== 'review')) return
+    decisionPending.current.add(row.id)
+    try {
+      const updated = await saveCodex(row, action)
+      const entries = visibleEntriesRef.current
+      const index = entries.findIndex(e => e.row.id === row.id)
+      if (undo) nextDoubt.current = row.id
+      else if (index >= 0 && (onlyDoubts || action === 'discard')) {
+        nextDoubt.current = entries[index + 1]?.row.id ?? entries[index - 1]?.row.id ?? 0
+      }
+      setUndoDecision(undo ? null : { row: updated })
+    } catch (error) {
+      setToast({ open: true, type: 'error', msg: error.response?.data?.message || 'No se guardó la decisión. Actualiza el lote.' })
+    } finally {
+      decisionPending.current.delete(row.id)
+    }
+  }, [onlyDoubts, saveCodex, undoDecision])
+
   const handleRemoverFila = useCallback(async (rowId, options = {}) => {
     const nextFocusId = Number(options?.nextFocusId || 0)
     const currentRows = rowsRef.current
     const row = currentRows.find(r => Number(r?.id || 0) === Number(rowId))
     if (!row || !row.id) return
+    if (row.codex?.state === 'review') return decideDoubt(row.id, 'discard')
     const rowIdNum = Number(row.id)
 
     // Register this ID so fetchQueue polling won't reinsert it while the DELETE is in flight
@@ -2188,7 +2241,7 @@ export default function BatchTable() {
       fetchQueue()
       setSimilarityMap(backupSimilarityMap)
     }
-  }, [startSimilarityCheck, http, setToast, fetchQueue])
+  }, [startSimilarityCheck, http, setToast, fetchQueue, decideDoubt])
 
   const deleteFocusedReviewItem = useCallback(async () => {
     if (!reviewMode) return
@@ -2206,7 +2259,7 @@ export default function BatchTable() {
   }, [reviewMode, handleRemoverFila])
 
   useEffect(() => {
-    if (!reviewMode || qrReviewRow) return
+    if (!reviewMode || qrReviewRow || codexOpen) return
 
     const onKeyDown = (ev) => {
       if (ev.target?.closest?.('[data-qr-control]')) return
@@ -2215,7 +2268,13 @@ export default function BatchTable() {
       if (isEditable) return
 
       const key = String(ev?.key || '').toLowerCase()
-      if (key === 'd' && ev.shiftKey) {
+      if (ev.ctrlKey && key === 'z' && undoDecision) {
+        ev.preventDefault()
+        if (!ev.repeat) void decideDoubt(null, 'review', true)
+      } else if (onlyDoubts && (ev.code === 'Space' || key === 'x' || key === 'f')) {
+        ev.preventDefault()
+        if (!ev.repeat) void decideDoubt(similaritySelectedIdRef.current, ev.code === 'Space' ? 'keep' : 'discard')
+      } else if (key === 'd' && ev.shiftKey) {
         ev.preventDefault()
         const currentId = similaritySelectedIdRef.current
         if (currentId) void applyBrushToRow(currentId)
@@ -2234,7 +2293,7 @@ export default function BatchTable() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [reviewMode, qrReviewRow, moveReviewFocus, deleteFocusedReviewItem, applyBrushToRow])
+  }, [reviewMode, qrReviewRow, moveReviewFocus, deleteFocusedReviewItem, applyBrushToRow, onlyDoubts, decideDoubt, undoDecision, codexOpen])
 
   const handleRetryWithOtherProxy = async (row) => {
     const id = Number(row?.id || 0)
@@ -2617,6 +2676,10 @@ export default function BatchTable() {
   }
 
   const handleProcessBatch = async () => {
+    if (onlyDoubts) {
+      setToast({ open: true, type: 'info', msg: 'Quita el filtro Dudosos para subir el lote.' })
+      return
+    }
     if (isProcessing || isStoppingAll || isApprovingPendingBatch) return
     const retryableRows = rows.filter(r => r.estado === 'borrador' || r.estado === 'error')
     if (retryableRows.length === 0) return
@@ -2853,20 +2916,25 @@ export default function BatchTable() {
 
 
 
-  const saveCodex = async (row, action) => {
-    const { data } = await http.postData('/batch-imports/items/' + row.id + '/codex', { action, version: row.codex.version })
-    if (!data?.codex) throw Error(data?.message || 'No se pudo guardar la decisión')
-    codexRevision.current++
-    const updated = { ...row, codex: data.codex }
-    setRows(prev => action === 'discard' ? prev.filter(r => r.id !== row.id)
-      : prev.some(r => r.id === row.id) ? prev.map(r => r.id === row.id ? { ...r, codex: data.codex } : r) : [updated, ...prev])
-    setCodexTrash(prev => action === 'discard' ? [updated, ...prev] : prev.filter(r => r.id !== row.id))
-    return updated
-  }
   const doubts = rows.filter(r => r.estado === 'borrador' && r.codex?.state === 'review').length
   const codexButton = (
-    <Button data-qr-control size="small" variant="outlined" color={doubts ? 'warning' : 'info'}
-      onClick={() => setCodexOpen(true)}>Revisión de Codex · Dudosos ({doubts})</Button>
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+      <Tooltip title={onlyDoubts ? 'Quitar filtro · Espacio conserva · F descarta · A/D navegan' : 'Mostrar solo los dudosos en la lista'}>
+        <Button size="small" aria-pressed={onlyDoubts} variant={onlyDoubts ? 'contained' : 'outlined'} color="warning"
+          sx={{ px: 0.75, minWidth: 0, height: 24, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', textTransform: 'none' }}
+          onClick={e => {
+            e.currentTarget.blur()
+            setSummaryFilter('all')
+            setQrFocus(null)
+            nextDoubt.current = onlyDoubts ? similaritySelectedId || 0 : 0
+            setOnlyDoubts(v => !v)
+          }}>Dudosos {doubts}{onlyDoubts ? ' ×' : ''}</Button>
+      </Tooltip>
+      {undoDecision && <Tooltip title="Deshacer última decisión (Ctrl+Z)">
+        <IconButton aria-label="Deshacer" sx={{ width: 22, height: 22, color: '#a5d8ff', fontSize: 17 }}
+          onClick={() => decideDoubt(null, 'review', true)}>↶</IconButton>
+      </Tooltip>}
+    </Box>
   )
   const content = (
     <Box
@@ -2877,8 +2945,10 @@ export default function BatchTable() {
         transition: 'padding 180ms ease'
       }}
     >
-      {!reviewMode && <Box sx={{ mb: 1 }}>{codexButton}</Box>}
-      {codexOpen && <CodexReview initialId={codexOpen} rows={rows} trash={codexTrash} history={codexHistory} url={makeUploadsUrl}
+      {!reviewMode && <Box sx={{ mb: 1 }}>{codexButton}
+        <Button size="small" sx={{ textTransform: 'none' }} onClick={() => { setUndoDecision(null); setCodexOpen(true) }}>Papelera ({codexTrash.length + codexHistory.length})</Button>
+      </Box>}
+      {codexOpen && <CodexReview trash={codexTrash} history={codexHistory} url={makeUploadsUrl}
         onSave={saveCodex} onClose={() => { setCodexOpen(false); void fetchQueue() }} />}
       {/* Floating Exit Button for reviewMode */}
       {reviewMode && (
@@ -3006,6 +3076,7 @@ export default function BatchTable() {
         virtualizer={virtualizer}
         virtualItems={virtualItems}
         visibleEntries={visibleEntries}
+        onlyDoubts={onlyDoubts}
         visibleColumnCount={visibleColumnCount}
         categoriesCatalog={categoriesCatalog}
         tagsCatalog={tagsCatalog}
@@ -3035,7 +3106,7 @@ export default function BatchTable() {
         handleOpenSimilar={handleOpenSimilar}
         handleOpenQrReview={setQrReviewRow}
         handleRemoverFila={handleRemoverFila}
-        onReviewCodex={setCodexOpen}
+        onReviewCodex={decideDoubt}
       />
 
       {/* ═══════════ PIE: TOTAL GB + BOTÓN SUBIR ═══════════ */}
@@ -3159,10 +3230,7 @@ export default function BatchTable() {
         onStartPrecalculate={handleStartPrecalculate}
         onStopPrecalculate={handleStopPrecalculate}
         qrNavigation={reviewMode && (
-          <>
-            <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} batchPhotoRescan={batchPhotoRescan} />
-            {codexButton}
-          </>
+          <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} batchPhotoRescan={batchPhotoRescan} filter={codexButton} />
         )}
       />
 

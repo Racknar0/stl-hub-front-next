@@ -39,6 +39,7 @@ function formatRemainingTime(sample, text) {
 }
 
 export default function BatchPhotoRescan({
+  compact = false,
   progress, runKey, text, requesting, running, disabled, onRescan,
 }) {
   const { total, pending, pendingPhotos, errors } = progress
@@ -75,9 +76,10 @@ export default function BatchPhotoRescan({
           <Button
             variant="outlined"
             size="small"
-            startIcon={<ReplayIcon />}
+            aria-label={text.batchRescan}
+            startIcon={compact ? undefined : <ReplayIcon />}
             loading={requesting || running}
-            loadingPosition="start"
+            loadingPosition={compact ? 'center' : 'start'}
             disabled={disabled}
             onClick={onRescan}
             sx={{
@@ -86,13 +88,14 @@ export default function BatchPhotoRescan({
               color: '#a5f3fc', borderColor: 'rgba(34, 211, 238, 0.48)', bgcolor: 'rgba(8, 145, 178, 0.14)',
               '&:hover': { borderColor: '#67e8f9', bgcolor: 'rgba(8, 145, 178, 0.26)' },
               '& .MuiButton-startIcon': { ml: 0, mr: 0.5 },
+              ...(compact && { width: 24, height: 24, p: 0 }),
             }}
           >
-            {running ? text.batchRescanRunning : text.batchRescan}
+            {compact ? <ReplayIcon sx={{ fontSize: 16 }} /> : running ? text.batchRescanRunning : text.batchRescan}
           </Button>
         </span>
       </Tooltip>
-      {showProgress && (
+      {showProgress && (!compact || running || pending > 0) && (
         <Box sx={{ minWidth: 142, display: 'grid', gap: 0.25 }}>
           <Box role="status" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.65, flexWrap: 'wrap' }}>
             <Typography component="span" sx={{ color: '#e2f8ff', fontSize: 11, lineHeight: 1.2, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>

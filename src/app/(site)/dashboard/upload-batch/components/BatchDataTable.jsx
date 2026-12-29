@@ -20,6 +20,7 @@ export default function BatchDataTable({
   virtualizer,
   virtualItems,
   visibleEntries,
+  onlyDoubts,
   visibleColumnCount,
   // ─── Datos y catálogos ───
   categoriesCatalog,
@@ -100,7 +101,7 @@ export default function BatchDataTable({
             <TableRow>
               <TableCell colSpan={visibleColumnCount} align="center" sx={{ py: 6 }}>
                 <Typography variant="h6" sx={{ color: 'rgba(226,232,240,0.95)', fontWeight: 600 }}>
-                  {reviewMode ? 'No hay items en fase de revisión (borrador/error).' : 'No hay assets en /uploads/batch_imports/'}
+                  {onlyDoubts ? 'No quedan dudosos. Pulsa Dudosos para volver al lote.' : reviewMode ? 'No hay items en fase de revisión (borrador/error).' : 'No hay assets en /uploads/batch_imports/'}
                 </Typography>
               </TableCell>
             </TableRow>

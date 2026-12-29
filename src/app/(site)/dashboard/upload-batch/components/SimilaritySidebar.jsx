@@ -167,7 +167,7 @@ export default function SimilaritySidebar({
     >
       {qrNavigation && (
         <Box sx={{
-          position: 'sticky', top: 0, zIndex: 1, bgcolor: '#1d1e26', px: 1, py: 0.75, mb: 0.75,
+          position: 'sticky', top: 0, zIndex: 1, bgcolor: '#1d1e26', px: 0.5, py: 0.4, mb: 0.25,
           borderBottom: '1px solid rgba(148, 163, 184, 0.22)',
         }}>
           {qrNavigation}
@@ -202,7 +202,11 @@ export default function SimilaritySidebar({
             if (!queueItem || !itemSimilarity) return null
 
             const draftTagKeys = new Set((Array.isArray(queueItem?.tags) ? queueItem.tags : []).map(tagKey).filter(Boolean))
-            const items = itemSimilarity?.items || []
+            const items = [...(itemSimilarity?.items || [])]
+            if (queueItem.codex?.state === 'review') {
+              const candidate = items.findIndex(a => a.id === queueItem.codex.candidateId)
+              if (candidate > 0) items.unshift(...items.splice(candidate, 1))
+            }
 
             return (
               <Box key={currentId}>

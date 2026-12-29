@@ -26,7 +26,7 @@ export function getQrReviewGroup(review) {
   }
 }
 
-export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRescan }) {
+export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRescan, filter }) {
   return (
     <Box
       role="group"
@@ -35,22 +35,23 @@ export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRes
       sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}
     >
       <Typography component="span" sx={{ px: 0.5, color: '#cbd5e1', fontSize: 11, fontWeight: 800, letterSpacing: '0.04em' }}>
-        {text.shortLabel}
+      QR
       </Typography>
       {groupsToShow.map((key) => {
         const color = qrStatusColors[key]
         const count = groups[key].length
         return (
-          <Tooltip key={key} title={text[key + 'Hint'] + (count ? ' ' + text.jumpHint : '')}>
+          <Tooltip key={key} title={text[key] + ' · ' + text[key + 'Hint'] + (count ? ' ' + text.jumpHint : '')}>
             <span>
               <Button
                 size="small"
                 variant="outlined"
                 disabled={count === 0}
+                aria-label={text[key] + ' ' + count}
                 onClick={() => onJump(key)}
                 sx={{
                   minWidth: 0,
-                  px: 0.75,
+                  px: 0.5,
                   py: 0.2,
                   gap: 0.5,
                   borderRadius: 1.25,
@@ -66,13 +67,14 @@ export default function QrReviewNavigation({ groups, text, onJump, batchPhotoRes
                 }}
               >
                 <Box component="span" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{count}</Box>
-                {text[key]}
+                {key === 'ok' ? 'OK' : key === 'review' ? '?' : '✓'}
               </Button>
             </span>
           </Tooltip>
         )
       })}
       {batchPhotoRescan}
+      {filter}
     </Box>
   )
 }
