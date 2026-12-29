@@ -4,8 +4,10 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '../../layout/Buttons/Button';
 import './DownloadLimitModal.scss';
+import { trackCommerce } from '@/helpers/commerce';
 
 export default function DownloadLimitModal({
+  assetId,
   isOpen,
   onClose,
   kind = 'limit-free',
@@ -15,6 +17,12 @@ export default function DownloadLimitModal({
 }) {
   const router = useRouter();
   const [timeLeft, setTimeLeft] = useState('00:00:00');
+  const offer = ['no-sub', 'expired', 'limit-free'].includes(kind) ? kind.replace('-', '_') : null;
+
+  useEffect(() => {
+    if (!isOpen || !assetId || !offer) return;
+    trackCommerce('premium_offer_view', { assetId: Number(assetId), surface: 'detail', reason: offer });
+  }, [isOpen, assetId, offer]);
 
   // Countdown timer logic
   useEffect(() => {
@@ -57,6 +65,9 @@ export default function DownloadLimitModal({
   }, [isOpen, kind, onClose]);
 
   const handleAction = (url) => {
+    if (url === '/suscripcion' && assetId && offer) {
+      trackCommerce('premium_offer_click', { assetId: Number(assetId), surface: 'detail', reason: offer });
+    }
     onClose?.();
     const targetUrl = isEn ? `/en${url}` : url;
     router.push(targetUrl);

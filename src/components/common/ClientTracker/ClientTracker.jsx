@@ -15,6 +15,7 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { consumeNewCommerceSession, getCommerceContext } from '@/helpers/commerce';
 
 const TRACK_API_BASE = typeof window !== 'undefined'
   ? (process.env.NEXT_PUBLIC_API_BASE_URL || window.location.origin || 'https://stlgratis.com').replace(/\/$/, '')
@@ -23,8 +24,6 @@ const TRACK_API_BASE = typeof window !== 'undefined'
 const ATTR_MAX_TEXT = 191;
 const ATTR_MAX_URL = 512;
 const ATTR_TTL_DAYS = 120;
-const SESSION_TTL_HOURS = 2;
-const ANON_TTL_DAYS = 365;
 
 // ---------- Cookie helpers ----------
 function getCookie(name) {
@@ -49,21 +48,17 @@ function getDomain() {
   return undefined;
 }
 
-function makeId() {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `id_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
-  }
-}
-
 function safeText(value, max = ATTR_MAX_TEXT) {
   const v = String(value || '').trim();
   return v ? v.slice(0, max) : null;
 }
 
 function safeUrl(value, max = ATTR_MAX_URL) {
-  return safeText(value, max);
+  // Las UTM ya tienen campos propios. No copiar consultas, tokens ni fragmentos.
+  try {
+    const url = new URL(value);
+    return safeText(url.origin + url.pathname, max);
+  } catch { return null; }
 }
 
 // ---------- Referrer helpers ----------
@@ -101,6 +96,7 @@ function runTracking() {
   // 1. Cookie de idioma
   const isEn = window.location.pathname.startsWith('/en');
   setCookie('lang', isEn ? 'en' : 'es', 60 * 60 * 24 * 365, domain);
+  if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') return;
 
   // 2. Tracking de campaña / atribución
   const queryTracking = {
@@ -116,7 +112,9 @@ function runTracking() {
   };
   const hasQueryTracking = Object.values(queryTracking).some(Boolean);
 
-  const existingSession = getCookie('mkt_session_id');
+  const { sessionId, anonId } = getCommerceContext();
+  if (!sessionId || !anonId) return;
+  const existingSession = !consumeNewCommerceSession(sessionId);
 
   // Si no hay parámetros de tracking y la sesión ya existe, no hacemos nada
   if (!hasQueryTracking && existingSession) return;
@@ -166,20 +164,6 @@ function runTracking() {
   // Visit queued flag
   setCookie('mkt_visit_queued', '1', 60 * 10, domain);
 
-  // Anon ID
-  let anonId = getCookie('mkt_anon_id');
-  if (!anonId) {
-    anonId = makeId();
-  }
-  setCookie('mkt_anon_id', anonId, 60 * 60 * 24 * ANON_TTL_DAYS, domain);
-
-  // Session ID
-  let sessionId = getCookie('mkt_session_id');
-  if (!sessionId) {
-    sessionId = makeId();
-  }
-  setCookie('mkt_session_id', sessionId, 60 * 60 * SESSION_TTL_HOURS, domain);
-
   // 3. Envío al backend (fire-and-forget)
   const payload = {
     tracking: trackingPayload,
@@ -199,9 +183,7 @@ export default function ClientTracker() {
   const pathname = usePathname();
 
   useEffect(() => {
-    // Pequeño delay para no bloquear el render inicial
-    const timer = setTimeout(runTracking, 50);
-    return () => clearTimeout(timer);
+    try { runTracking(); } catch { /* Almacenamiento deshabilitado. */ }
   }, [pathname]);
 
   return null; // Este componente no renderiza nada

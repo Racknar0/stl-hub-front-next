@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import useStore from '../../../../store/useStore';
 import NsfwPageWrapper from './NsfwPageWrapper';
 import AssetDownloadCtaClient from './AssetDownloadCtaClient';
@@ -146,9 +147,9 @@ function NsfwAssetContent({ slug, isEn, token }) {
         <main style={{ padding: '2rem 1rem', maxWidth: 900, margin: '0 auto', color: '#e9efff' }}>
             {/* Back button */}
             <div style={{ marginBottom: 24 }}>
-                <a href="/" style={{ color: '#b59cff', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Link href="/" style={{ color: '#b59cff', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     ← {isEn ? 'Back to catalog' : 'Volver al catálogo'}
-                </a>
+                </Link>
             </div>
 
             {/* Title */}
@@ -183,7 +184,7 @@ function NsfwAssetContent({ slug, isEn, token }) {
                         {isEn ? 'Image Gallery' : 'Galería de imágenes'}
                     </h2>
                     <div className={styles.gallery}>
-                        <ImageLightbox images={imgList} alt={asset.title || 'STL Model'} />
+                        <ImageLightbox assetId={asset.id} images={imgList} alt={asset.title || 'STL Model'} />
                     </div>
                 </div>
             )}
@@ -212,6 +213,7 @@ function NsfwAssetContent({ slug, isEn, token }) {
             {/* Download CTA — Client download component directly inside NSFW view */}
             <div style={{ marginTop: 32, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <AssetDownloadCtaClient
+                    isAdult
                     assetId={asset.id}
                     isPremium={!!asset.isPremium}
                     isEn={isEn}

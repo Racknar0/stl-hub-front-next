@@ -13,13 +13,11 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import ArrowOutwardRoundedIcon from '@mui/icons-material/ArrowOutwardRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import useResolvedLanguage from '@/hooks/useResolvedLanguage';
-import {
-    getTrackingFromMiddlewareCookie,
-    getVisitIdentityFromMiddlewareCookie,
-} from '../../../helpers/attributionCookie';
+import { trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { usePromo } from '@/hooks/usePromo';
 import {
+    paymentContext,
     rememberMercadoPagoAttempt,
     startPaymentAttempt,
     trackPaymentAttemptEvent,
@@ -68,12 +66,44 @@ const PricingSection = ({
     const [notLoggedInModal, setNotLoggedInModal] = React.useState(false);
     const [isMercadoPagoLoading, setIsMercadoPagoLoading] = React.useState(false);
     const httpService = React.useMemo(() => new HttpService(), []);
+    const gridRef = React.useRef(null);
+    const viewedRef = React.useRef(false);
+
+    // La página de inicio también monta esta sección, a menudo fuera de pantalla.
+    React.useEffect(() => {
+        if (!gridRef.current || paymentOnly || viewedRef.current) return;
+        const onView = () => {
+            if (viewedRef.current) return;
+            viewedRef.current = true;
+            trackCommerce('pricing_view', { surface: 'pricing' });
+        };
+        if (typeof IntersectionObserver === 'undefined') {
+            onView();
+            return;
+        }
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!entry?.isIntersecting) return;
+            onView();
+            observer.disconnect();
+        });
+        observer.observe(gridRef.current);
+        return () => observer.disconnect();
+    }, [paymentOnly]);
+
+    const recordPlan = React.useCallback((plan, surface) => {
+        trackCommerce('plan_selected', { planId: plan.id, surface, amount: Number(plan.total), currency: 'USD' });
+        httpService.postData('metrics/plan-click', { planId: plan.id }).catch(() => {});
+    }, [httpService]);
 
     // Intento de pago actual (se crea al elegir PayPal o MercadoPago).
     const [attemptId, setAttemptId] = React.useState(null);
     const attemptPromiseRef = React.useRef(null);
 
     const beginPaymentAttempt = React.useCallback((provider, plan) => {
+        if (plan?.id) trackCommerce('checkout_started', {
+            planId: plan.id, surface: 'pricing', reason: provider.toLowerCase(),
+            amount: Number(plan.total), currency: 'USD',
+        });
         setAttemptId(null);
         const promise = plan?.id ? startPaymentAttempt(provider, plan.id) : Promise.resolve(null);
         attemptPromiseRef.current = promise;
@@ -120,11 +150,11 @@ const PricingSection = ({
         const plan = plans.find(p => p.id === autoSelectPlanId);
         if (!plan) return;
         autoSelectedRef.current = true;
-        try { httpService.postData('metrics/plan-click', { planId: plan.id }); } catch {}
+        recordPlan(plan, 'chat');
         if (!userId) { setNotLoggedInModal(true); return; }
         setSelectedPlan(plan);
         setShowModal(true);
-    }, [autoSelectPlanId, plans, plansReady, userId, httpService]);
+    }, [autoSelectPlanId, plans, plansReady, userId, recordPlan]);
 
     const title =
         (typeof t === 'function' && t('pricing.title')) ||
@@ -192,16 +222,12 @@ const PricingSection = ({
 
         try {
             setIsMercadoPagoLoading(true);
-            const tracking = getTrackingFromMiddlewareCookie('last');
-            const { anonId, sessionId } = getVisitIdentityFromMiddlewareCookie();
             const currentAttemptId = await withTimeout(attemptPromiseRef.current, 2000);
 
             const response = await httpService.postData('payments/mercadopago/preference', {
                 planId: selectedPlan.id,
                 userId,
-                tracking,
-                anonId,
-                sessionId,
+                ...paymentContext(),
                 attemptId: currentAttemptId,
             });
 
@@ -253,7 +279,7 @@ const PricingSection = ({
                 </header>
             )}
 
-            {!paymentOnly && <div className="plan-grid">
+            {!paymentOnly && <div ref={gridRef} className="plan-grid">
                 {plans.map((p) => (
                     <article
                         key={p.id}
@@ -323,7 +349,7 @@ const PricingSection = ({
                             });
 
                             // Track plan click (fire-and-forget)
-                            try { httpService.postData('metrics/plan-click', { planId: p.id }); } catch {}
+                            recordPlan(p, 'pricing');
 
                             console.log('User ID at plan selection:', userId);
                             if (!userId) {
@@ -355,7 +381,7 @@ const PricingSection = ({
                 plans={plansReady ? plans : []}
                 onUpgrade={(plan) => {
                     // Aceptó la oferta del plan siguiente: cuenta como clic en ese plan
-                    try { httpService.postData('metrics/plan-click', { planId: plan.id }); } catch {}
+                    recordPlan(plan, 'upgrade');
                     setSelectedPlan(plan);
                 }}
                 onSelect={(method) => {

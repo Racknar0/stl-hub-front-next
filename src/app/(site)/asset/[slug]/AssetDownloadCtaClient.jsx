@@ -7,6 +7,9 @@ import useStore from '../../../../store/useStore';
 import HttpService from '../../../../services/HttpService';
 import styles from './AssetSeoBackground.module.css';
 import { sendGTMEvent } from '@next/third-parties/google';
+import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
+import useModelView from '@/hooks/useModelView';
+import { useNSFW } from '@/hooks/useNSFW';
 import { usePromo } from '../../../../hooks/usePromo';
 import usePremiumDownloadLock from '../../../../hooks/usePremiumDownloadLock';
 import DownloadLimitModal from '../../../../components/common/DownloadLimitModal/DownloadLimitModal';
@@ -16,8 +19,11 @@ import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '.
 // Espera tras una descarga correcta antes de pedir la opinión (el usuario suele estar en la pestaña de MEGA)
 const REVIEW_PROMPT_DELAY_MS = 4000;
 
-export default function AssetDownloadCtaClient({ assetId, isPremium = false, isEn = false }) {
+export default function AssetDownloadCtaClient({ assetId, isPremium = false, isEn = false, isAdult = false }) {
   const token = useStore((s) => s.token);
+  const { isConfirmed } = useNSFW();
+  useModelView(isAdult && (!token || !isConfirmed) ? null : assetId, 'detail');
+  const signal = (name, reason) => trackCommerce(name, { assetId: Number(assetId), surface: 'detail', reason });
   const router = useRouter();
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
@@ -70,6 +76,8 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
 
   const handleDownload = async () => {
     if (!assetId || downloading) return;
+    const access = isPremium && !promo.active ? 'premium' : 'free';
+    signal('download_click', access);
 
     sendGTMEvent({ event: 'download_started',
       asset_id: assetId,
@@ -77,6 +85,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
     });
 
     if (!token) {
+      signal('login_required', access);
       setModalKind('not-auth');
       setModalNextReset(null);
       setModalOpen(true);
@@ -87,14 +96,17 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
     const tmpWin = openWindowSafely();
 
     try {
-      const r = await http.postData(`/assets/${assetId}/request-download`, {});
+      const r = await http.postData(`/assets/${assetId}/request-download`, getCommerceContext());
       const link = r?.data?.link;
 
       if (link) {
         if (tmpWin) {
           tmpWin.location = link;
-        } else {
-          window.open(link, '_blank');
+        } else if (!window.open(link, '_blank')) {
+          signal('download_error', 'window_blocked');
+          setModalKind('error');
+          setModalOpen(true);
+          return;
         }
         scheduleReviewPrompt();
         return;
@@ -103,6 +115,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       if (tmpWin) {
         try { tmpWin.close(); } catch {}
       }
+      signal('download_error', 'missing_link');
       setModalKind('error');
       setModalOpen(true);
     } catch (err) {
@@ -114,6 +127,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       const code = err?.response?.data?.code;
 
       if (status === 401 || code === 'ANONYMOUS_BLOCKED') {
+        signal('login_required', access);
         setModalKind('not-auth');
         setModalNextReset(null);
         setModalOpen(true);
@@ -121,6 +135,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       }
 
       if (status === 403 && (code === 'NO_SUB' || code === 'EXPIRED')) {
+        signal('premium_blocked', code === 'NO_SUB' ? 'no_sub' : 'expired');
         setModalKind(code === 'NO_SUB' ? 'no-sub' : 'expired');
         setModalNextReset(null);
         setModalOpen(true);
@@ -131,6 +146,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         const nextReset = err?.response?.data?.nextReset;
         const isSubscribed = err?.response?.data?.isSubscribed;
         const limitVal = err?.response?.data?.limit || (isSubscribed ? 500 : 50);
+        signal('download_error', isSubscribed ? 'limit_premium' : 'limit_free');
 
         setModalKind(isSubscribed ? 'limit-premium' : 'limit-free');
         setModalNextReset(nextReset);
@@ -139,6 +155,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         return;
       }
 
+      signal('download_error', 'request_failed');
       setModalKind('error');
       setModalOpen(true);
     } finally {
@@ -172,6 +189,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       </div>
 
       <DownloadLimitModal
+        assetId={assetId}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         kind={modalKind}

@@ -1,8 +1,9 @@
 import React from 'react';
 import { PayPalButtons, PayPalScriptProvider } from '@paypal/react-paypal-js';
 import HttpService from '@/services/HttpService';
-import { getTrackingFromMiddlewareCookie, getVisitIdentityFromMiddlewareCookie } from '../../../helpers/attributionCookie';
-import { trackPaymentAttemptEvent } from '@/helpers/paymentAttempt';
+import { paymentContext, trackPaymentAttemptEvent } from '@/helpers/paymentAttempt';
+import { rememberPurchase } from '@/helpers/purchaseReceipt.mjs';
+import { sendGTMEvent } from '@next/third-parties/google';
 
 const PayButton = ({
     plan,
@@ -36,14 +37,10 @@ const PayButton = ({
                 }}
                 createOrder={async () => {
                     // Llamar a tu backend para crear la orden
-                    const tracking = getTrackingFromMiddlewareCookie('last');
-                    const { anonId, sessionId } = getVisitIdentityFromMiddlewareCookie();
                     const response = await httpService.postData('payments/paypal/order', {
                         planId : plan.id,
                         userId,
-                        tracking,
-                        anonId,
-                        sessionId,
+                        ...paymentContext(),
                         attemptId: attemptIdRef.current,
                     });
                     const { id, attemptId: serverAttemptId } = await response.data; // Aca se extrae el id
@@ -54,18 +51,14 @@ const PayButton = ({
                     trackPaymentAttemptEvent(attemptIdRef.current, 'paypal_approved', {
                         data: { orderID: data?.orderID || null },
                     });
-                    const tracking = getTrackingFromMiddlewareCookie('last');
-                    const { anonId, sessionId } = getVisitIdentityFromMiddlewareCookie();
                     const response = await httpService.postData('payments/paypal/capture', {
                         orderID: data.orderID,
                         planId: plan.id,
                         userId: userId,
-                        tracking,
-                        anonId,
-                        sessionId,
+                        ...paymentContext(),
                     });
-                    console.log('onApprove response', response);
                     if (response.data?.success) {
+                        rememberPurchase(response.data, sendGTMEvent);
                         // Redirigir a la nueva vista de éxito con el valor real
                         const amt = response.data.amount || plan.total;
                         const cur = response.data.currency || 'USD';

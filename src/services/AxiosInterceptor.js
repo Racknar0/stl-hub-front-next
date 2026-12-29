@@ -32,6 +32,7 @@ axiosInstance.interceptors.request.use(
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error.config?.silent) return Promise.reject(error);
     if (error.response?.status === 401) {
       try { useStore.getState().logout(); } catch {}
     }

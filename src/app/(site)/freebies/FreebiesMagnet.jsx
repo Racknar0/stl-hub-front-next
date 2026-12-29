@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { modelCardProps } from '@/hooks/useModelView';
 import useStore from '@/store/useStore';
 import HttpService from '@/services/HttpService';
 import CardImageSlider from '@/components/common/CardImageSlider/CardImageSlider';
@@ -286,14 +287,14 @@ const FreebiesMagnet = () => {
                 {!rollError && reviewRequired && rollsLeft > 0 && <span className="core-note">{t.unlockHint}</span>}
               </div>
 
-              {cards.map(({ key, asset }) => (
+              {cards.map(({ key, asset }, index) => (
                 <div
                   className="magnet-card"
                   key={key}
                   ref={(el) => setCardEl(key, el)}
                 >
                   {asset ? (
-                    <button type="button" className="magnet-card__body" onClick={() => setModalAsset(asset)}>
+                    <button type="button" className="magnet-card__body" {...modelCardProps(asset.id, 'freebies', index + 1)} onClick={() => setModalAsset(asset)}>
                       <span className="magnet-card__image">
                         <CardImageSlider
                           images={asset.images}

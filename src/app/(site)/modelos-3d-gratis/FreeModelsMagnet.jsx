@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import Link from 'next/link';
+import { modelCardProps } from '@/hooks/useModelView';
 import CardImageSlider from '@/components/common/CardImageSlider/CardImageSlider';
 import { isAssetNSFW } from '@/helpers/nsfwHelper';
 import useMagnet from '../freebies/useMagnet';
@@ -57,10 +58,11 @@ export default function FreeModelsMagnet({ items, isEn, loggedIn, ctaHref, onOpe
             <span className="core-note">{loggedIn ? t.userNote : t.guestNote}</span>
           </div>
 
-          {cards.map(({ key, asset }) => (
+          {cards.map(({ key, asset }, index) => (
             <div className="magnet-card" key={key} ref={(el) => setCardEl(key, el)}>
               <Link
                 href={asset.detailUrl}
+                {...modelCardProps(asset.id, 'free_models', index + 1)}
                 prefetch={false}
                 className="magnet-card__body"
                 onClick={(event) => handleClick(event, asset)}

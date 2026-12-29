@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { modelCardProps } from '@/hooks/useModelView';
 import CardImageSlider from '../../../components/common/CardImageSlider/CardImageSlider';
 import AssetModal from '../../../components/common/AssetModal/AssetModal';
 import { isAssetNSFW } from '../../../helpers/nsfwHelper';
@@ -214,9 +215,10 @@ export default function FreeModelsClient({ initialItems = [], totalCount = 100, 
       {/* Grid de 33 modelos */}
       {!magnet && <section className="grid-container">
         <div className="results-grid">
-          {visible.map((it) => (
+          {visible.map((it, index) => (
             <article
               key={it.id}
+              {...modelCardProps(it.id, 'free_models', index + 1)}
               className="fcard"
               onClick={() => handleOpenAsset(it)}
             >

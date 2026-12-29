@@ -9,6 +9,9 @@ import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
 import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
 import { useGoogleLogin } from '@react-oauth/google';
+import { getTrackingFromMiddlewareCookie } from '@/helpers/attributionCookie';
+import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
+import { sendGTMEvent } from '@next/third-parties/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 
 const Login = () => {
@@ -109,7 +112,11 @@ const Login = () => {
         onSuccess: async (tokenResponse) => {
             setLoading(true);
             try {
+                const eventId = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
                 const response = await httpService.postData('/auth/google', {
+                    ...getCommerceContext(),
+                    tracking: getTrackingFromMiddlewareCookie('first'),
+                    eventId,
                     token: tokenResponse.access_token,
                     language: isEn ? 'en' : 'es'
                 });
@@ -123,6 +130,11 @@ const Login = () => {
                     } catch (e) {}
 
                     if (response.data.isNewUser) {
+                        trackCommerce('registration_completed', { surface: 'login', reason: 'google' });
+                        try {
+                            sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
+                            sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });
+                        } catch {}
                         setShowWelcome(true);
                         return;
                     }

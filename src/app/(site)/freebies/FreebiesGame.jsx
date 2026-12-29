@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { modelCardProps } from '@/hooks/useModelView';
 import useStore from '@/store/useStore';
 import HttpService from '@/services/HttpService';
 import CardImageSlider from '@/components/common/CardImageSlider/CardImageSlider';
@@ -394,8 +395,8 @@ const FreebiesGame = () => {
                     <span className="layer-badge">{layerData.length} assets</span>
                   </div>
                   <div className="freebies-grid">
-                    {layerData.map((it) => (
-                      <article className="card-item" key={it.id} onClick={() => handleOpenAsset(it)}>
+                    {layerData.map((it, index) => (
+                      <article className="card-item" key={it.id} {...modelCardProps(it.id, 'freebies', index + 1)} onClick={() => handleOpenAsset(it)}>
                         <div className="thumb">
                           <CardImageSlider
                             images={it.images}

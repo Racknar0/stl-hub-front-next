@@ -8,7 +8,7 @@ import { PromoProvider } from '@/hooks/usePromo';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import ClientTracker from '../../components/common/ClientTracker/ClientTracker';
 
-const generateId = () => Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+import { getCommerceContext } from '@/helpers/commerce';
 
 export default function SiteLayoutClient({ children }) {
   const pathname = usePathname();
@@ -30,17 +30,8 @@ export default function SiteLayoutClient({ children }) {
 
     const recordVisit = async () => {
       try {
-        let visitorId = localStorage.getItem('__stl_vid');
-        if (!visitorId) {
-          visitorId = generateId();
-          localStorage.setItem('__stl_vid', visitorId);
-        }
-
-        let sessionId = sessionStorage.getItem('__stl_sid');
-        if (!sessionId) {
-          sessionId = generateId();
-          sessionStorage.setItem('__stl_sid', sessionId);
-        }
+        const { anonId: visitorId, sessionId } = getCommerceContext();
+        if (!visitorId || !sessionId) return;
 
         const http = new HttpService();
         await http.postData('/track/site-visit', { 

@@ -11,6 +11,8 @@ import Button from '../../../components/layout/Buttons/Button';
 import { useI18n } from '../../../i18n';
 import useStore from '../../../store/useStore';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
+import { modelCardProps } from '@/hooks/useModelView';
+import { getCommerceContext } from '@/helpers/commerce';
 const token_selector = (s) => s.token;
 // Importamos el estilo del loader global para reutilizar el mismo spinner inline
 import '../../../components/common/GlobalLoader/GlobalLoader.scss';
@@ -327,7 +329,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
         return;
       }
 
-      const res = await axios.post('/metrics/search', { query, resultCount, isAiSearch: !!isAiSearch });
+      const res = await axios.post('/metrics/search', { ...getCommerceContext(), query, resultCount, isAiSearch: !!isAiSearch });
       const id = Number(res?.data?.id);
       if (Number.isFinite(id) && id > 0) {
         searchEventIdRef.current = id;
@@ -336,7 +338,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     } catch {
       // best-effort
     }
-  }, [params?.q, searchEventKey]);
+  }, [params?.q, searchEventKey, isAiSearch]);
 
   const trackClick = useCallback(async (assetId) => {
     try {
@@ -449,7 +451,9 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
         aiFallback: !!initialAiFallback,
       };
 
-      if (initialTotal > 0) void trackSearchIfNeeded(initialTotal);
+      // Cero también es una señal de demanda. Si SSR no entregó elementos,
+      // se registra el resultado del reintento con la sesión del cliente.
+      void trackSearchIfNeeded(initialTotal ?? ssrItemsRef.current.length);
       return;
     }
 
@@ -769,9 +773,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const hasRenderableVirtualRows = virtualRows.some((row) => (row.index * columns) < items.length);
   const canVirtualize = !!scrollElement && hasRenderableVirtualRows && totalVirtualHeight > 0;
 
-  const renderResultCard = (it) => (
+  const renderResultCard = (it, index, suggestion = false) => (
     <article
       key={it.id}
+      {...modelCardProps(it.id, params.q ? 'search' : 'catalog', (suggestion ? 0 : page * PAGE_SIZE) + index + 1, suggestion ? 'suggestion' : undefined)}
       className="fcard"
       onClick={() => {
         void trackClick(it.id);
@@ -972,14 +977,14 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
                       marginBottom: `${GRID_GAP_PX}px`
                     }}
                   >
-                    {rowItems.map((it) => renderResultCard(it))}
+                    {rowItems.map((it, index) => renderResultCard(it, rowStart + index))}
                   </div>
                 );
               })}
             </div>
           ) : (
             <div className="results-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-              {items.map((it) => renderResultCard(it))}
+              {items.map((it, index) => renderResultCard(it, index))}
             </div>
           )}
         </div>
@@ -1001,7 +1006,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
                 : 'Nuestra IA encontró estos modelos relacionados que te pueden gustar'}
             </p>
             <div className="results-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-              {suggestions.map((it) => renderResultCard(it))}
+              {suggestions.map((it, index) => renderResultCard(it, index, true))}
             </div>
           </div>
         )}

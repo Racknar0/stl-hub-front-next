@@ -10,12 +10,15 @@ import 'swiper/css/zoom';
 import { Dialog, IconButton, Box } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import { trackCommerce } from '@/helpers/commerce';
+import { trackSlide } from '@/hooks/useModelView';
 
-export default function ImageLightbox({ images, alt }) {
+export default function ImageLightbox({ images, alt, assetId }) {
   const [fullOpen, setFullOpen] = useState(false);
   const [initialSlide, setInitialSlide] = useState(0);
 
   const openFull = (idx) => {
+    trackCommerce('gallery_interaction', { assetId: Number(assetId), surface: 'detail', reason: 'fullscreen', position: idx + 1 });
     setInitialSlide(idx);
     setFullOpen(true);
   };
@@ -139,6 +142,7 @@ export default function ImageLightbox({ images, alt }) {
               loop
               zoom={{ maxRatio: 3 }}
               initialSlide={initialSlide}
+              onRealIndexChange={(swiper) => trackSlide(assetId, 'detail', swiper)}
             >
               {images.map((src, idx) => (
                 <SwiperSlide key={`full-${idx}`}>

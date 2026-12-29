@@ -16,8 +16,9 @@ import '../../common/GlobalLoader/GlobalLoader.scss';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 import { isAssetNSFW } from '../../../helpers/nsfwHelper';
 import useStore from '../../../store/useStore';
+import { modelCardProps } from '@/hooks/useModelView';
 
-const SectionRow = ({ title, subtitle, linkLabel, linkHref, items = [], onItemClick, loading = false, variantClass = '', priority = false, isEn: isEnProp }) => {
+const SectionRow = ({ title, subtitle, linkLabel, linkHref, items = [], onItemClick, loading = false, variantClass = '', priority = false, isEn: isEnProp, relatedBy }) => {
   const resolvedLanguage = useResolvedLanguage();
   const isEn = isEnProp !== undefined ? isEnProp : resolvedLanguage === 'en';
   const { t } = useI18n(isEn ? 'en' : 'es');
@@ -127,6 +128,7 @@ const SectionRow = ({ title, subtitle, linkLabel, linkHref, items = [], onItemCl
                       onClick intercepta el click del usuario para abrir el modal sin navegar. */}
                   <Link
                     href={cardHref}
+                    {...modelCardProps(it.id, relatedBy ? 'related' : 'home', index + 1, relatedBy)}
                     className="card-item"
                     onClick={(e) => {
                       if (!it.slug) return;

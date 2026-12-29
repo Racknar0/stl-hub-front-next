@@ -6,6 +6,7 @@ import './FeatureSection.scss';
 // Reutilizamos el spinner del loader global (estilos)
 import '../../common/GlobalLoader/GlobalLoader.scss';
 import CardImageSlider from '../../common/CardImageSlider/CardImageSlider';
+import { modelCardProps } from '@/hooks/useModelView';
 import CardSkeleton from '../../common/CardSkeleton/CardSkeleton';
 // Slider
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -136,7 +137,7 @@ const FeatureSection = ({
                                   const uploadDate = formatUploadDate(rawDate);
                                   return (
                                       <SwiperSlide key={`${it.id}-${index}`}>
-                                          <article className="fcard" onClick={() => onItemClick?.(it)}>
+                                          <article className="fcard" {...modelCardProps(it.id, 'home', index + 1)} onClick={() => onItemClick?.(it)}>
                                               <div className="thumb">
                                                    <CardImageSlider
                                                        images={it.images}

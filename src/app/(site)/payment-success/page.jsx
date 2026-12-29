@@ -1,41 +1,17 @@
 'use client';
-import React, { Suspense, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useEffect } from 'react';
+import { sendPendingPurchase } from '@/helpers/purchaseReceipt.mjs';
 import Link from 'next/link';
 import { sendGTMEvent } from '@next/third-parties/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 
-// useSearchParams() necesita su propio Suspense (el layout ya no pone uno).
 export default function PaymentSuccessPage() {
-    return (
-        <Suspense fallback={null}>
-            <PaymentSuccessContent />
-        </Suspense>
-    );
-}
-
-function PaymentSuccessContent() {
     const resolvedLanguage = useResolvedLanguage();
-    const searchParams = useSearchParams();
     const isEn = resolvedLanguage === 'en';
 
     useEffect(() => {
-        const val = Number(searchParams.get('value')) || 0;
-        const cur = searchParams.get('currency') || 'USD';
-
-        // Extraer IDs reales de pago de la URL para deduplicación (MercadoPago / PayPal)
-        const realPaymentId = searchParams.get('payment_id') || searchParams.get('collection_id') || searchParams.get('token');
-        const transactionId = realPaymentId || `T_${Math.floor(Math.random() * 1000000)}`;
-
-        // Disparamos el evento de compra para Google Analytics y TikTok CAPI
-        sendGTMEvent({ 
-            event: 'purchase', 
-            transaction_id: transactionId, 
-            value: val,
-            currency: cur,
-            event_id: transactionId
-        });
-    }, [searchParams]);
+        sendPendingPurchase(sendGTMEvent);
+    }, []);
 
     return (
         <div style={{

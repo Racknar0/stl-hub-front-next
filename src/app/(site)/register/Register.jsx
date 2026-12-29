@@ -9,7 +9,8 @@ import useStore from '../../../store/useStore';
 import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
 import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
-import { getTrackingFromMiddlewareCookie, getVisitIdentityFromMiddlewareCookie } from '../../../helpers/attributionCookie';
+import { getTrackingFromMiddlewareCookie } from '../../../helpers/attributionCookie';
+import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { useGoogleLogin } from '@react-oauth/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
@@ -35,6 +36,12 @@ const Register = () => {
     const [error, setError] = useState('');
     const [welcome, setWelcome] = useState(null);
     const [showGoogleLogin, setShowGoogleLogin] = useState(true);
+    const startedMethods = useRef(new Set());
+    const startRegistration = (reason) => {
+        if (startedMethods.current.has(reason)) return;
+        startedMethods.current.add(reason);
+        trackCommerce('registration_started', { surface: 'register', reason });
+    };
 
     // Gift code
     const [giftCode, setGiftCode] = useState('');
@@ -187,6 +194,7 @@ const Register = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        startRegistration('email');
         setError('');
         if (!email || !password) {
             setError(
@@ -211,14 +219,12 @@ const Register = () => {
             // Generar eventId para deduplicación de TikTok
             const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
             const tracking = getTrackingFromMiddlewareCookie('first');
-            const { anonId, sessionId } = getVisitIdentityFromMiddlewareCookie();
             const data = {
+                ...getCommerceContext(),
                 email,
                 password,
                 language: isEn ? 'en' : 'es',
                 tracking,
-                anonId,
-                sessionId,
                 eventId,
                 giftCode: giftCode.trim() || undefined,
             };
@@ -233,6 +239,7 @@ const Register = () => {
                 const loginFn = useStore.getState().login;
                 const setLanguage = useStore.getState().setLanguage;
                 await loginFn(token);
+                trackCommerce('registration_completed', { surface: 'register', reason: 'email' });
 
                 try {
                     const profileRes = await httpService.getData('/me/profile');
@@ -241,8 +248,8 @@ const Register = () => {
                 } catch (e) {}
 
                 try {
-                    sendGTMEvent({ event: 'sign_up', method: 'email', email: email, event_id: eventId });
-                    sendGTMEvent({ event: 'CompleteRegistration', method: 'email', email: email, event_id: eventId });
+                    sendGTMEvent({ event: 'sign_up', method: 'email', event_id: eventId });
+                    sendGTMEvent({ event: 'CompleteRegistration', method: 'email', event_id: eventId });
                 } catch (e) {
                     console.error('GTM sign_up error', e);
                 }
@@ -271,6 +278,8 @@ const Register = () => {
                 // Generar eventId para deduplicación de TikTok
                 const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
                 const response = await httpService.postData('/auth/google', {
+                    ...getCommerceContext(),
+                    tracking: getTrackingFromMiddlewareCookie('first'),
                     token: tokenResponse.access_token,
                     language: isEn ? 'en' : 'es',
                     eventId,
@@ -289,10 +298,10 @@ const Register = () => {
 
                     // Disparar evento de GTM solo si es un usuario nuevo
                     if (response.data.isNewUser) {
+                        trackCommerce('registration_completed', { surface: 'register', reason: 'google' });
                         try {
-                            const userEmail = response.data.email || '';
-                            sendGTMEvent({ event: 'sign_up', method: 'google', email: userEmail, event_id: eventId });
-                            sendGTMEvent({ event: 'CompleteRegistration', method: 'google', email: userEmail, event_id: eventId });
+                            sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
+                            sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });
                         } catch (e) {
                             console.error('GTM sign_up error', e);
                         }
@@ -335,7 +344,7 @@ const Register = () => {
                                     <button
                                         type="button"
                                         className="login-social-btn"
-                                        onClick={() => handleGoogleLogin()}
+                                        onClick={() => { startRegistration('google'); handleGoogleLogin(); }}
                                     >
                                         <svg viewBox="0 0 48 48">
                                             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.7 17.74 9.5 24 9.5z"></path>
@@ -371,6 +380,7 @@ const Register = () => {
 
                             <form
                                 onSubmit={handleSubmit}
+                                onInput={() => startRegistration('email')}
                                 className="login-form"
                                 aria-label={
                                     isEn

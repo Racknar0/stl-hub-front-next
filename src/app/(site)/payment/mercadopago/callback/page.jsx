@@ -4,6 +4,8 @@ import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import HttpService from '@/services/HttpService';
 import { readMercadoPagoAttempt, trackPaymentAttemptEvent } from '@/helpers/paymentAttempt';
+import { rememberPurchase } from '@/helpers/purchaseReceipt.mjs';
+import { sendGTMEvent } from '@next/third-parties/google';
 
 const STATUS_TEXT = {
   success: {
@@ -87,6 +89,7 @@ function MercadoPagoCallbackContent() {
 
         const status = String(response?.data?.status || '').toUpperCase();
         if (status === 'COMPLETED') {
+          rememberPurchase(response.data, sendGTMEvent);
           setState('success');
           setMessage(isEn ? STATUS_TEXT.success.en : STATUS_TEXT.success.es);
           const amt = response?.data?.amount || 0;

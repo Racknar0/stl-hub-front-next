@@ -323,6 +323,7 @@ export default async function AssetPageContent({ slug, isEn }) {
                             )}
                         </div>
                         <AssetDownloadCtaClient
+                            isAdult={isAdult}
                             assetId={asset.id}
                             isPremium={!!asset.isPremium}
                             isEn={isEn}
@@ -401,7 +402,7 @@ export default async function AssetPageContent({ slug, isEn }) {
                                 {isEn ? `Image Gallery for ${displayTitle}` : `Galería de imágenes de ${displayTitle} para impresión 3D`}
                             </h2>
                             <div className={styles.gallery}>
-                                <ImageLightbox images={imgList} alt={asset.title || 'STL Model'} />
+                                <ImageLightbox assetId={asset.id} images={imgList} alt={asset.title || 'STL Model'} />
                             </div>
                         </section>
                     </div>

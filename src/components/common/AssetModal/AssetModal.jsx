@@ -23,6 +23,8 @@ import { useNSFW } from '../../../hooks/useNSFW';
 import { isAssetNSFW } from '../../../helpers/nsfwHelper';
 import { usePromo } from '../../../hooks/usePromo';
 import usePremiumDownloadLock from '../../../hooks/usePremiumDownloadLock';
+import { trackCommerce } from '@/helpers/commerce';
+import useModelView, { trackSlide } from '@/hooks/useModelView';
 
 export default function AssetModal({ open, onClose, asset, descriptionLimit = null, onPrev, onNext }) {
     const http = useMemo(() => new HttpService(), []);
@@ -95,6 +97,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
     const { isConfirmed, confirmAge } = useNSFW();
     const isAdult = useMemo(() => isAssetNSFW(data), [data]);
     const showNsfwGate = isAdult && !isConfirmed;
+    useModelView(open && !showNsfwGate && data?.id === asset?.id ? data?.id : null, 'modal');
 
     useEffect(() => {
         setData(asset);
@@ -580,7 +583,10 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                         {/* Botón pantalla completa */}
                                         {!showNsfwGate && (
                                             <IconButton
-                                                onClick={() => setFullOpen(true)}
+                                                onClick={() => {
+                                                    trackCommerce('gallery_interaction', { assetId: Number(data.id), surface: 'modal', reason: 'fullscreen' });
+                                                    setFullOpen(true);
+                                                }}
                                                 aria-label={isEn ? 'Fullscreen' : 'Pantalla completa'}
                                                 size="small"
                                                 sx={{ position: 'absolute', right: 8, bottom: 8, zIndex: 2, color: '#fff', backgroundColor: 'rgba(0,0,0,0.45)', '&:hover': { backgroundColor: 'rgba(0,0,0,0.65)' } }}
@@ -595,6 +601,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                             pagination
                                             loop={canSlideGallery}
                                             zoom={{ maxRatio: 3 }}
+                                            onRealIndexChange={(swiper) => trackSlide(data.id, 'modal', swiper)}
                                             onSwiper={(swiper) => {
                                                 mainSwiperRef.current = swiper;
                                             }}
@@ -697,6 +704,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                                 <Button
                                                     as="link"
                                                     href={isEn ? `/en/asset/${data.slug}` : `/asset/${data.slug}`}
+                                                    onClick={() => trackCommerce('model_click', { assetId: Number(data.id), surface: 'modal', reason: 'detail' })}
                                                     variant={data.isPremium ? 'purple' : 'cyan'}
                                                     className="btn-big"
                                                     icon={showPremiumLock ? <LockOutlined sx={{ fontSize: 17 }} /> : undefined}
@@ -798,7 +806,8 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                     '& .swiper-slide': { display: 'flex', alignItems: 'center', justifyContent: 'center' },
                                     '& img': { maxWidth: '100vw', maxHeight: '100vh', width: 'auto', height: 'auto', objectFit: 'contain', display: 'block', margin: '0 auto' }
                                 }}>
-                                    <Swiper modules={[Navigation, Pagination, Zoom]} navigation pagination loop={canSlideGallery} zoom={{ maxRatio: 3 }}>
+                                    <Swiper modules={[Navigation, Pagination, Zoom]} navigation pagination loop={canSlideGallery} zoom={{ maxRatio: 3 }}
+                                        onRealIndexChange={(swiper) => trackSlide(data.id, 'modal', swiper)}>
                                         {galleryImages.map((src, idx) => (
                                             <SwiperSlide key={`full-${idx}`}>
                                                 <div className="swiper-zoom-container">
