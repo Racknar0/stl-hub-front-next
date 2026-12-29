@@ -51,6 +51,7 @@ export default function BatchDataTable({
   handleOpenSimilar,
   handleOpenQrReview,
   handleRemoverFila,
+  onReviewCodex,
 }) {
   return (
     <TableContainer
@@ -152,6 +153,7 @@ export default function BatchDataTable({
                 onOpenSimilar={handleOpenSimilar}
                 onOpenQrReview={handleOpenQrReview}
                 onRemoverFila={handleRemoverFila}
+                onReviewCodex={onReviewCodex}
               />
             )
           })}

@@ -24,6 +24,7 @@ import BatchDataTable from './components/BatchDataTable'
 import BatchFooter from './components/BatchFooter'
 import ScpUploadDialog from './components/ScpUploadDialog'
 import SimilaritySidebar from './components/SimilaritySidebar'
+import CodexReview from './components/CodexReview'
 import QrReviewDialog from './components/QrReviewDialog'
 import QrReviewNavigation, { getQrReviewGroup } from './components/QrReviewNavigation'
 import BrushPanel from './components/BrushPanel'
@@ -264,6 +265,10 @@ export default function BatchTable() {
   const [watchBatchRun, setWatchBatchRun] = useState({ active: false, trackedIds: [], sawInFlight: false })
   const [distributionAccountIds, setDistributionAccountIds] = useState([])
   const [reviewMode, setReviewMode] = useState(false)
+  const [codexOpen, setCodexOpen] = useState(false)
+  const [codexTrash, setCodexTrash] = useState([])
+  const [codexHistory, setCodexHistory] = useState([])
+  const codexRevision = useRef(0)
   const [useTelegramSource, setUseTelegramSource] = useState(false)
   const [semanticSort, setSemanticSort] = useState(true)
   const [summaryFilter, setSummaryFilter] = useState('all')
@@ -513,6 +518,7 @@ export default function BatchTable() {
   }, [])
 
   const isRowReadyForQueue = useCallback((row) => {
+    if (['review', 'discard'].includes(row.codex?.state)) return false
     const accountId = Number(row?.cuenta || 0)
     return Number.isFinite(accountId) && accountId > 0 && hasRowCategories(row) && hasRowTags(row)
   }, [hasRowCategories, hasRowTags])
@@ -1216,6 +1222,7 @@ export default function BatchTable() {
       // Mensaje del worker: fase en curso ("Comprimiendo archivo final…") o motivo del error
       error: String(item.error || '').trim(),
       similarResults: item.similarResults ?? null,
+      codex: item.codex ?? null,
       qrReview: item.qrReview ?? null,
     }
   }
@@ -1223,13 +1230,17 @@ export default function BatchTable() {
   const fetchQueue = async ({ forceBackendDraft = false } = {}) => {
      try {
        const qrSequenceAtRequest = qrUpdateSequenceRef.current
+       const revision = codexRevision.current
        const res = await http.getData('/batch-imports')
+       if (revision !== codexRevision.current) return
        if (res.data?.success && res.data?.items) {
+          setCodexHistory(res.data.codexHistory || [])
+          setCodexTrash(res.data.items.filter(item => item.codex?.state === 'discard').map(mapBackendItemToRow))
           // Filter out any items that were optimistically deleted or successfully confirmed deleted to prevent lag/cache reinsertions
           const pendingDeletes = optimisticDeletedIdsRef.current
           const confirmedDeletes = confirmedDeletedIdsRef.current
           const filteredItems = res.data.items.filter(item => 
-            !pendingDeletes.has(Number(item.id)) && 
+            item.codex?.state !== 'discard' && !pendingDeletes.has(Number(item.id)) &&
             !confirmedDeletes.has(Number(item.id))
           )
 
@@ -1264,6 +1275,7 @@ export default function BatchTable() {
                    ...existing,
                    error: String(item.error || '').trim(),
                    similarResults: item.similarResults ?? existing?.similarResults ?? null,
+                   codex: backendRow.codex,
                    imagenes: withoutExcludedImages(existing.imagenes, backendRow.qrReview?.excludedPaths),
                    qrReview: backendRow.qrReview ?? existing.qrReview ?? null,
                    categorias: localCats.length > 0 ? localCats : backendCats,
@@ -2841,6 +2853,21 @@ export default function BatchTable() {
 
 
 
+  const saveCodex = async (row, action) => {
+    const { data } = await http.postData('/batch-imports/items/' + row.id + '/codex', { action, version: row.codex.version })
+    if (!data?.codex) throw Error(data?.message || 'No se pudo guardar la decisión')
+    codexRevision.current++
+    const updated = { ...row, codex: data.codex }
+    setRows(prev => action === 'discard' ? prev.filter(r => r.id !== row.id)
+      : prev.some(r => r.id === row.id) ? prev.map(r => r.id === row.id ? { ...r, codex: data.codex } : r) : [updated, ...prev])
+    setCodexTrash(prev => action === 'discard' ? [updated, ...prev] : prev.filter(r => r.id !== row.id))
+    return updated
+  }
+  const doubts = rows.filter(r => r.estado === 'borrador' && r.codex?.state === 'review').length
+  const codexButton = (
+    <Button data-qr-control size="small" variant="outlined" color={doubts ? 'warning' : 'info'}
+      onClick={() => setCodexOpen(true)}>Revisión de Codex · Dudosos ({doubts})</Button>
+  )
   const content = (
     <Box
       sx={{
@@ -2850,6 +2877,9 @@ export default function BatchTable() {
         transition: 'padding 180ms ease'
       }}
     >
+      {!reviewMode && <Box sx={{ mb: 1 }}>{codexButton}</Box>}
+      {codexOpen && <CodexReview initialId={codexOpen} rows={rows} trash={codexTrash} history={codexHistory} url={makeUploadsUrl}
+        onSave={saveCodex} onClose={() => { setCodexOpen(false); void fetchQueue() }} />}
       {/* Floating Exit Button for reviewMode */}
       {reviewMode && (
         <Tooltip title="Salir de Modo Revisión">
@@ -3005,6 +3035,7 @@ export default function BatchTable() {
         handleOpenSimilar={handleOpenSimilar}
         handleOpenQrReview={setQrReviewRow}
         handleRemoverFila={handleRemoverFila}
+        onReviewCodex={setCodexOpen}
       />
 
       {/* ═══════════ PIE: TOTAL GB + BOTÓN SUBIR ═══════════ */}
@@ -3128,7 +3159,10 @@ export default function BatchTable() {
         onStartPrecalculate={handleStartPrecalculate}
         onStopPrecalculate={handleStopPrecalculate}
         qrNavigation={reviewMode && (
-          <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} batchPhotoRescan={batchPhotoRescan} />
+          <>
+            <QrReviewNavigation groups={qrGroups} text={qrText} onJump={jumpToQrGroup} batchPhotoRescan={batchPhotoRescan} />
+            {codexButton}
+          </>
         )}
       />
 

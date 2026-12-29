@@ -74,6 +74,7 @@ const BatchRow = React.memo(function BatchRow({
     onOpenSimilar = () => {},
     onOpenQrReview = () => {},
     onRemoverFila = () => {},
+    onReviewCodex,
     measureElement = null,
     virtualIndex = undefined,
 }) {
@@ -334,6 +335,10 @@ const BatchRow = React.memo(function BatchRow({
                         >
                             Similares
                         </Button>
+                        {row.codex?.state === 'review' && (
+                            <Button size="small" color="warning" variant="outlined" data-qr-control
+                                onClick={() => onReviewCodex(row.id)}>Dudoso</Button>
+                        )}
 
                         {qrStatusLabel && (
                             <Tooltip title={qrText.shortLabel + ' · ' + qrStatusLabel} placement="right">
@@ -1768,6 +1773,9 @@ const BatchRow = React.memo(function BatchRow({
                     <Box component="span" sx={{ fontSize: 18 }}>
                         ⏳
                     </Box>
+                )}
+                {row.codex?.state === 'review' && (
+                    <Button size="small" color="warning" variant="outlined" onClick={() => onReviewCodex(row.id)}>Dudoso</Button>
                 )}
                 {isOk && <CheckCircleOutlineIcon color="success" />}
                 {isError && (
