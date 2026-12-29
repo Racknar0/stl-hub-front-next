@@ -193,7 +193,7 @@ export default function BatchTable() {
       return {
         ...row,
         imagenes: withoutExcludedImages(row.imagenes, excludedPaths),
-        qrReview: { status, pending, corrected, pendingHandles, excludedPaths },
+        qrReview: { status, pending, corrected, pendingHandles, excludedPaths, codexPhoto: review.codexPhoto, cover: review.cover },
       }
     }))
     setRejectedQrReview((current) => current.flatMap((item) => {
@@ -267,6 +267,7 @@ export default function BatchTable() {
   const [reviewMode, setReviewMode] = useState(false)
   const [codexOpen, setCodexOpen] = useState(false)
   const [onlyDoubts, setOnlyDoubts] = useState(false)
+  const [onlyPhotos, setOnlyPhotos] = useState(false)
   const decisionPending = useRef(new Set())
   const nextDoubt = useRef(null)
   const [undoDecision, setUndoDecision] = useState(null)
@@ -552,6 +553,7 @@ export default function BatchTable() {
 
   const handleSummaryFilterChange = useCallback((nextFilter) => {
     setOnlyDoubts(false)
+    setOnlyPhotos(false)
     const normalized = String(nextFilter || 'all').toLowerCase()
     setSummaryFilter((prev) => (prev === normalized ? 'all' : normalized))
   }, [])
@@ -559,10 +561,11 @@ export default function BatchTable() {
   const reviewRows = useMemo(() => {
     return rows.filter((r) => {
       if (onlyDoubts) return r.estado === 'borrador' && r.codex?.state === 'review'
+      if (onlyPhotos) return r.estado === 'borrador' && r.qrReview?.codexPhoto && r.qrReview.pending > 0
       const st = String(r?.estado || '').toLowerCase()
       return st === 'borrador' || st === 'error'
     })
-  }, [rows, onlyDoubts])
+  }, [rows, onlyDoubts, onlyPhotos])
 
   const pendingBatchIds = useMemo(() => reviewRows
     .filter((row) => row.qrReview?.status === 'review' && row.qrReview.pending > 0)
@@ -595,7 +598,7 @@ export default function BatchTable() {
 
   const visibleRows = useMemo(() => {
     const base = reviewMode ? reviewRows : rows
-    const filtered = onlyDoubts ? reviewRows : base.filter((r) => matchesSummaryFilter(r, summaryFilter))
+    const filtered = onlyDoubts || onlyPhotos ? reviewRows : base.filter((r) => matchesSummaryFilter(r, summaryFilter))
 
     // 1. Group items by priority status
     const priorityGroups = [[], [], [], []]
@@ -651,7 +654,7 @@ export default function BatchTable() {
 
     // 3. Flatten sorted groups into a single array
     return sortedGroups.flat()
-  }, [reviewMode, reviewRows, rows, matchesSummaryFilter, summaryFilter, semanticSort, onlyDoubts])
+  }, [reviewMode, reviewRows, rows, matchesSummaryFilter, summaryFilter, semanticSort, onlyDoubts, onlyPhotos])
 
   const rowIndexById = useMemo(() => {
     const m = new Map()
@@ -1295,7 +1298,7 @@ export default function BatchTable() {
                    error: String(item.error || '').trim(),
                    similarResults: item.similarResults ?? existing?.similarResults ?? null,
                    codex: backendRow.codex,
-                   imagenes: withoutExcludedImages(existing.imagenes, backendRow.qrReview?.excludedPaths),
+                   imagenes: backendRow.qrReview?.cover ? backendRow.imagenes : withoutExcludedImages(existing.imagenes, backendRow.qrReview?.excludedPaths),
                    qrReview: backendRow.qrReview ?? existing.qrReview ?? null,
                    categorias: localCats.length > 0 ? localCats : backendCats,
                    tags: localTags.length > 0 ? localTags : backendTags,
@@ -2102,28 +2105,26 @@ export default function BatchTable() {
     }
   }, [http, brushCategories, brushTags, brushCatKeys, brushTagKeys])
 
-  const handleSetPrimaryImage = useCallback((rowId, imageIdx) => {
-    const targetImageIdx = Number(imageIdx)
-    if (!Number.isInteger(targetImageIdx)) return
-
-    setRows((prev) => {
-      if (!Array.isArray(prev)) return prev
-      return prev.map(row => {
-        if (Number(row?.id || 0) !== Number(rowId)) return row
-        const images = Array.isArray(row?.imagenes) ? row.imagenes : []
-        if (!images.length || targetImageIdx < 0 || targetImageIdx >= images.length || targetImageIdx === 0) return row
-
-        const nextImages = [...images]
-        const [selected] = nextImages.splice(targetImageIdx, 1)
-        nextImages.unshift(selected)
-
-        return {
-          ...row,
-          imagenes: nextImages,
-        }
-      })
-    })
-  }, [])
+  const coverSaving = useRef(new Set())
+  const handleSetPrimaryImage = useCallback(async (rowId, imageIdx) => {
+    const row = rowsRef.current.find(r => r.id === rowId)
+    const path = row?.imagenes?.[imageIdx]
+    if (!path || !imageIdx || coverSaving.current.has(rowId)) return
+    coverSaving.current.add(rowId)
+    try {
+      const { data } = await http.postData('/batch-imports/items/' + rowId + '/qr', { action: 'cover', path })
+      if (!data?.review) throw Error(data?.message || 'No se pudo guardar la portada')
+      codexRevision.current++
+      applyQrReviewChanges([{ itemId: rowId, review: data.review }])
+      setRows(prev => prev.map(r => r.id === rowId && r.imagenes.includes(path)
+        ? { ...r, imagenes: [path, ...r.imagenes.filter(p => p !== path)] } : r))
+      setToast({ open: true, msg: 'Portada guardada', type: 'success' })
+    } catch (e) {
+      setToast({ open: true, msg: e.response?.data?.message || e.message, type: 'error' })
+    } finally {
+      coverSaving.current.delete(rowId)
+    }
+  }, [http, applyQrReviewChanges])
 
   const excludeGalleryImage = useCallback(async (rowId, path) => {
     const response = await http.postData('/batch-imports/items/' + rowId + '/gallery-exclusions', { path })
@@ -2676,8 +2677,8 @@ export default function BatchTable() {
   }
 
   const handleProcessBatch = async () => {
-    if (onlyDoubts) {
-      setToast({ open: true, type: 'info', msg: 'Quita el filtro Dudosos para subir el lote.' })
+    if (onlyDoubts || onlyPhotos) {
+      setToast({ open: true, type: 'info', msg: 'Quita el filtro de revisión para subir el lote.' })
       return
     }
     if (isProcessing || isStoppingAll || isApprovingPendingBatch) return
@@ -2917,6 +2918,8 @@ export default function BatchTable() {
 
 
   const doubts = rows.filter(r => r.estado === 'borrador' && r.codex?.state === 'review').length
+  const checkedPhotos = rows.filter(r => r.estado === 'borrador' && r.qrReview?.codexPhoto)
+  const photoCount = checkedPhotos.filter(r => r.qrReview.pending > 0).length
   const codexButton = (
     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
       <Tooltip title={onlyDoubts ? 'Quitar filtro · Espacio conserva · F descarta · A/D navegan' : 'Mostrar solo los dudosos en la lista'}>
@@ -2927,9 +2930,25 @@ export default function BatchTable() {
             setSummaryFilter('all')
             setQrFocus(null)
             nextDoubt.current = onlyDoubts ? similaritySelectedId || 0 : 0
+            setOnlyPhotos(false)
             setOnlyDoubts(v => !v)
           }}>Dudosos {doubts}{onlyDoubts ? ' ×' : ''}</Button>
       </Tooltip>
+      {(checkedPhotos.length > 0 || onlyPhotos) && (
+        <Tooltip title={photoCount ? 'Fotos que Codex dejó para tu decisión. Pulsa el aviso QR de la fila.' : 'Fotos revisadas por Codex sin pendientes'}>
+          <Button size="small" aria-pressed={onlyPhotos} variant={onlyPhotos ? 'contained' : 'outlined'} color={photoCount ? 'warning' : 'success'}
+            sx={{ px: 0.5, minWidth: 0, height: 24, fontSize: 11, fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap' }}
+            onClick={e => {
+              e.currentTarget.blur()
+              if (!photoCount && !onlyPhotos) return
+              setSummaryFilter('all')
+              setQrFocus(null)
+              nextDoubt.current = 0
+              setOnlyDoubts(false)
+              setOnlyPhotos(v => !v)
+            }}>Fotos {photoCount || '✓'}{onlyPhotos ? ' ×' : ''}</Button>
+        </Tooltip>
+      )}
       {undoDecision && <Tooltip title="Deshacer última decisión (Ctrl+Z)">
         <IconButton aria-label="Deshacer" sx={{ width: 22, height: 22, color: '#a5d8ff', fontSize: 17 }}
           onClick={() => decideDoubt(null, 'review', true)}>↶</IconButton>
@@ -3077,6 +3096,7 @@ export default function BatchTable() {
         virtualItems={virtualItems}
         visibleEntries={visibleEntries}
         onlyDoubts={onlyDoubts}
+        onlyPhotos={onlyPhotos}
         visibleColumnCount={visibleColumnCount}
         categoriesCatalog={categoriesCatalog}
         tagsCatalog={tagsCatalog}

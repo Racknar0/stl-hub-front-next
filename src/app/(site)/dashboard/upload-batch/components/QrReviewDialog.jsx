@@ -212,6 +212,9 @@ export default function QrReviewDialog({
         {review?.status === 'error' && <Alert severity="error">{review.error || text.quickAnalysisError}</Alert>}
         {analysisInProgress && <Alert severity="info">{text.scanningPhotos}</Alert>}
         {editable && !pendingPhotos.length && <Alert severity="success" sx={{ mb: image ? 1.25 : 0 }}>{text.quickDone}</Alert>}
+        {pendingPhotos.length > 0 && review?.codexPhoto?.reason && (
+          <Typography variant="body2" sx={{ mb: 1, color: '#fbbf24' }}>Codex · {review.codexPhoto.reason}</Typography>
+        )}
         {editable && image && (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(245px, 285px)' }, gap: 2 }}>
             <Box sx={{ minWidth: 0, py: 1, px: 0.75, display: 'grid', placeItems: 'center', bgcolor: 'rgba(5,10,20,0.7)', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
