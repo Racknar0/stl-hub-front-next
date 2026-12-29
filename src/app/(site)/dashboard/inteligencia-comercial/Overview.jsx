@@ -38,7 +38,8 @@ function Kpi({ label, value, change, note, es, en }) {
     <small className={change > 0 ? 'ci-plus' : change < 0 ? 'ci-minus' : 'ci-muted'}>{note}</small></div>
 }
 
-function Trend({ data, en, days }) {
+function Trend({ data, en, range, period }) {
+  const { days } = range
   const {t, usd, num, when} = formats(en)
   const [unit, setUnit] = useState(days > 100 ? 'month' : days > 40 ? 'week' : 'day')
   const [metric, setMetric] = useState('grossUsd')
@@ -73,7 +74,12 @@ function Trend({ data, en, days }) {
         x:{ticks:{color:'#a6bace', maxTicksLimit:8, maxRotation:0},grid:{display:false}},
       },
     }}/></div>
-    <small className="ci-muted">{t('Comparado con los ','Compared with the prior ')}{days}{t(' días anteriores. Hoy sigue en curso.', ' days. Today is incomplete.')}</small>
+    <small className="ci-muted">
+      {period === 'all' ? t('Acumulado histórico.', 'All available history.')
+        : days === 1 ? t('Comparación con el día anterior completo.', 'Compared with the full previous day.')
+          : t('Comparación con los ', 'Compared with the previous ') + days + t(' días anteriores.', ' days.')}
+      {new Date(range.end) > new Date(range.now) && t(' Hoy sigue en curso.', ' Today is incomplete.')}
+    </small>
   </section>
 }
 
@@ -107,7 +113,7 @@ export function Summary({data,en,href,range,period}) {
         en="Share of new accounts that paid in the same period. If 5 out of 100 buy, conversion is 5%. Going from 5% to 7% is a gain of 2 percentage points (pp)." />
     </div>
     <div className="ci-hero">
-      <Trend data={data} en={en} days={range.days}/>
+      <Trend data={data} en={en} range={range} period={period}/>
       <section className="ci-panel ci-goal">
         <div className="ci-head"><h2>{t('Meta mensual','Monthly goal')} <Help label={t('Meta mensual','Monthly goal')}
           es="Mide la facturación bruta del mes actual frente a US$100, con cualquier filtro de fechas. Incluye compras únicas y renovaciones. La estimación de ventas restantes supone US$7 por pago."
@@ -254,11 +260,22 @@ export function Funnel({data, en, href}) {
 
 export function Profit({data,en,href}) {
   const {t,cop,pct,when} = formats(en)
-  const {totals,months} = data
+  const {totals, months, selected} = data
   return <div className="ci-stack">
+    {selected && !selected.fullMonths && <>
+      <section className="ci-panel ci-head">
+        <div><h2>{t('Ingresos del período', 'Revenue for selected dates')} <Help label={t('Ingresos del período', 'Revenue for selected dates')}
+          es="Suma los pagos completados entre las dos fechas seleccionadas. Los gastos se registran por mes. Para conocer el margen de un período elige meses completos ya cerrados."
+          en="Completed payments within the selected dates. Costs are monthly. Select complete, closed months for the period margin." /></h2>
+          <div className="ci-grand">{cop(selected.grossCop)} <small>COP · {selected.sales} {t('ventas','sales')}</small></div>
+        </div>
+        <span className="ci-muted">{t('Los gastos mensuales se muestran aparte.', 'Monthly expenses are shown separately.')}</span>
+      </section>
+      <h2>{t('Referencia mensual', 'Monthly reference')}</h2>
+    </>}
     <div className="ci-note"><Info fontSize="small"/>{t('Meses calendario que toca el período. El mes actual incluye ingresos hasta hoy y los gastos registrados para todo el mes. Importes en COP.', 'Calendar months touched by the period. The current month includes sales to date and recorded costs for the whole month. Amounts in COP.')}</div>
     <div className="ci-kpis">
-      <Kpi label={t('Ingresos','Revenue')} value={cop(totals.grossCop)} note={totals.sales + t(' ventas',' sales')}
+      <Kpi label={t('Ingresos de los meses','Monthly revenue')} value={cop(totals.grossCop)} note={totals.sales + t(' ventas',' sales')}
         es="Pagos completados durante los meses incluidos, expresados en pesos colombianos. Para los pagos en dólares se usa la conversión guardada con cada venta o la tasa de referencia si falta."
         en="Completed payments in the included months, in Colombian pesos. Dollar payments use each sale’s saved conversion or the reference rate when unavailable." />
       <Kpi label={t('Gastos registrados','Recorded costs')} value={totals.coveredMonths ? cop(totals.recordedCop) : '—'} note={totals.coveredMonths + ' / ' + months.length + t(' meses con datos',' months recorded')}

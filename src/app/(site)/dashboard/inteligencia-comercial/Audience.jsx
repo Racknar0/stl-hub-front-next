@@ -6,13 +6,17 @@ import Help from '@/components/dashboard/DashboardHelp'
 import './Audience.scss'
 
 const reelNotes = {
+  engaged: {
+    es: 'Sesiones con visita etiquetada y al menos una acción en ese reel durante el período. Cuenta pulsar Descargar, abrir la oferta Premium, elegir un plan o iniciar el pago. Una sesión suma una vez por reel. La misma persona puede tener varias sesiones.',
+    en: 'Tagged sessions with at least one action for the same reel in these dates. Actions include pressing Download, opening the Premium offer, selecting a plan or starting checkout. Each session counts once per reel. A person can have several sessions.',
+  },
   clicks: {
-    es: 'Veces que se abrió un enlace corto asignado a un reel. Se excluye la bio de Instagram porque su destino cambia.',
-    en: 'Times a short link assigned to a reel was opened. Instagram bio clicks are excluded because the destination changes.',
+    es: 'Solicitudes al enlace corto del reel. Se filtran robots conocidos, pero pueden quedar revisiones automáticas. Se excluye la bio variable de Instagram.',
+    en: 'Requests for a reel’s short link can come from people or automated checks. Rotating Instagram bio links are excluded.',
   },
   visits: {
-    es: 'Llegadas a la tienda con una campaña de reel registrada. Una persona puede generar varias visitas y un clic puede quedar sin visita.',
-    en: 'Store visits recorded with a reel campaign. One person can visit several times, and a click may never lead to a recorded visit.',
+    es: 'La tienda registra la etiqueta del reel al cargar la página. Puedes volver a la página o compartir la dirección final sin pasar de nuevo por el enlace corto. Por eso puede haber más visitas que accesos.',
+    en: 'The store records the reel tag when a page loads. Revisiting or sharing the destination URL can generate more tagged visits without using the short link again.',
   },
   registrations: {
     es: 'Cuentas creadas en estas fechas con el número del reel o su campaña guardados al registrarse.',
@@ -63,6 +67,7 @@ function formats(en) {
   })
   return {
     t, num: n => numeric.format(n), money: n => numeric.format(n) + ' COP',
+    timestamp: date => new Date(date).toLocaleString(locale, { timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short' }),
     day: date => dateFmt.format(new Date(date)), moment: date => timeFmt.format(new Date(date)),
     channel: key => key === 'other' ? t('Otra fuente', 'Other source') : key === 'direct' ? t('Directo', 'Direct') : key,
   }
@@ -80,17 +85,25 @@ function Empty({ children }) {
   return <div className="ci-empty">{children}</div>
 }
 
-function Reels({ data, fmt }) {
+function Reels({ data, fmt, range }) {
   const { t, num, money, day, channel } = fmt
-  const { totals, items } = data
+  const { totals, items, trackingSince } = data
+  const measured = trackingSince && new Date(trackingSince) < new Date(range.end)
+  const partial = measured && new Date(trackingSince) > new Date(range.start)
+  const sourceNames = { none: t('Sin dato', 'Unknown'), internal: t('La tienda', 'Store'), other: t('Otro sitio', 'Other site') }
+  const referrers = counts => Object.entries(counts || {}).sort((a, b) => b[1] - a[1])
+    .map(([name, n]) => (sourceNames[name] || name) + ' ' + num(n)).join(' · ')
+  const cell = (row, key) => key === 'cop' ? money(row.cop)
+    : key === 'engaged' && !measured ? '—' : num(row[key])
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState('visits')
+  const [sort, setSort] = useState(totals.payments ? 'payments' : totals.engaged ? 'engaged' : totals.registrations ? 'registrations' : 'visits')
   const [expanded, setExpanded] = useState(null)
   const [limit, setLimit] = useState(20)
   const columns = [
-    ['clicks', t('Clics', 'Clicks')], ['visits', t('Visitas', 'Visits')],
+    ['engaged', t('Con acción', 'With action')],
     ['registrations', t('Registros', 'Signups')], ['blocks', t('Bloqueos', 'Blocks')],
     ['payments', t('Ventas', 'Sales')], ['cop', t('Ingresos', 'Revenue')],
+    ['clicks', t('Accesos al enlace', 'Link requests')], ['visits', t('Visitas etiquetadas', 'Tagged visits')],
   ]
   const filtered = items.filter(row => ('#' + row.id + ' ' + (row.title || '')).toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => b[sort] - a[sort] || b.visits - a.visits || b.clicks - a.clicks)
@@ -98,28 +111,42 @@ function Reels({ data, fmt }) {
   const networks = new Map()
   for (const row of items) {
     for (const c of row.channels) {
-      const entry = networks.get(c.network) || { visits: 0, clicks: 0, payments: 0 }
-      for (const key of ['visits', 'clicks', 'payments']) entry[key] += c[key]
+      const entry = networks.get(c.network) || { visits: 0, clicks: 0, payments: 0, engaged: 0, referrers: {} }
+      for (const key of ['visits', 'clicks', 'payments', 'engaged']) entry[key] += c[key]
+      for (const [name, value] of Object.entries(c.referrers || {})) {
+        entry.referrers[name] = (entry.referrers[name] || 0) + value
+      }
       networks.set(c.network, entry)
     }
   }
   const ranked = [...networks].sort((a, b) => b[1].visits - a[1].visits || b[1].clicks - a[1].clicks)
   return <div className="ci-stack ci-audience">
     <Metrics items={[
-      [t('Clics por enlace de reel', 'Reel link clicks'), num(totals.clicks), reelNotes.clicks],
-      [t('Visitas etiquetadas', 'Tagged visits'), num(totals.visits), reelNotes.visits],
+      [t('Sesiones con acción', 'Sessions with action'), cell(totals, 'engaged'), reelNotes.engaged],
       [t('Registros', 'Signups'), num(totals.registrations), reelNotes.registrations],
+      [t('Bloqueos Premium', 'Premium blocks'), num(totals.blocks), reelNotes.blocks],
       [t('Ventas atribuidas', 'Attributed sales'), num(totals.payments), reelNotes.payments],
       [t('Ingreso bruto', 'Gross revenue'), money(totals.cop), reelNotes.cop],
     ]} />
-    {ranked.length > 0 && <section className="ci-panel">
+    {(!measured || partial) && <p className="ci-note">
+      {trackingSince ? t('Primer evento registrado el ', 'First recorded event on ') + fmt.timestamp(trackingSince) + ' · Bogotá. ' : ''}
+      {partial ? t('El conteo cubre solo parte del período.', 'Counts cover part of this period.') : t('Sin medición de acciones para estas fechas.', 'Session actions were not tracked for these dates.')}
+    </p>}
+    <section className="ci-panel">
       <div className="ci-head">
-        <h2>{t('Visitas por red', 'Visits by network')} <Help label={t('Visitas por red', 'Visits by network')}
-          es="Cada barra compara las visitas de una red con la que más visitas recibió. La cifra de ventas corresponde a los reels de esa red."
-          en="Each bar compares a network’s visits with the leading network. The sales count covers reels from that network." /></h2>
-        <span className="ci-muted">{t('Enlaces de reels', 'Reel links')}</span>
+        <h2>{t('Visitas por etiqueta de red', 'Visits by network tag')} <Help label={t('Visitas por etiqueta de red', 'Visits by network tag')}
+          es="La etiqueta indica para qué red se creó el enlace. Se conserva al copiarlo o compartirlo en otro sitio. Las barras comparan visitas registradas con cada etiqueta."
+          en="The tag identifies the intended network and stays with a shared link. Bars compare visits recorded for each tag." /></h2>
+        <div className="ca-totals">
+          <span>{t('Accesos al enlace corto', 'Short link requests')} <b>{num(totals.clicks)}</b> <Help label={t('Accesos al enlace corto', 'Short link requests')} {...reelNotes.clicks} /></span>
+          <span>{t('Visitas etiquetadas', 'Tagged visits')} <b>{num(totals.visits)}</b> <Help label={t('Visitas etiquetadas', 'Tagged visits')} {...reelNotes.visits} /></span>
+        </div>
       </div>
-      <div className="ca-networks">
+      <p className="ca-caution">{t(
+        'La etiqueta indica para qué red se creó el enlace. Los accesos y las visitas pueden incluir revisiones automáticas o repetidas. No equivalen a personas.',
+        'Tags identify the intended network. Requests and visits can include automated checks or repeated activity. These counts do not measure people.'
+      )}</p>
+      {ranked.length > 0 && <div className="ca-networks">
         {ranked.map(([name, counts]) => (
           <div key={name} className="ca-network">
             <span>{channel(name)}</span>
@@ -128,8 +155,31 @@ function Reels({ data, fmt }) {
             <small>{num(counts.payments)} {t('ventas', 'sales')}</small>
           </div>
         ))}
-      </div>
-    </section>}
+      </div>}
+      {ranked.length > 0 && <details className="ca-origins">
+        <summary>{t('Comparar etiquetas y páginas anteriores', 'Compare tags with referring sites')}</summary>
+        <p className="ci-muted">{t(
+          'El navegador puede omitir el origen o mostrar una redirección. Si ambas redes coinciden, todavía puede tratarse de una revisión automática.',
+          'Browsers may omit the previous page or report a redirect. Matching networks may still reflect an automated check.'
+        )}</p>
+        <div className="ci-table-wrap"><table className="ci-table">
+          <thead><tr>
+            <th scope="col">{t('Etiqueta', 'Tag')}</th>
+            <th scope="col">{t('Visitas', 'Visits')}</th>
+            <th scope="col">{t('Página anterior informada', 'Reported previous site')}</th>
+            <th scope="col">{t('Sesiones con acción', 'Sessions with action')} <Help label={t('Sesiones con acción', 'Sessions with action')} {...reelNotes.engaged} /></th>
+            <th scope="col">{t('Ventas', 'Sales')}</th>
+          </tr></thead>
+          <tbody>{ranked.map(([name, counts]) => <tr key={name}>
+            <th scope="row">{channel(name)}</th>
+            <td>{num(counts.visits)}</td>
+            <td>{referrers(counts.referrers) || '—'}</td>
+            <td>{cell(counts, 'engaged')}</td>
+            <td>{num(counts.payments)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>}
+    </section>
     <section className="ci-panel ci-stack">
       <div className="ci-head">
         <h2>{t('Rendimiento por reel', 'Performance by reel')} <Help label={t('Rendimiento por reel', 'Performance by reel')}
@@ -144,6 +194,10 @@ function Reels({ data, fmt }) {
           </select>
         </div>
       </div>
+      <p className="ci-note">{t(
+        'Abre un reel para comparar la etiqueta con la página anterior que informó el navegador. En YouTube Shorts, la URL de la descripción y los comentarios aparece como texto sin enlace.',
+        'Expand a reel to compare link tags with previous pages reported by browsers. YouTube Shorts URLs in descriptions and comments are plain text.'
+      )}</p>
       {!filtered.length ? <Empty>{search ? t('Ningún título coincide.', 'No titles match.')
         : t('No hay reels con publicaciones o actividad en estas fechas.', 'No reels published or active in these dates.')}</Empty>
         : <div className="ci-table-wrap">
@@ -168,17 +222,24 @@ function Reels({ data, fmt }) {
                     </button>
                   </td>
                   {columns.map(([key]) => <td key={key}>
-                    {key === 'cop' ? money(row.cop) : num(row[key])}
+                    {cell(row, key)}
                     {sort === key && <div className="ca-rail" aria-hidden><i style={{ width: row[key] / peak * 100 + '%' }} /></div>}
                   </td>)}
                 </tr>
                 {expanded === row.id && (!row.channels.length
-                  ? <tr><td colSpan={7}>{t('Sin actividad con red identificada.', 'No activity with a known network.')}</td></tr>
+                  ? <tr><td colSpan={columns.length + 1}>{t('Sin actividad con red identificada.', 'No activity with a known network.')}</td></tr>
                   : row.channels.map(c => <tr key={c.network} className="ca-subrow">
-                    <td>{channel(c.network)}</td>
-                    <td>{num(c.clicks)}</td><td>{num(c.visits)}</td><td>{num(c.registrations)}</td>
-                    <td title={t('El bloqueo se atribuye al reel completo.', 'Blocks are linked to the whole reel.')}>—</td>
-                    <td>{num(c.payments)}</td><td>{money(c.cop)}</td>
+                    <td>{channel(c.network)}
+                      {c.visits > 0 && <small className="ca-referrers">
+                        {t('Página anterior', 'Previous page')} <Help label={t('Página anterior', 'Previous page')}
+                          es="El navegador puede informar qué página abrió el destino, omitirla o indicar una redirección. Una coincidencia con la etiqueta tampoco confirma que haya una persona detrás."
+                          en="The browser can report the previous site, omit it or report a redirect. A matching tag and referrer still cannot establish that a person visited." />
+                        {' · '}{referrers(c.referrers)}
+                      </small>}
+                    </td>
+                    {columns.map(([key]) => key === 'blocks'
+                      ? <td key={key} title={t('El bloqueo se atribuye al reel completo.', 'Blocks are linked to the whole reel.')}>—</td>
+                      : <td key={key}>{cell(c, key)}</td>)}
                   </tr>))}
               </Fragment>
             ))}</tbody>
@@ -186,9 +247,9 @@ function Reels({ data, fmt }) {
         </div>}
       {limit < filtered.length && <button type="button" className="ci-btn" onClick={() => setLimit(n => n + 20)}>{t('Mostrar más', 'Show more')}</button>}
       <div className="ca-notes">
-        <p>{t('Los clics cuentan accesos al enlace corto. Una visita requiere que la tienda registre la campaña. Solo se atribuyen ventas con un reel identificado en el pago o su intento.', 'Clicks count short link opens. A visit requires a campaign recorded by the store. A sale needs a reel identified on its payment or attempt.')}</p>
+        <p>{t('Los accesos al enlace corto y las visitas etiquetadas se cuentan por separado. Una persona puede generar varias visitas. Solo se atribuyen ventas con un reel identificado en el pago o su intento.', 'Short link requests and tagged visits are counted separately. A person can generate multiple visits. A sale needs a reel identified on its payment or attempt.')}</p>
         <p>{t('Ventas sin reel identificado en el período', 'Sales without an identified reel this period')} · {num(totals.otherSales)}</p>
-        {totals.rotatingClicks > 0 && <p>{t('Clics excluidos de la bio de Instagram por cambio de destino', 'Instagram bio clicks excluded due to changing destinations')} · {num(totals.rotatingClicks)}</p>}
+        {totals.rotatingClicks > 0 && <p>{t('Accesos excluidos de la bio de Instagram por cambio de destino', 'Instagram bio requests excluded due to changing destinations')} · {num(totals.rotatingClicks)}</p>}
       </div>
     </section>
   </div>
@@ -329,7 +390,7 @@ function Buyers({ data, fmt }) {
   </div>
 }
 
-export default function Audience({ data, tab, en }) {
+export default function Audience({ data, tab, en, range }) {
   const fmt = formats(en)
-  return tab === 'reels' ? <Reels data={data} fmt={fmt} /> : <Buyers data={data} fmt={fmt} />
+  return tab === 'reels' ? <Reels data={data} fmt={fmt} range={range} /> : <Buyers data={data} fmt={fmt} />
 }

@@ -4,6 +4,7 @@ import React from 'react'
 import './PaymentAttempts.scss'
 import HttpService from '@/services/HttpService'
 import Help from '@/components/dashboard/DashboardHelp'
+import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import UserDetailModal from '../UserDetailModal/UserDetailModal'
 import {
   FUNNEL_LABELS,
@@ -16,12 +17,7 @@ import {
   reasonText,
 } from './paymentAttemptLabels'
 
-const RANGES = [
-  { days: 1, label: 'Hoy' },
-  { days: 7, label: '7 días' },
-  { days: 30, label: '30 días' },
-  { days: 90, label: '90 días' },
-]
+const RANGES = ['today', 'yesterday', '3', '7', '30', '90']
 const PROVIDERS = [
   { value: '', label: 'Todas' },
   { value: 'MERCADOPAGO', label: 'MercadoPago' },
@@ -59,16 +55,20 @@ const STATUS_HELP = {
   },
 }
 
-const ymd = (d) => {
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const timeZone = 'America/Bogota'
+const attemptDates = (period, dates) => {
+  if (dates?.period === period) return { from: dates.from, to: dates.to }
+  const today = Date.now() - 5 * 3600000
+  const ago = days => new Date(today - days * 86400000).toISOString().slice(0, 10)
+  if (period === 'yesterday') return { from: ago(1), to: ago(1) }
+  return { from: ago(period === 'today' ? 0 : Number(period) - 1), to: ago(0) }
 }
 
 const fmtDate = (iso) => {
   const d = new Date(iso)
-  return `${d.toLocaleDateString([], { day: '2-digit', month: 'short' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  return `${d.toLocaleDateString([], { day: '2-digit', month: 'short', timeZone })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone })}`
 }
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone })
 const fmtMoney = (amount, currency) => (amount ? `${currency || ''} ${Number(amount).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`.trim() : '—')
 const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0)
 
@@ -99,9 +99,16 @@ function buildAlerts(items) {
   return alerts
 }
 
-const PaymentAttempts = () => {
+const PaymentAttempts = ({ dates }) => {
   const http = React.useMemo(() => new HttpService(), [])
-  const [days, setDays] = React.useState(30)
+  const en = useResolvedLanguage() === 'en'
+  const [period, setPeriod] = React.useState(dates?.period || '30')
+  const periods = dates && !RANGES.includes(dates.period) ? [...RANGES, dates.period] : RANGES
+  const rangeLabel = key => ({
+    today: en ? 'Today' : 'Hoy', yesterday: en ? 'Yesterday' : 'Ayer',
+    custom: en ? 'Custom' : 'Rango', month: en ? 'This month' : 'Este mes', all: en ? 'All time' : 'Histórico',
+  })[key] || key + (en ? ' days' : ' días')
+  const request = React.useRef(null)
   const [provider, setProvider] = React.useState('')
   const [outcomeFilter, setOutcomeFilter] = React.useState('')
   const [loading, setLoading] = React.useState(false)
@@ -111,24 +118,30 @@ const PaymentAttempts = () => {
   const [selectedUserId, setSelectedUserId] = React.useState(null)
 
   const load = React.useCallback(async () => {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
     setLoading(true)
     setError(null)
+    setItems([])
+    setExpanded(null)
     try {
-      const to = new Date()
-      const from = new Date(to.getTime() - (days - 1) * 24 * 3600e3)
-      const qs = new URLSearchParams({ from: ymd(from), to: ymd(to), limit: '500' })
-      if (provider) qs.set('provider', provider)
-      const res = await http.getData(`/payments/attempts?${qs.toString()}`)
-      setItems(res?.data?.items || [])
+      const params = { ...attemptDates(period, dates), limit: 500, provider: provider || undefined }
+      const res = await http.getRaw('/payments/attempts', { params, signal: controller.signal })
+      if (!controller.signal.aborted) setItems(res?.data?.items || [])
     } catch (e) {
+      if (controller.signal.aborted) return
       console.error('PaymentAttempts fetch error', e)
       setError('No se pudieron cargar los intentos de pago.')
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }, [http, days, provider])
+  }, [http, period, dates, provider])
 
-  React.useEffect(() => { load() }, [load])
+  React.useEffect(() => {
+    load()
+    return () => request.current?.abort()
+  }, [load])
 
   const counts = React.useMemo(() => {
     const c = {}
@@ -166,9 +179,9 @@ const PaymentAttempts = () => {
           <p>Cada vez que alguien elige PayPal o MercadoPago: hasta dónde llegó y por qué no terminó.</p>
         </div>
         <div className="pa-controls">
-          <div className="pa-seg" role="group" aria-label="Rango">
-            {RANGES.map((r) => (
-              <button key={r.days} type="button" className={days === r.days ? 'is-active' : ''} onClick={() => setDays(r.days)}>{r.label}</button>
+          <div className="pa-seg" role="group" aria-label={en ? 'Date range' : 'Rango'} style={{ flexWrap: 'wrap' }}>
+            {periods.map((key) => (
+              <button key={key} type="button" aria-pressed={period === key} className={period === key ? 'is-active' : ''} onClick={() => setPeriod(key)}>{rangeLabel(key)}</button>
             ))}
           </div>
           <div className="pa-seg" role="group" aria-label="Pasarela">
@@ -181,6 +194,9 @@ const PaymentAttempts = () => {
       </header>
 
       {error && <div className="pa-alert bad">{error}</div>}
+      {total === 500 && <div className="pa-alert wait">{en
+        ? 'This report shows up to 500 recent attempts. Narrow the dates or choose a provider to check earlier attempts.'
+        : 'Este informe muestra los 500 intentos más recientes. Acorta el rango o elige una pasarela para consultar intentos anteriores.'}</div>}
 
       <div className="pa-kpis">
         {kpis.map((k) => (

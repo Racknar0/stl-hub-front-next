@@ -238,7 +238,7 @@
     .chart-loading, .chart-empty { height: 150px; }
   }
   .chart-block > .charts-controls { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
-  .chart-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .chart-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
   .chart-heading h4 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; color: #e2e8f0; }
   .chart-block--user-registrations .chart-heading { width: 100%; }
   .registration-view { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 2px; border: 1px solid #334155; border-radius: 6px; flex-shrink: 0; }
@@ -247,12 +247,14 @@
   .registration-view button:hover:not(:disabled) { color: #e2e8f0; }
   .registration-view button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
   .registration-view button:disabled { opacity: .45; cursor: help; }
-  .charts-controls-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .charts-controls-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
   .preset-btns { flex-wrap: wrap; gap: 2px; padding: 2px; }
   .preset-btn { font-size: 11px; padding: 4px 7px; }
   .preset-btn.active { background: #075985; color: #e0f2fe; }
-  .date-range-picker { gap: 5px; }
-  .date-input { width: 120px; padding: 4px 6px; font-size: 11px; }
+  .date-range-picker { gap: 5px; max-width: 100%; }
+  .date-input { width: 120px; min-width: 0; padding: 4px 6px; font-size: 11px; }
+  .date-input[aria-invalid='true'] { border-color: #ffada8; }
+  .date-input:focus-visible { outline: 2px solid #83dfef; outline-offset: 2px; }
   .chart-canvas-wrap { height: 280px; min-height: 280px; max-height: none; }
   .chart-loading, .chart-empty { height: 280px; }
   .chart-block--traffic-sources .chart-canvas-wrap { overflow-x: auto; }

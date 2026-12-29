@@ -18,6 +18,7 @@ import './TrafficCharts.scss'
 import Help from '@/components/dashboard/DashboardHelp'
 import Link from 'next/link'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
+import { dateWindow, validDates, FIRST_REPORT_DATE } from '@/helpers/reportDates.mjs'
 
 ChartJS.register(
   CategoryScale,
@@ -31,14 +32,7 @@ ChartJS.register(
   Legend
 )
 
-const CHART_TYPES = [
-  { value: 'traffic', label: 'Tráfico Diario' },
-  { value: 'top-pages', label: 'Páginas más visitadas' },
-  { value: 'visitors-vs-sessions', label: 'Visitantes vs Sesiones' },
-  { value: 'plan-clicks', label: 'Clicks en Elegir Plan' },
-]
-
-// Nombre legible de cada red de los enlaces cortos (tooltip de la gráfica de clics)
+// Etiquetas asociadas a los enlaces, independientes del origen real de cada acceso.
 const SHORT_LINK_SOURCES = {
   youtube_horizontal: 'Videos horizontales',
   facebook: 'Comentario de Facebook',
@@ -57,7 +51,7 @@ const CHART_TITLES = {
   'downloads-timeseries': 'Descargas y búsquedas',
   'plan-clicks': 'Interés en los planes',
   'freebie-rolls': 'Tiradas de freebies',
-  'short-link-clicks': 'Clics en enlaces cortos',
+  'short-link-clicks': 'Accesos al enlace corto',
   'sales-revenue': 'Ingresos por pasarela',
   'top-searches': 'Búsquedas más frecuentes',
   'top-downloads': 'Modelos más descargados',
@@ -65,106 +59,55 @@ const CHART_TITLES = {
   'top-pages': 'Páginas más visitadas',
 }
 
-function formatDateForInput(date) {
-  const offset = date.getTimezoneOffset()
-  const localDate = new Date(date.getTime() - (offset * 60 * 1000))
-  return localDate.toISOString().slice(0, 10)
+const ENGLISH_TITLES = {
+  traffic: 'Traffic over time', 'user-registrations': 'New sign-ups', 'traffic-sources': 'Traffic sources',
+  'downloads-timeseries': 'Downloads and searches', 'plan-clicks': 'Plan interest',
+  'freebie-rolls': 'Freebie rolls', 'short-link-clicks': 'Short link accesses',
+  'sales-revenue': 'Revenue by provider', 'top-searches': 'Most frequent searches',
+  'top-downloads': 'Most downloaded models', 'visitors-vs-sessions': 'Visitors and sessions',
+  'top-pages': 'Most viewed pages',
 }
 
-function daysAgo(n) {
-  return new Date(Date.now() - n * 24 * 60 * 60 * 1000)
+function chartWindow(period, utc, now = new Date()) {
+  // Los regalos se contabilizan por día UTC. dateWindow calcula días de Bogotá (UTC−5).
+  return dateWindow(period, utc ? new Date(+now + 5 * 3600000) : now)
 }
 
-function formatLabel(dateStr, granularity) {
-  if (!dateStr) return ''
-  if (granularity === 'hour') {
-    const parts = dateStr.split('T')
-    return parts[1] || dateStr.slice(11, 16) || dateStr
-  }
-  const d = new Date(dateStr + 'T00:00:00')
-  if (Number.isNaN(d.getTime())) return dateStr
-  const months = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
-  
-  if (granularity === 'month') {
-     return months[d.getMonth()]
-  }
-  if (granularity === 'week') {
-     return `Sem ${d.getDate()} ${months[d.getMonth()]}`
-  }
-  
-  return `${d.getDate()} ${months[d.getMonth()]}`
+function formatLabel(date, granularity) {
+  if (!date) return ''
+  if (granularity === 'hour') return date.slice(11, 16)
+  const [year, month, day] = date.split('-')
+  const name = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][Number(month) - 1]
+  if (granularity === 'month') return name + ' ' + year
+  return (granularity === 'week' ? 'Sem ' : '') + Number(day) + ' ' + name
 }
 
-function fillMissingBuckets(series, fromStr, toStr, granularity) {
-  if (!series) return [];
-  if (granularity === 'hour') return series;
+function bucketDate(date, granularity) {
+  if (granularity === 'month') return date.slice(0, 7) + '-01'
+  if (granularity !== 'week') return date
+  const day = new Date(date + 'T00:00:00Z')
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7)
+  return day.toISOString().slice(0, 10)
+}
 
-  const result = [];
-  let current = new Date(fromStr + 'T00:00:00');
-  const end = new Date(toStr + 'T00:00:00');
-  
-  // Alinear la fecha inicial al inicio de la semana o mes para que coincida con MySQL
-  if (granularity === 'week') {
-    const day = current.getDay();
-    const diff = current.getDate() - day + (day === 0 ? -6 : 1); // Lunes como inicio
-    current.setDate(diff);
-  } else if (granularity === 'month') {
-    current.setDate(1);
+// El servidor ya filtró en Bogotá. Avanzar las etiquetas en UTC evita aplicar
+// otra vez el huso del navegador. Solo se rellenan huecos dentro del rango.
+function calendarSeries({ series = [], granularity = 'day' }, from, to) {
+  if (granularity === 'hour') return series.filter(({ date }) => date.slice(0, 10) >= from && date.slice(0, 10) <= to)
+  const rows = new Map(series.map(row => [row.date, row]))
+  const cursor = new Date(bucketDate(from, granularity) + 'T00:00:00Z')
+  const end = Date.parse(to + 'T00:00:00Z')
+  const result = []
+  while (+cursor <= end) {
+    const date = cursor.toISOString().slice(0, 10)
+    result.push(rows.get(date) || {
+      date, pv: 0, sessions: 0, visitors: 0, count: 0, searchCount: 0,
+      total: 0, '1m': 0, '3m': 0, '6m': 0, '12m': 0,
+    })
+    if (granularity === 'month') cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+    else cursor.setUTCDate(cursor.getUTCDate() + (granularity === 'week' ? 7 : 1))
   }
-  
-  let limit = 0;
-  // Avanzamos hasta end + un pequeño margen proporcional para asegurar el último bucket
-  const finalBoundary = new Date(end.getTime());
-  if (granularity === 'day') {
-    finalBoundary.setDate(finalBoundary.getDate() + 2);
-  } else if (granularity === 'week') {
-    finalBoundary.setDate(finalBoundary.getDate() + 14); // 2 semanas
-  } else if (granularity === 'month') {
-    finalBoundary.setMonth(finalBoundary.getMonth() + 1); // 1 mes suele ser suficiente para padding
-  } else {
-    finalBoundary.setDate(finalBoundary.getDate() + 2);
-  }
-  
-  while (current <= finalBoundary && limit < 400) {
-    const y = current.getFullYear();
-    const m = String(current.getMonth() + 1).padStart(2, '0');
-    const d = String(current.getDate()).padStart(2, '0');
-    const dStr = `${y}-${m}-${d}`;
-    const existing = series.find(s => s.date === dStr);
-    
-    if (existing) {
-      result.push(existing);
-    } else {
-      result.push({ 
-        date: dStr, 
-        pv: 0, sessions: 0, visitors: 0,
-        total: 0, '1m': 0, '3m': 0, '6m': 0, '12m': 0,
-        count: 0, registrations: 0, searchCount: 0
-      });
-    }
-
-    if (granularity === 'day') {
-      current.setDate(current.getDate() + 1);
-    } else if (granularity === 'week') {
-      current.setDate(current.getDate() + 7);
-    } else if (granularity === 'month') {
-      current.setMonth(current.getMonth() + 1);
-    }
-    limit++;
-  }
-  
-  // Asegurarnos de que no falte ningún elemento extra devuelto por la BD
-  const mappedDates = new Set(result.map(r => r.date));
-  for (const s of series) {
-    if (!mappedDates.has(s.date)) {
-      result.push(s);
-    }
-  }
-  
-  // Ordenar de más antiguo a más reciente
-  result.sort((a, b) => a.date.localeCompare(b.date));
-
-  return result;
+  return result
 }
 
 const chartColors = {
@@ -193,36 +136,17 @@ const REGISTRATION_SOURCES = {
 
 function registrationSourceChart(payload, from, to, totalBuckets = []) {
   if (!Array.isArray(payload.sourceSeries) || !Array.isArray(payload.sourceTotals)) return null
-  const sourceByDate = new Map(payload.sourceSeries.map(row => [row.date, row]))
   const granularity = payload.granularity || 'day'
   const groupedPeriod = ['week', 'month'].includes(granularity)
-  const buckets = totalBuckets.length ? totalBuckets : (payload.series || [])
-  // Legacy totals include the whole first week/month. Use the same bucket
-  // boundaries so changing the view never loses registrations from that query.
-  const firstDay = groupedPeriod && buckets[0]?.date ? buckets[0].date : from
-  const first = new Date(`${firstDay}T00:00:00Z`)
-  const end = new Date(`${to}T00:00:00Z`)
-  const dailyRows = []
-  // Advance date labels in UTC without shifting their Bogotá calendar day.
-  for (let date = first, guard = 0; date <= end && guard < 10000; date = new Date(date.getTime() + 86400000), guard++) {
-    const key = date.toISOString().slice(0, 10)
-    const channels = sourceByDate.get(key)?.channels || {}
-    dailyRows.push({ date: key, channels: Object.fromEntries(Object.entries(channels).map(([source, count]) => [source, Math.max(0, Number(count) || 0)])) })
-  }
-  const bucketDate = date => {
-    if (granularity === 'month') return `${date.slice(0, 7)}-01`
-    const day = new Date(`${date}T00:00:00Z`)
-    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7)
-    return day.toISOString().slice(0, 10)
-  }
+  const dailyRows = payload.sourceSeries.filter(row => row.date >= from && row.date <= to)
   const groupedDays = new Map()
   if (groupedPeriod) for (const day of dailyRows) {
-    const key = bucketDate(day.date)
+    const key = bucketDate(day.date, granularity)
     const channels = groupedDays.get(key) || {}
-    for (const [source, count] of Object.entries(day.channels)) channels[source] = (channels[source] || 0) + count
+    for (const [source, count] of Object.entries(day.channels)) channels[source] = (channels[source] || 0) + Number(count)
     groupedDays.set(key, channels)
   }
-  const days = groupedPeriod ? buckets.map(bucket => ({ date: bucket.date, channels: groupedDays.get(bucket.date) || {} })) : dailyRows
+  const days = groupedPeriod ? totalBuckets.map(bucket => ({ date: bucket.date, channels: groupedDays.get(bucket.date) || {} })) : dailyRows
   const totals = new Map()
   for (const day of days) for (const [source, count] of Object.entries(day.channels)) totals.set(source, (totals.get(source) || 0) + count)
   const leading = [...totals].filter(([source, count]) => count > 0 && !['direct', 'unknown', 'other'].includes(source))
@@ -353,12 +277,12 @@ const CHART_DESCRIPTIONS = {
     en: 'Each roll is a chance to get a free model. One person can roll several times. Dates use UTC, five hours ahead of Bogotá. Resetting counters may shorten the history.',
   },
   'short-link-clicks': {
-    es: 'Clics registrados en enlaces cortos por día UTC, cinco horas por delante de Bogotá. Se filtran bots y vistas previas conocidos. El clic ocurre antes de que cargue la página de destino.',
-    en: 'Short link clicks per UTC day, five hours ahead of Bogotá. Known bots and previews are filtered. A click occurs before the destination page loads.',
+    es: 'Cuenta accesos al enlace corto por día de Bogotá, incluidos los automáticos. La etiqueta indica la red asignada al enlace. No confirma que alguien haya hecho clic dentro de esa red.',
+    en: 'Counts short link accesses by Bogotá day, including automated requests. The network is the label assigned to the link. It does not confirm a click on that platform.',
   },
   'sales-revenue': {
-    es: 'Suma en pesos colombianos de los pagos completados que devuelve el listado de cada período, separada por proveedor. El listado puede estar limitado. Para el total de ventas del período, consulta Resumen.',
-    en: 'Completed payments returned in each period’s list, grouped by provider in Colombian pesos. The list may be capped. Check Overview for the full period total.',
+    es: 'Suma todos los pagos completados del período por pasarela en pesos colombianos, antes de gastos y comisiones. Incluye los pagos que no caben en la lista de ventas recientes.',
+    en: 'All completed payments in this period, grouped by provider in Colombian pesos before expenses and fees. Includes payments beyond the recent sales list.',
   },
   'user-registrations': {
     es: 'Cuentas creadas en cada intervalo según la hora de Bogotá. Total muestra los registros y Por origen los separa por canal. Sin identificar significa que faltó información de procedencia.',
@@ -374,57 +298,50 @@ const CHART_DESCRIPTIONS = {
   },
 }
 
-// Map active preset to backend key
-const getPresetKey = (preset) => preset
 const FIFTEEN_DAY_CHARTS = new Set(['traffic', 'user-registrations', 'downloads-timeseries', 'plan-clicks', 'visitors-vs-sessions', 'freebie-rolls', 'short-link-clicks'])
-// Gráficas con fechas en UTC (el backend agrupa por día UTC)
-const UTC_DAY_CHARTS = new Set(['freebie-rolls', 'short-link-clicks'])
 
-// --- ChartContainer Component ---
-function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, renderChart, headerControls }) {
-  const inputDate = date => UTC_DAY_CHARTS.has(id) ? date.toISOString().slice(0, 10) : formatDateForInput(date)
-  const rangeOffset = days => ['freebie-rolls', 'short-link-clicks', 'user-registrations'].includes(id) ? Math.max(0, days - 1) : days
-  const [fromDate, setFromDate] = useState(() => inputDate(daysAgo(rangeOffset(FIFTEEN_DAY_CHARTS.has(id) ? 15 : 7))))
-  const [toDate, setToDate] = useState(() => inputDate(new Date()))
-  const [activePreset, setActivePreset] = useState(() => FIFTEEN_DAY_CHARTS.has(id) ? '15d' : '7d')
-  const [loading, setLoading] = useState(false)
-  const [data, setData] = useState(null)
-  const [expanded, setExpanded] = useState(false)
+function ChartContainer({ id, dates, expandable, fetchFn, renderChart, headerControls }) {
+  const utc = id === 'freebie-rolls'
   const en = useResolvedLanguage() === 'en'
-
-  const applyPreset = (preset) => {
-    const today = inputDate(new Date())
-    setActivePreset(preset)
-    setToDate(today)
-    if (preset === 'hoy') setFromDate(today)
-    else if (preset === '2d') setFromDate(inputDate(daysAgo(rangeOffset(2))))
-    else if (preset === '3d') setFromDate(inputDate(daysAgo(rangeOffset(3))))
-    else if (preset === '7d') setFromDate(inputDate(daysAgo(rangeOffset(7))))
-    else if (preset === '15d') setFromDate(inputDate(daysAgo(rangeOffset(15))))
-    else if (preset === '1m') setFromDate(inputDate(daysAgo(rangeOffset(30))))
-    else if (preset === '1y') setFromDate(inputDate(daysAgo(rangeOffset(365))))
-    else if (preset === 'all') setFromDate(inputDate(daysAgo(rangeOffset(3650))))
+  const title = (en ? ENGLISH_TITLES : CHART_TITLES)[id]
+  const today = chartWindow('today', utc).to
+  const [selection, setSelection] = useState(() => {
+    if (dates && (!utc || dates.period === 'custom')) return dates
+    return chartWindow(dates?.period || (FIFTEEN_DAY_CHARTS.has(id) ? '15' : '7'), utc)
+  })
+  const { from, to, period } = selection
+  const valid = validDates(from, to, today)
+  const [result, setResult] = useState(null)
+  const [expanded, setExpanded] = useState(false)
+  const loading = valid && result?.selection !== selection
+  const data = valid && !loading ? result?.data : null
+  const presets = [
+    ['today', en ? 'Today' : 'Hoy'], ['yesterday', en ? 'Yesterday' : 'Ayer'],
+    ['2', '2D'], ['3', '3D'], ['7', '7D'], ['15', '15D'], ['30', '1M'],
+    ['365', en ? '1Y' : '1A'], ['all', en ? 'All' : 'Todos'],
+  ]
+  if (dates && !presets.some(([key]) => key === dates.period)) {
+    const extra = { custom: en ? 'Selected dates' : 'Rango elegido', month: en ? 'This month' : 'Este mes', '90': '90D' }
+    presets.unshift([dates.period, extra[dates.period]])
   }
 
-  const onFromChange = (e) => { setFromDate(e.target.value); setActivePreset(null) }
-  const onToChange = (e) => { setToDate(e.target.value); setActivePreset(null) }
+  const updateDates = next => {
+    setExpanded(false)
+    setResult(null)
+    setSelection({ ...next })
+  }
 
   useEffect(() => {
-    let mounted = true
-    const load = async () => {
-      setLoading(true)
-      try {
-        const result = await fetchFn(fromDate, toDate, getPresetKey(activePreset || '30d'))
-        if (mounted) setData(result)
-      } catch (e) {
-        console.error(`Error loading chart ${id}`, e)
-      } finally {
-        if (mounted) setLoading(false)
-      }
-    }
-    load()
-    return () => { mounted = false }
-  }, [fromDate, toDate, activePreset, fetchFn, id])
+    if (!valid) return
+    const controller = new AbortController()
+    const { signal } = controller
+    fetchFn(selection.from, selection.to, signal).then(response => {
+      if (!signal.aborted) setResult({ selection, data: response })
+    }).catch(() => {
+      if (!signal.aborted) setResult({ selection, failed: true })
+    })
+    return () => controller.abort()
+  }, [selection, valid, fetchFn])
 
   return (
     <section className={`chart-block chart-block--${id}`} aria-labelledby={`chart-title-${id}`}>
@@ -432,52 +349,51 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
       {/* Container header with specific controls */}
       <div className="charts-controls" style={{ marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
         <div className="chart-heading">
-          <h4 id={`chart-title-${id}`}>{title || CHART_TITLES[id] || id}</h4>
-          <Help label={title || CHART_TITLES[id]} {...CHART_DESCRIPTIONS[id]} />
+          <h4 id={`chart-title-${id}`}>{title}{utc ? ' · UTC' : ''}</h4>
+          <Help label={title} {...CHART_DESCRIPTIONS[id]} />
           {id === 'short-link-clicks' && <Link className="ci-more" href="/dashboard/enlaces-cortos">{en ? 'View links' : 'Ver enlaces'}</Link>}
           {headerControls?.(data)}
         </div>
 
-        <div className="charts-controls-right" style={{ flexShrink: 0 }}>
-          <div className="preset-btns">
-            {[
-              { key: 'hoy', label: 'Hoy' },
-              { key: '2d', label: '2D' },
-              { key: '3d', label: '3D' },
-              { key: '7d', label: '7D' },
-              { key: '15d', label: '15D' },
-              { key: '1m', label: '1M' },
-              { key: '1y', label: '1A' },
-              { key: 'all', label: 'Todos' }
-            ].map(({ key, label }) => (
-              <button
+        <div className="charts-controls-right">
+          <div className="preset-btns" role="group" aria-label={title}>
+            {presets.map(([key, label]) => {
+              const active = key === period && (key !== 'custom' || (from === dates?.from && to === dates?.to))
+              return <button
                 key={key}
-                className={`preset-btn ${activePreset === key ? 'active' : ''}`}
-                aria-pressed={activePreset === key}
-                onClick={() => applyPreset(key)}
+                className={`preset-btn ${active ? 'active' : ''}`}
+                aria-pressed={active}
+                onClick={() => updateDates(key === 'custom' ? dates : chartWindow(key, utc))}
                 type="button"
               >
                 {label}
               </button>
-            ))}
+            })}
           </div>
-
-          {supportsDynamicDates && (
-            <div className="date-range-picker">
-              <input type="date" aria-label={`Inicio: ${CHART_TITLES[id]}`} value={fromDate} onChange={onFromChange} className="date-input" max={toDate} />
-              <span className="date-separator">→</span>
-              <input type="date" aria-label={`Fin: ${CHART_TITLES[id]}`} value={toDate} onChange={onToChange} className="date-input" min={fromDate} max={inputDate(new Date())} />
-            </div>
-          )}
+          <div className="date-range-picker">
+            <input type="date" aria-label={(en ? 'Start of ' : 'Inicio de ') + title}
+              value={from} onChange={e => updateDates({ from: e.target.value, to, period: 'custom' })}
+              className="date-input" aria-invalid={!valid} min={FIRST_REPORT_DATE} max={to || today} />
+            <span className="date-separator">→</span>
+            <input type="date" aria-label={(en ? 'End of ' : 'Fin de ') + title}
+              value={to} onChange={e => updateDates({ from, to: e.target.value, period: 'custom' })}
+              className="date-input" aria-invalid={!valid} min={from || FIRST_REPORT_DATE} max={today} />
+          </div>
         </div>
       </div>
 
       {/* Render Area */}
       <div className="chart-canvas-wrap" style={['top-pages', 'top-searches', 'top-downloads'].includes(id) ? { height: 'auto', maxHeight: 'none', minHeight: `${Math.max(450, ((expanded ? data?.labels?.length : Math.min(20, data?.labels?.length || 0)) || 0) * 32)}px`, transition: 'height 0.3s ease' } : {}}>
-        {loading ? (
-          <div className="chart-loading"><span className="chart-spinner" />Cargando datos...</div>
+        {!valid ? (
+          <div role="alert" className="chart-empty">{en
+            ? 'Choose dates in order between ' + FIRST_REPORT_DATE + ' and ' + today + '.'
+            : 'Elige fechas en orden entre ' + FIRST_REPORT_DATE + ' y ' + today + '.'}</div>
+        ) : loading ? (
+          <div role="status" className="chart-loading"><span className="chart-spinner" />{en ? 'Loading…' : 'Cargando…'}</div>
+        ) : result?.failed ? (
+          <div role="alert" className="chart-empty">{en ? 'Could not load this period.' : 'No se pudo cargar este período.'}</div>
         ) : !data ? (
-          <div className="chart-empty">Sin datos para este rango</div>
+          <div role="status" className="chart-empty">{en ? 'No data for this period.' : 'Sin datos para este rango.'}</div>
         ) : (
           renderChart(data, expanded)
         )}
@@ -492,7 +408,7 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
             onMouseOver={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
             onMouseOut={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
           >
-            {expanded ? '▲ Ver menos' : `▼ Ver más (${data.labels.length})`}
+            {expanded ? (en ? '▲ Show less' : '▲ Ver menos') : (en ? '▼ Show more' : '▼ Ver más') + ' (' + data.labels.length + ')'}
           </button>
         </div>
       )}
@@ -506,7 +422,8 @@ function ChartGroup({ children, ids }) {
   return <div className="charts-list">{ids ? ids.map(id => charts.find(chart => chart.props?.id === id)) : charts}</div>
 }
 
-export default function TrafficCharts({ ids } = {}) {
+export default function TrafficCharts({ ids, dates } = {}) {
+  const en = useResolvedLanguage() === 'en'
   const http = useMemo(() => new HttpService(), [])
   const [copiedToast, setCopiedToast] = useState(null)
   const [registrationsView, setRegistrationsView] = useState('total')
@@ -533,12 +450,11 @@ export default function TrafficCharts({ ids } = {}) {
   }
 
   // 1. Traffic Fetcher
-  const fetchTraffic = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/site-visits/timeseries?from=${from}&to=${to}`)
+  const fetchTraffic = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/site-visits/timeseries', { params: { from, to }, signal })
     const tsData = res?.data
-    if (!tsData?.series?.length && !tsData?.granularity) return null
-    
-    const filledSeries = fillMissingBuckets(tsData.series || [], from, to, tsData.granularity || 'day')
+    if (!Array.isArray(tsData?.series)) return null
+    const filledSeries = calendarSeries(tsData, from, to)
     if (!filledSeries.length) return null
 
     return {
@@ -552,12 +468,11 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 2. Visitors vs Sessions Fetcher
-  const fetchVisitorsVsSessions = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/site-visits/timeseries?from=${from}&to=${to}`)
+  const fetchVisitorsVsSessions = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/site-visits/timeseries', { params: { from, to }, signal })
     const tsData = res?.data
-    if (!tsData?.series?.length && !tsData?.granularity) return null
-    
-    const filledSeries = fillMissingBuckets(tsData.series || [], from, to, tsData.granularity || 'day')
+    if (!Array.isArray(tsData?.series)) return null
+    const filledSeries = calendarSeries(tsData, from, to)
     if (!filledSeries.length) return null
 
     return {
@@ -570,12 +485,11 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 3. Plan Clicks Fetcher
-  const fetchPlanClicks = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/plan-clicks/timeseries?from=${from}&to=${to}`)
+  const fetchPlanClicks = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/plan-clicks/timeseries', { params: { from, to }, signal })
     const planClicksData = res?.data
-    if (!planClicksData?.series?.length && !planClicksData?.granularity) return null
-    
-    const filledSeries = fillMissingBuckets(planClicksData.series || [], from, to, planClicksData.granularity || 'day')
+    if (!Array.isArray(planClicksData?.series)) return null
+    const filledSeries = calendarSeries(planClicksData, from, to)
     if (!filledSeries.length) return null
 
     return {
@@ -590,10 +504,10 @@ export default function TrafficCharts({ ids } = {}) {
     }
   }, [http])
 
-  const fetchFreebieRolls = React.useCallback(async (from, to) => {
-    const response = await http.getData(`/metrics/freebie-rolls/timeseries?from=${from}&to=${to}`)
+  const fetchFreebieRolls = React.useCallback(async (from, to, signal) => {
+    const response = await http.getRaw('/metrics/freebie-rolls/timeseries', { params: { from, to }, signal })
     const series = response?.data?.series
-    if (!Array.isArray(series)) return null
+    if (!series?.length) return null
     return {
       labels: series.map(row => formatLabel(row.date, 'day')),
       participants: series.map(row => Number(row.participants || 0)),
@@ -601,21 +515,21 @@ export default function TrafficCharts({ ids } = {}) {
     }
   }, [http])
 
-  // Clics en los enlaces cortos por día (con el desglose por red para el tooltip)
-  const fetchShortLinkClicks = React.useCallback(async (from, to) => {
-    const response = await http.getData(`/metrics/short-links/timeseries?from=${from}&to=${to}`)
+  // Accesos por día de Bogotá y etiqueta asignada al enlace corto.
+  const fetchShortLinkClicks = React.useCallback(async (from, to, signal) => {
+    const response = await http.getRaw('/metrics/short-links/timeseries', { params: { from, to, tz: 'bogota' }, signal })
     const series = response?.data?.series
-    if (!Array.isArray(series)) return null
+    if (!series?.length) return null
     return {
       labels: series.map(row => formatLabel(row.date, 'day')),
       bySource: series.map(row => row.bySource || {}),
-      datasets: [{ label: 'Clics', data: series.map(row => Number(row.clicks || 0)), backgroundColor: 'rgba(251,146,60,.75)', borderRadius: 4, maxBarThickness: 28 }],
+      datasets: [{ label: en ? 'Short link accesses' : 'Accesos al enlace', data: series.map(row => Number(row.clicks || 0)), backgroundColor: 'rgba(251,146,60,.75)', borderRadius: 4, maxBarThickness: 28 }],
     }
-  }, [http])
+  }, [http, en])
 
   // 4. Top Pages Fetcher
-  const fetchTopPages = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/site-visits/top-pages?from=${from}&to=${to}`)
+  const fetchTopPages = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/site-visits/top-pages', { params: { from, to }, signal })
     const topPagesData = res?.data
     if (!topPagesData?.pages?.length) return null
     const pages = topPagesData.pages.slice(0, 50)
@@ -630,35 +544,31 @@ export default function TrafficCharts({ ids } = {}) {
     }
   }, [http])
 
-  // 5. Sales Fetcher
-  const fetchSales = React.useCallback(async (from, to, presetKey) => {
-    const res = await http.getData('/metrics/sales')
-    const salesData = res?.data
-    const itemsArr = salesData?.items?.[presetKey]
-    if (!itemsArr?.length) return null
-    let paypal = 0, mp = 0, other = 0
-    itemsArr.forEach(i => {
-      if (i.method === 'PayPal') paypal += i.amountCop
-      else if (i.method === 'MercadoPago') mp += i.amountCop
-      else other += i.amountCop
-    })
+  const fetchSales = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/sales', { params: { from, to }, signal })
+    const totals = res.data?.providerTotals
+    const providers = [
+      ['PayPal', 'rgba(59, 130, 246, 0.8)'],
+      ['MercadoPago', 'rgba(14, 165, 233, 0.8)'],
+      ['Otros', 'rgba(100, 116, 139, 0.8)'],
+    ].filter(([name]) => totals?.[name] > 0)
+    if (!providers.length) return null
     return {
-      labels: ['PayPal', 'MercadoPago', 'Otros'].filter((_, i) => [paypal, mp, other][i] > 0),
+      labels: providers.map(([name]) => en && name === 'Otros' ? 'Other' : name),
       datasets: [{
-        data: [paypal, mp, other].filter(v => v > 0),
-        backgroundColor: ['rgba(59, 130, 246, 0.8)','rgba(14, 165, 233, 0.8)','rgba(100, 116, 139, 0.8)'],
-        label: 'Ingresos (COP)', borderColor: 'transparent', borderWidth: 0, borderRadius: 4, barThickness: 20
+        data: providers.map(([name]) => Number(totals[name])),
+        backgroundColor: providers.map(([, color]) => color),
+        label: en ? 'Revenue (COP)' : 'Ingresos (COP)', borderColor: 'transparent', borderWidth: 0, borderRadius: 4, barThickness: 20
       }]
     }
-  }, [http])
+  }, [http, en])
 
   // 6. Registrations Fetcher (Ahora usa Timeseries)
-  const fetchRegistrations = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/registrations/timeseries?from=${from}&to=${to}`)
+  const fetchRegistrations = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/registrations/timeseries', { params: { from, to }, signal })
     const tsData = res?.data
-    if (!tsData?.series?.length && !tsData?.granularity) return null
-    
-    const filledSeries = fillMissingBuckets(tsData.series || [], from, to, tsData.granularity || 'day').filter(row => row.date <= to)
+    if (!Array.isArray(tsData?.series)) return null
+    const filledSeries = calendarSeries(tsData, from, to)
     if (!filledSeries.length) return null
 
     return {
@@ -689,12 +599,10 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 7. Top Searches Fetcher
-  const fetchSearches = React.useCallback(async (from, to, presetKey) => {
-    const res = await http.getData('/metrics/search-insights')
-    const searchData = res?.data
-    const dataObj = searchData?.[presetKey]
-    if (!dataObj?.topQueries?.length) return null
-    const queries = dataObj.topQueries
+  const fetchSearches = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/search-insights', { params: { from, to }, signal })
+    const queries = res.data?.custom?.topQueries
+    if (!queries?.length) return null
     return {
       labels: queries.map((q) => q.query),
       datasets: [{
@@ -705,12 +613,10 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 8. Top Downloads Fetcher
-  const fetchDownloads = React.useCallback(async (from, to, presetKey) => {
-    const res = await http.getData('/metrics/top-downloads')
-    const topDownloadsData = res?.data
-    const arr = topDownloadsData?.[presetKey]
-    if (!arr?.length) return null
-    const downloads = arr
+  const fetchDownloads = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/top-downloads', { params: { from, to }, signal })
+    const downloads = res.data?.custom
+    if (!downloads?.length) return null
     return {
       labels: downloads.map((d) => d.name.replace(/^STL\s*-\s*/i, '').trim()),
       datasets: [{
@@ -721,12 +627,11 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 9. Downloads Timeseries Fetcher
-  const fetchDownloadsTimeseries = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/downloads/timeseries?from=${from}&to=${to}`)
+  const fetchDownloadsTimeseries = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/downloads/timeseries', { params: { from, to }, signal })
     const tsData = res?.data
-    if (!tsData?.series?.length && !tsData?.granularity) return null
-    
-    const filledSeries = fillMissingBuckets(tsData.series || [], from, to, tsData.granularity || 'day')
+    if (!Array.isArray(tsData?.series)) return null
+    const filledSeries = calendarSeries(tsData, from, to)
     if (!filledSeries.length) return null
 
     return {
@@ -757,8 +662,8 @@ export default function TrafficCharts({ ids } = {}) {
   }, [http])
 
   // 10. Traffic Sources Fetcher — returns raw data for custom panel
-  const fetchTrafficSources = React.useCallback(async (from, to) => {
-    const res = await http.getData(`/metrics/site-visits/sources?from=${from}&to=${to}`)
+  const fetchTrafficSources = React.useCallback(async (from, to, signal) => {
+    const res = await http.getRaw('/metrics/site-visits/sources', { params: { from, to }, signal })
     const sourcesData = res?.data
     if (!sourcesData?.visits?.length) return null
     // Return raw rows enriched with label/color/icon
@@ -797,8 +702,8 @@ export default function TrafficCharts({ ids } = {}) {
       </div>}
 
       <ChartGroup ids={ids}>
-        <ChartContainer id="traffic" supportsDynamicDates={true} fetchFn={fetchTraffic} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
-        <ChartContainer id="user-registrations" supportsDynamicDates={true} fetchFn={fetchRegistrations}
+        <ChartContainer id="traffic" dates={dates} fetchFn={fetchTraffic} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
+        <ChartContainer id="user-registrations" dates={dates} fetchFn={fetchRegistrations}
           headerControls={data => (
             <div className="registration-view" role="group" aria-label="Vista de nuevos registros">
               <button type="button" aria-pressed={registrationsView === 'total' || !data?.sourceChart} onClick={() => setRegistrationsView('total')}>Total</button>
@@ -828,7 +733,7 @@ export default function TrafficCharts({ ids } = {}) {
           ) : <Bar key="registration-total" data={data} options={{ ...commonLineOpts, scales: { ...commonLineOpts.scales, y: { ...commonLineOpts.scales.y, ticks: { ...commonLineOpts.scales.y.ticks, precision: 0 }, suggestedMax: 1 } } }} />}
         />
         
-        <ChartContainer id="traffic-sources" supportsDynamicDates={true} fetchFn={fetchTrafficSources} renderChart={(data) => (
+        <ChartContainer id="traffic-sources" dates={dates} fetchFn={fetchTrafficSources} renderChart={(data) => (
           <div className="traffic-sources-panel">
             <dl className="source-summary">
               <div><dt>Sesiones</dt><dd>{Number(data.totalSessions || 0).toLocaleString()}</dd></div>
@@ -882,10 +787,10 @@ export default function TrafficCharts({ ids } = {}) {
           </div>
         )} />
         
-        <ChartContainer id="downloads-timeseries" supportsDynamicDates={true} fetchFn={fetchDownloadsTimeseries} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
+        <ChartContainer id="downloads-timeseries" dates={dates} fetchFn={fetchDownloadsTimeseries} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
 
-        <ChartContainer id="plan-clicks" supportsDynamicDates={true} fetchFn={fetchPlanClicks} renderChart={(data) => <Bar data={data} options={stackedBarOpts} />} />
-        <ChartContainer id="freebie-rolls" supportsDynamicDates={true} fetchFn={fetchFreebieRolls} renderChart={data => (
+        <ChartContainer id="plan-clicks" dates={dates} fetchFn={fetchPlanClicks} renderChart={(data) => <Bar data={data} options={stackedBarOpts} />} />
+        <ChartContainer id="freebie-rolls" dates={dates} fetchFn={fetchFreebieRolls} renderChart={data => (
           <Bar data={data} options={{
             ...commonLineOpts,
             plugins: { ...commonLineOpts.plugins, legend: { display: false }, tooltip: { ...commonLineOpts.plugins.tooltip, callbacks: { afterLabel: context => `${data.participants[context.dataIndex] || 0} usuarios participantes` } } },
@@ -893,27 +798,31 @@ export default function TrafficCharts({ ids } = {}) {
           }} />
         )} />
 
-        <ChartContainer id="short-link-clicks" supportsDynamicDates={true} fetchFn={fetchShortLinkClicks} renderChart={data => (
+        <ChartContainer id="short-link-clicks" dates={dates} fetchFn={fetchShortLinkClicks} renderChart={data => (
           <Bar data={data} options={{
             ...commonLineOpts,
-            plugins: { ...commonLineOpts.plugins, legend: { display: false }, tooltip: { ...commonLineOpts.plugins.tooltip, callbacks: {
+            plugins: { ...commonLineOpts.plugins, tooltip: { ...commonLineOpts.plugins.tooltip, callbacks: {
+              label: context => `${context.dataset.label}: ${context.raw}`,
               afterLabel: context => Object.entries(data.bySource[context.dataIndex] || {})
                 .sort((a, b) => b[1] - a[1])
-                .map(([source, n]) => `${SHORT_LINK_SOURCES[source] || source}: ${n}`),
+                .map(([source, n]) => (en ? 'Tag · ' : 'Etiqueta · ') + (SHORT_LINK_SOURCES[source] || source) + ' · ' + n),
+              footer: () => en
+                ? ['May include automated accesses.', 'A tag does not confirm a click on the network.']
+                : ['Puede incluir accesos automáticos.', 'La etiqueta no confirma un clic en la red.'],
             } } },
             scales: { ...commonLineOpts.scales, y: { ...commonLineOpts.scales.y, ticks: { ...commonLineOpts.scales.y.ticks, precision: 0 }, suggestedMax: 1 } },
           }} />
         )} />
-        <ChartContainer id="visitors-vs-sessions" supportsDynamicDates={true} fetchFn={fetchVisitorsVsSessions} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
+        <ChartContainer id="visitors-vs-sessions" dates={dates} fetchFn={fetchVisitorsVsSessions} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
 
         
         <ChartContainer 
           id="top-searches" 
-          supportsDynamicDates={false} 
+          dates={dates}
           expandable={true} 
           fetchFn={fetchSearches} 
           renderChart={(data, expanded) => {
-            const limit = expanded ? 100 : 20;
+            const limit = expanded ? data.labels.length : 20;
             const limitedData = {
               ...data,
               labels: data.labels.slice(0, limit),
@@ -925,11 +834,11 @@ export default function TrafficCharts({ ids } = {}) {
         
         <ChartContainer 
           id="top-downloads" 
-          supportsDynamicDates={false} 
+          dates={dates}
           expandable={true}
           fetchFn={fetchDownloads} 
           renderChart={(data, expanded) => {
-            const limit = expanded ? 100 : 20;
+            const limit = expanded ? data.labels.length : 20;
             const limitedData = {
               ...data,
               labels: data.labels.slice(0, limit),
@@ -941,11 +850,11 @@ export default function TrafficCharts({ ids } = {}) {
         
         <ChartContainer
           id="top-pages" 
-          supportsDynamicDates={true} 
+          dates={dates}
           expandable={true}
           fetchFn={fetchTopPages} 
           renderChart={(data, expanded) => {
-            const limit = expanded ? 50 : 20;
+            const limit = expanded ? data.labels.length : 20;
             const limitedData = {
               ...data,
               labels: data.labels.slice(0, limit),
@@ -954,7 +863,7 @@ export default function TrafficCharts({ ids } = {}) {
             return <Bar data={limitedData} options={dynamicBarOpts} />
           }} 
         />
-        <ChartContainer id="sales-revenue" supportsDynamicDates={false} fetchFn={fetchSales} renderChart={(data) => (
+        <ChartContainer id="sales-revenue" dates={dates} fetchFn={fetchSales} renderChart={(data) => (
           <Bar data={data} options={{
             ...barOpts,
             responsive: true,

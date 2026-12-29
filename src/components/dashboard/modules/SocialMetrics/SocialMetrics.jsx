@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import './SocialMetrics.scss'
 import HttpService from '@/services/HttpService'
 import Help from '@/components/dashboard/DashboardHelp'
+import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import SocialCharts, { Sparkline, Delta } from './SocialCharts'
 
 const NETWORKS = [
@@ -16,12 +17,13 @@ const NETWORKS = [
   { key: 'mastodon', label: 'Mastodon' },
 ]
 const RANGES = [
-  { key: 'hoy', label: 'Hoy', days: 1 },
-  { key: '2d', label: '2 días', days: 2 },
-  { key: '3d', label: '3 días', days: 3 },
-  { key: '7d', label: '7 días', days: 7 },
-  { key: '28d', label: '28 días', days: 28 },
-  { key: 'custom', label: 'Rango' },
+  { key: 'today', label: 'Hoy', english: 'Today', days: 1 },
+  { key: 'yesterday', label: 'Ayer', english: 'Yesterday', days: 1 },
+  { key: '2', label: '2 días', days: 2 },
+  { key: '3', label: '3 días', days: 3 },
+  { key: '7', label: '7 días', days: 7 },
+  { key: '28', label: '28 días', days: 28 },
+  { key: 'custom', label: 'Rango', english: 'Custom' },
 ]
 const COLUMNS = [
   { key: 'views', label: 'Visualizaciones',
@@ -143,17 +145,31 @@ function NetworkLogo({ network, size = 36 }) {
   )
 }
 
-const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
-const endOfDay = (d) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x }
-const inputDate = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
+const bogotaNow = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, -1)
+const inputDate = () => bogotaNow().slice(0, 10)
+const socialDates = (range, dates, customFrom, customTo) => {
+  if (range === 'custom') return { from: customFrom, to: customTo }
+  if (dates?.period === range) return { from: dates.from, to: dates.to }
+  const days = RANGES.find(r => r.key === range).days
+  const today = Date.now() - 5 * 3600000
+  const ago = n => new Date(today - n * 86400000).toISOString().slice(0, 10)
+  if (range === 'yesterday') return { from: ago(1), to: ago(1) }
+  return { from: ago(days - 1), to: ago(0) }
+}
+const metricsParams = ({ from, to }) => {
+  const now = bogotaNow()
+  const end = to === now.slice(0, 10) ? now : to + 'T23:59:59.999'
+  return { from: from + 'T00:00:00.000-05:00', to: end + '-05:00' }
+}
 const fmt = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es'))
 const fmtSec = (v) => (v === null || v === undefined ? '—' : `${v} s`)
 const sum = (rows, key) => rows.reduce((t, r) => t + (Number(r[key]) || 0), 0)
 
-export default function SocialMetrics() {
-  const [range, setRange] = useState('hoy')
-  const [customFrom, setCustomFrom] = useState(() => inputDate(new Date()))
-  const [customTo, setCustomTo] = useState(() => inputDate(new Date()))
+export default function SocialMetrics({ dates }) {
+  const en = useResolvedLanguage() === 'en'
+  const [range, setRange] = useState(() => !dates ? 'today' : RANGES.some(r => r.key === dates.period) ? dates.period : 'custom')
+  const [customFrom, setCustomFrom] = useState(() => dates?.from || inputDate())
+  const [customTo, setCustomTo] = useState(() => dates?.to || inputDate())
   const [network, setNetwork] = useState('all')
   const [sort, setSort] = useState({ key: 'publishedAt', dir: 'desc' })
   const [data, setData] = useState(null)
@@ -162,62 +178,57 @@ export default function SocialMetrics() {
   const [history, setHistory] = useState(null)
   const http = useMemo(() => new HttpService(), [])
 
-  const bounds = useMemo(() => {
-    const now = new Date()
-    if (range === 'custom') {
-      const from = startOfDay(customFrom ? new Date(`${customFrom}T00:00:00`) : now)
-      const to = endOfDay(customTo ? new Date(`${customTo}T00:00:00`) : now)
-      return { from, to }
-    }
-    const days = RANGES.find(r => r.key === range)?.days || 1
-    const from = startOfDay(now)
-    from.setDate(from.getDate() - (days - 1))
-    return { from, to: now }
-  }, [range, customFrom, customTo])
+  const bounds = useMemo(() => socialDates(range, dates, customFrom, customTo), [range, dates, customFrom, customTo])
+  const request = React.useRef(null)
+  const timer = React.useRef(null)
 
   // Evolución (fotos periódicas guardadas por el servidor); no consulta las redes
-  const loadHistory = useCallback(async () => {
-    if (bounds.to < bounds.from) return
+  const loadHistory = useCallback(async signal => {
     try {
-      const res = await http.getData(`/reels/metrics/history?from=${encodeURIComponent(bounds.from.toISOString())}&to=${encodeURIComponent(bounds.to.toISOString())}`)
-      setHistory(res.data)
-    } catch { setHistory(null) }
+      const res = await http.getRaw('/reels/metrics/history', { params: metricsParams(bounds), signal })
+      if (!signal.aborted) setHistory(res.data)
+    } catch { if (!signal.aborted) setHistory(null) }
   }, [bounds, http])
-  useEffect(() => { loadHistory() }, [loadHistory])
 
-  // fresh = consultar las redes en vivo (al entrar y con "Actualizar"); al cambiar de rango se reutiliza lo ya consultado
+  // Las respuestas tardías de un rango anterior no deben sustituir el intervalo visible.
   const load = useCallback(async (fresh = false) => {
-    if (bounds.to < bounds.from) { setError('La fecha final es anterior a la inicial'); return }
+    request.current?.abort()
+    clearTimeout(timer.current)
+    if (!bounds.from || !bounds.to || bounds.to < bounds.from || bounds.to > inputDate()) {
+      setLoading(false)
+      setError(en ? 'Choose a valid range ending today or earlier.' : 'Elige un rango válido que termine hoy o antes.')
+      return
+    }
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
     setLoading(true)
     setError('')
+    if (!fresh) loadHistory(signal)
     try {
-      const query = (from, to, f) => `/reels/metrics?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${f ? '&fresh=1' : ''}`
-      const res = await http.getData(query(bounds.from, bounds.to, fresh))
-      let result = res.data
-      // "Hoy" sin publicaciones todavía: se muestra el último reel publicado (con una nota)
-      if (range === 'hoy' && !(result?.rows || []).length) {
-        const back = startOfDay(new Date())
-        back.setDate(back.getDate() - 6)
-        const wider = await http.getData(query(back, bounds.to, false))
-        const wRows = wider.data?.rows || []
-        if (wRows.length) {
-          const latestPost = [...wRows].sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt))[0].postId
-          const latest = wRows.filter(r => r.postId === latestPost)
-          result = { ...result, rows: latest, fallbackDate: latest[0].publishedAt }
-        }
-      }
-      setData(result)
+      const params = { ...metricsParams(bounds), fresh: fresh ? 1 : undefined }
+      const res = await http.getRaw('/reels/metrics', { params, signal })
+      if (signal.aborted) return
+      setData(res.data)
       // La foto de "Actualizar" se guarda en el servidor un instante después
-      if (fresh) setTimeout(loadHistory, 5000)
+      if (fresh) timer.current = setTimeout(() => loadHistory(signal), 5000)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message || 'No se pudieron cargar las métricas')
+      if (!signal.aborted) setError(e?.response?.data?.error || e.message || 'No se pudieron cargar las métricas')
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
-  }, [bounds, http, range, loadHistory])
+  }, [bounds, http, en, loadHistory])
 
   // Al entrar o cambiar de rango se usa lo que el servidor ya tiene guardado; solo "Actualizar" consulta las redes en vivo
-  useEffect(() => { load(false) }, [load])
+  useEffect(() => {
+    setData(null)
+    setHistory(null)
+    load(false)
+    return () => {
+      request.current?.abort()
+      clearTimeout(timer.current)
+    }
+  }, [load])
 
   const ageMin = data?.dataAt ? Math.max(0, Math.round((Date.now() - new Date(data.dataAt).getTime()) / 60000)) : null
   const ageLabel = ageMin === null ? '' : ageMin < 1 ? 'recién actualizado' : ageMin < 60 ? `hace ${ageMin} min` : `hace ${Math.round(ageMin / 60)} h`
@@ -232,7 +243,7 @@ export default function SocialMetrics() {
     })
   }, [data, network, sort])
 
-  const pin = data?.pinterest && !data.fallbackDate && (network === 'all' || network === 'pinterest') ? data.pinterest : null
+  const pin = data?.pinterest && (network === 'all' || network === 'pinterest') ? data.pinterest : null
   const totals = useMemo(() => {
     const all = [...rows, ...(pin && !pin.error ? [pin] : [])]
     // Las vistas de Pinterest (impresiones) no se suman al total salvo que se filtre solo Pinterest
@@ -240,15 +251,15 @@ export default function SocialMetrics() {
     return { views: sum(viewsOf, 'views'), likes: sum(all, 'likes'), comments: sum(all, 'comments'), shares: sum(all, 'shares'), saves: sum(all, 'saves') }
   }, [rows, pin, network])
 
-  const rangeDays = Math.max(1, Math.round((bounds.to - bounds.from) / 86400000))
+  const rangeDays = Math.max(1, (Date.parse(bounds.to) - Date.parse(bounds.from)) / 86400000 + 1)
   // Qué redes cuentan en cada tarjeta: la elegida, o todas; las vistas de Pinterest solo si se filtra Pinterest
-  const counts = (n, k) => (network === 'all' ? !(k === 'views' && n === 'pinterest') : network === n)
+  const counts = useCallback((n, k) => (network === 'all' ? !(k === 'views' && n === 'pinterest') : network === n), [network])
   // Serie y total ganado de cada métrica (según la red elegida) para las tarjetas
   const kpiHistory = useMemo(() => {
     const pts = history?.points || []
     const pick = (p, k) => Object.entries(p.byNetwork).reduce((t, [n, v]) => t + (counts(n, k) ? v[k] || 0 : 0), 0)
     return Object.fromEntries(['views', 'likes', 'comments', 'shares', 'saves'].map(k => [k, { series: pts.map(p => pick(p, k)), gained: pts.reduce((t, p) => t + pick(p, k), 0) }]))
-  }, [history, network])
+  }, [history, counts])
   // Periodo anterior con el mismo criterio (red elegida y sin Pinterest en las vistas)
   const prevFor = (k) => {
     const byNet = history?.previousByNetwork
@@ -281,13 +292,13 @@ export default function SocialMetrics() {
           en="Dates select posts by publication time and show their totals as of the last refresh. The Pinterest summary covers activity across the whole account during that range." /></h2>
         <div className="sm-ranges">
           {RANGES.map(r => (
-            <button key={r.key} className={`sm-btn ${range === r.key ? 'active' : ''}`} onClick={() => setRange(r.key)}>{r.label}</button>
+            <button key={r.key} aria-pressed={range === r.key} className={`sm-btn ${range === r.key ? 'active' : ''}`} onClick={() => setRange(r.key)}>{en ? r.english || r.days + ' days' : r.label}</button>
           ))}
           {range === 'custom' && (
-            <span className="sm-custom">
-              <input type="date" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} />
+            <span className="sm-custom" style={{ flexWrap: 'wrap' }}>
+              <input type="date" aria-label={en ? 'From' : 'Desde'} value={customFrom} max={customTo || inputDate()} onChange={(e) => setCustomFrom(e.target.value)} />
               <span>→</span>
-              <input type="date" value={customTo} min={customFrom} max={inputDate(new Date())} onChange={(e) => setCustomTo(e.target.value)} />
+              <input type="date" aria-label={en ? 'To' : 'Hasta'} value={customTo} min={customFrom} max={inputDate()} onChange={(e) => setCustomTo(e.target.value)} />
             </span>
           )}
           <button className="sm-btn sm-refresh" onClick={() => load(true)} disabled={loading} title="Volver a consultar las redes">{loading ? 'Cargando…' : 'Actualizar'}</button>
@@ -315,9 +326,9 @@ export default function SocialMetrics() {
       <SocialCharts rows={rows} pin={pin} history={history} network={network} rangeDays={rangeDays} hourly={rangeDays <= 2} NetworkLogo={NetworkLogo} />
 
       {error && <p className="sm-error">{error}</p>}
-      {data?.fallbackDate && (
-        <p className="sm-note">Hoy aún no hay publicaciones. Se muestra el último reel publicado ({new Date(data.fallbackDate).toLocaleDateString('es', { day: 'numeric', month: 'long' })}); las cifras de arriba son solo de ese reel.</p>
-      )}
+      {pin?.error && <p className="sm-note">{en
+        ? 'Pinterest did not provide account totals for these dates. Try a shorter range.'
+        : 'Pinterest no entregó los totales de la cuenta para estas fechas. Prueba un rango más corto.'}</p>}
       {hasThreadsError &&<p className="sm-note">Threads aún no entrega métricas: hay que reconectar la cuenta en Reels para darle el permiso de estadísticas.</p>}
 
       <div className="sm-table-wrap">
@@ -374,7 +385,7 @@ export default function SocialMetrics() {
                         {r.error && <small className="sm-bad" title={r.error}>⚠ sin datos</small>}
                       </div>
                     </td>
-                    <td className="sm-left sm-date">{new Date(r.publishedAt).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td className="sm-left sm-date">{new Date(r.publishedAt).toLocaleString(en ? 'en-US' : 'es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                     {COLUMNS.map(c => <td key={c.key}>{c.key === 'avgWatchSec' ? fmtSec(r[c.key]) : fmt(r[c.key])}</td>)}
                   </tr>
                 ))}

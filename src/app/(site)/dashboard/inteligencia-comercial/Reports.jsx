@@ -28,26 +28,26 @@ const charts = {
   gifts: ['freebie-rolls'],
 }
 
-export default function Reports({ view, en }) {
+export default function Reports({ view, dates }) {
   return (
     <div className="ci-reports dashboard-page-theme dashboard-refined ci-stack">
       {view === 'traffic' && <>
-        <div className="dashboard-kpi-row overview-kpis"><TotalUsers /><ConexionesHoy /><TotalRegistros /></div>
-        <SiteTraffic />
+        <div className="dashboard-kpi-row overview-kpis"><TotalUsers /><ConexionesHoy /><TotalRegistros dates={dates} /></div>
+        <SiteTraffic dates={dates} />
       </>}
       {view === 'downloads' && <div className="ci-grid">
-        <div className="overview-panel overview-feed"><RecentDownloadsCard /></div>
-        <div className="overview-panel overview-feed"><TopDownloadsCard /></div>
+        <div className="overview-panel overview-feed"><RecentDownloadsCard dates={dates} /></div>
+        <div className="overview-panel overview-feed"><TopDownloadsCard dates={dates} /></div>
       </div>}
       {view === 'searches' && <div className="ci-grid">
-        <div className="overview-panel overview-feed"><RecentSearchesCard /></div>
-        <div className="overview-panel overview-feed"><SearchInsightsCard /></div>
+        <div className="overview-panel overview-feed"><RecentSearchesCard dates={dates} /></div>
+        <div className="overview-panel overview-feed"><SearchInsightsCard dates={dates} /></div>
       </div>}
-      {view === 'expenses' && <div className="overview-panel ci-expenses"><TotalVentas /></div>}
-      {view === 'payments' && <PaymentAttempts />}
-      <TrafficCharts ids={charts[view]} />
-      {view === 'downloads' && <TrafficCharts ids={charts.gifts} />}
-      {view === 'social' && <SocialMetrics />}
+      {view === 'expenses' && <div className="overview-panel ci-expenses"><TotalVentas dates={dates} /></div>}
+      {view === 'payments' && <PaymentAttempts dates={dates} />}
+      <TrafficCharts dates={dates} ids={charts[view]} />
+      {view === 'downloads' && <TrafficCharts dates={dates} ids={charts.gifts} />}
+      {view === 'social' && <SocialMetrics dates={dates} />}
     </div>
   )
 }
