@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import './LastChecksCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import { fireAlert } from '@/helpers/alerts'
 import { summarizeAccountFailures } from '@/helpers/accountHealth'
 
@@ -170,7 +171,7 @@ export default function LastChecksCard({
   return (
     <div className="stat-card last-checks-card" style={{ width: '100%', maxWidth: '420px' }}>
       <div className="lc-header">
-        <div className="lc-title">Últimas revisiones</div>
+        <div className="lc-title">Últimas revisiones<Help label="Últimas revisiones" es="Fecha de la última comprobación de cada cuenta MEGA. Una revisión atrasada indica que conviene verificarla. El estado de error o sesión vencida se cuenta aparte." en="Date of the last check for each MEGA account. A stale check means verification is due. Errors and expired sessions are counted separately." /></div>
         <button
           type="button"
           className="lc-refresh"

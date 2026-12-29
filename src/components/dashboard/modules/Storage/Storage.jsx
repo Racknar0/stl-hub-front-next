@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import './Storage.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 export default function Storage({ used: usedProp, total: totalProp }) {
   const [used, setUsed] = useState(typeof usedProp === 'number' ? usedProp : null)
@@ -52,7 +53,7 @@ export default function Storage({ used: usedProp, total: totalProp }) {
 
   return (
     <div className="stat-card storage-card">
-      <div className="label">Almacenamiento</div>
+      <div className="label">Almacenamiento<Help label="Almacenamiento" es="Espacio usado y capacidad de las cuentas principales de MEGA conectadas. Las copias de respaldo y el disco del VPS se miden por separado." en="Used space and capacity of connected main MEGA accounts. Backup accounts and VPS disk usage are measured separately." /></div>
       <div className="value">{loading ? '...' : `${Math.round(displayUsed)} MB (${formatGB(displayUsed)} GB)`}</div>
       <div className="sub">de {loading ? '...' : `${Math.round(displayTotal)} MB (${formatGB(displayTotal)} GB)`}</div>
     </div>

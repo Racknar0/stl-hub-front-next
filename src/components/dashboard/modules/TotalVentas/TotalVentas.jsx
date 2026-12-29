@@ -4,6 +4,7 @@ import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip } fro
 import { Bar } from 'react-chartjs-2'
 import '../TopDownloadsCard/TopDownloadsCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import ExpensesModal from './ExpensesModal'
 import { balanceLabel, buildMonths, formatCop } from './salesMonths'
 
@@ -153,7 +154,13 @@ export default function TotalVentas() {
   return (
     <div className={`top-downloads-card ${open ? 'open' : 'collapsed'}`} style={{ width: '100%', height: '100%' }}>
       <div className="card-header">
-        <h6>Total ventas</h6>
+        <h6>Total ventas<Help label="Total ventas"
+          es={view === 'chart'
+            ? 'Suma en pesos los pagos completados de los seis meses visibles. La gráfica usa un número limitado de pagos recientes, así que pueden faltar ventas antiguas. Consulta el total completo por rango en Lista.'
+            : 'Suma todos los pagos completados del rango antes de descontar gastos. La lista solo muestra los más recientes. En dólares se usa la conversión guardada o una tasa de respaldo.'}
+          en={view === 'chart'
+            ? 'Adds completed payments in COP for the six months shown. The chart uses a limited number of recent payments, so older sales may be missing. Open Lista for the full total by date range.'
+            : 'Adds all completed payments for the range before expenses. Only the most recent appear in the list. USD payments use the saved conversion or a fallback rate.'} /></h6>
         <div style={{display:'flex',alignItems:'center',gap:8}}>
           <div style={{textAlign:'right',marginLeft:8}}>
             <div className="summary-value">{loading ? '...' : formatCop(totalAmount)}</div>
@@ -190,6 +197,9 @@ export default function TotalVentas() {
           </div>
           <div className="range-controls">
             <button type="button" className="range-btn" onClick={() => setExpensesOpen(true)}>Gastos</button>
+            <Help label="Gastos"
+              es="La barra gris representa los gastos registrados para cada mes. La de ventas se vuelve verde al cubrirlos. El saldo es ventas menos esos gastos. Si no hay gastos, se omite el saldo."
+              en="Gray bars show recorded monthly expenses. Sales bars turn green when sales cover them. The balance is sales minus those expenses. It is hidden for months with no expenses." />
           </div>
         </div>
 
@@ -203,6 +213,9 @@ export default function TotalVentas() {
               {['1d','1w','1m','1y','all'].map(r => (
                 <button key={r} className={`range-btn ${r === range ? 'active' : ''}`} onClick={() => setRange(r)}>{r}</button>
               ))}
+              <Help label="Rango de ventas"
+                es="1d cuenta desde la medianoche de Colombia. 1w, 1m y 1y cubren los últimos 7, 30 y 365 días. «all» incluye todo el historial. Se usa la fecha de creación del pago."
+                en="1d starts at midnight in Colombia. 1w, 1m and 1y cover the last 7, 30 and 365 days. “all” covers the full history. Dates refer to payment creation." />
             </div>
 
             <ul className="downloads-list" style={{marginTop:8}}>

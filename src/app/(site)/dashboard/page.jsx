@@ -20,6 +20,7 @@ import ReportsCard from '@/components/dashboard/modules/ReportsCard/ReportsCard'
 import LastChecksCard from '@/components/dashboard/modules/LastChecksCard/LastChecksCard';
 import TaxonomyCountsCard from '@/components/dashboard/modules/TaxonomyCountsCard/TaxonomyCountsCard';
 import GiftCodes from '@/components/dashboard/modules/GiftCodes/GiftCodes';
+import Help from '@/components/dashboard/DashboardHelp';
 
 
 export default function Page() {
@@ -222,13 +223,10 @@ function DashboardPage() {
     }).format(amount);
   };
 
-  const InfoLabel = ({ label, tip }) => (
+  const InfoLabel = ({ htmlFor, label, es, english }) => (
     <span className="field-head">
-      <span>{label}</span>
-      <span className="field-help" tabIndex={0} role="note" aria-label={`Info: ${label}`}>
-        <span className="field-help-icon" aria-hidden>i</span>
-        <span className="field-help-tooltip">{tip}</span>
-      </span>
+      <label htmlFor={htmlFor}>{label}</label>
+      <Help label={label} es={es} en={english} />
     </span>
   );
 
@@ -246,18 +244,20 @@ function DashboardPage() {
               <AssetsSubidos />
               <TotalArchivo />
               <Storage />
-              <Link href="/dashboard/accounts?status=failed" className={`stat-card failed-accounts ${failures.total > 0 ? 'has-failures' : ''}`}
-                title="Cuentas Main y Backup con error o sesión vencida">
-                <div className="label"><WarningAmberOutlined sx={{ fontSize: 14, mr: .5, verticalAlign: 'text-bottom' }} />Cuentas fallidas</div>
+              <div className={`stat-card failed-accounts ${failures.total > 0 ? 'has-failures' : ''}`}>
+                <div className="label"><Link href="/dashboard/accounts?status=failed"><WarningAmberOutlined sx={{ fontSize: 14, mr: .5, verticalAlign: 'text-bottom' }} />Cuentas fallidas</Link>
+                  <Help label={en ? 'Failed accounts' : 'Cuentas fallidas'} es="Cuentas MEGA con error o sesión vencida. Main guarda el original y Backup la copia. Pulsa el nombre de la tarjeta para revisar las afectadas." en="MEGA accounts with an error or expired session. Main stores the original and Backup stores a copy. Open the card to review affected accounts." />
+                </div>
                 <div className="value">{accountsHealth === null ? '…' : failures.total}</div>
                 <div className="sub">Main {failures.main} · Backup {failures.backup}</div>
-              </Link>
-              <Link href="/dashboard/accounts?usage=over" className={`stat-card failed-accounts ${excessAccounts.length > 0 ? 'has-failures' : ''}`}
-                title="Cuentas Main y Backup al 100% de capacidad o más">
-                <div className="label"><WarningAmberOutlined sx={{ fontSize: 14, mr: .5, verticalAlign: 'text-bottom' }} />Cuentas con exceso</div>
+              </div>
+              <div className={`stat-card failed-accounts ${excessAccounts.length > 0 ? 'has-failures' : ''}`}>
+                <div className="label"><Link href="/dashboard/accounts?usage=over"><WarningAmberOutlined sx={{ fontSize: 14, mr: .5, verticalAlign: 'text-bottom' }} />Cuentas con exceso</Link>
+                  <Help label={en ? 'Accounts at capacity' : 'Cuentas con exceso'} es="Cuentas principales y de respaldo que han llegado al 100 % de su espacio o lo superan. Si MEGA no informa la capacidad se usa la cuota configurada." en="Main and backup accounts using at least 100% of their storage. The configured quota applies if MEGA does not report capacity." />
+                </div>
                 <div className="value">{accountsHealth === null ? '…' : excessAccounts.length}</div>
                 <div className="sub">Main {excessAccounts.filter(account => account.type === 'main').length} · Backup {excessAccounts.filter(account => account.type === 'backup').length}</div>
-              </Link>
+              </div>
             </div>
 
             <section className="overview-section" aria-labelledby="operations-heading">
@@ -272,7 +272,9 @@ function DashboardPage() {
               </div>
             </section>
             <section className="overview-section">
-              <h2 className="overview-section-title">{en ? 'Catalog and analytics' : 'Catálogo e informes'}</h2>
+              <h2 className="overview-section-title">{en ? 'Catalog and analytics' : 'Catálogo e informes'}
+                <Help label={en ? 'Where are my reports?' : '¿Dónde están mis informes?'} es="Aquí siguen las categorías y etiquetas. Los accesos de esta sección abren las gráficas anteriores en Inteligencia comercial. Busca los pagos en Conversión y los gastos en Rentabilidad." en="Categories and tags remain here. These shortcuts open the original charts in Commercial insights. Find payment attempts under Conversion and expenses under Profitability." />
+              </h2>
               <div className="overview-analysis">
                 <div className="overview-panel"><TaxonomyCountsCard /></div>
                 <nav className="dash-report-links">
@@ -298,122 +300,155 @@ function DashboardPage() {
         {activeTab === 'campaigns' && (
           <div className="campaigns-grid">
             <section className="campaign-card">
-              <h3>Crear campana</h3>
+              <h3>{en ? 'Create campaign' : 'Crear campaña'} <Help label={en ? 'Create campaign' : 'Crear campaña'}
+                es="Crea un enlace con etiquetas UTM para saber de dónde llegan las visitas. Copia el enlace completo y úsalo en el anuncio. Las etiquetas serán visibles para quien lo abra."
+                en="Create a link with UTM tags to identify where visits come from. Copy the entire link into your ad. Anyone opening it can see the tags." /></h3>
               <form onSubmit={onCreateCampaign} className="campaign-form">
-                <label>
+                <div>
                   <InfoLabel
-                    label="Nombre"
-                    tip="Nombre interno para identificar esta campana en tu panel. Ejemplo: Promo Abril TikTok Colombia."
+                    htmlFor="campaign-name" label={en ? 'Name' : 'Nombre'}
+                    es="Nombre interno para reconocer la campaña en el panel. Puedes incluir la red, el país y el mes."
+                    english="Internal name for finding the campaign in this dashboard. You can include the network, country and month."
                   />
                   <input
+                    id="campaign-name"
                     type="text"
                     required
                     value={campaignForm.name}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, name: e.target.value }))}
-                    placeholder="Ej: Promo Abril TikTok"
+                    placeholder={en ? 'e.g. April TikTok Offer' : 'Ej. Promo abril TikTok'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Slug de campana (utm_campaign)"
-                    tip="Es el identificador clave para comparar resultados. Recomendado: minusculas, sin espacios, con guiones. Ejemplo: promo-abril-tiktok."
+                    htmlFor="campaign-slug" label={en ? 'Campaign identifier (utm_campaign)' : 'Identificador de campaña (utm_campaign)'}
+                    es="Texto único que permite atribuir visitas, registros y pagos a esta campaña. Usa minúsculas y guiones, como promo-abril-tiktok."
+                    english="A unique identifier that links visits, sign-ups and payments to this campaign. Use lowercase letters and hyphens, such as april-tiktok-offer."
                   />
                   <input
+                    id="campaign-slug"
                     type="text"
                     required
                     value={campaignForm.slug}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, slug: e.target.value }))}
-                    placeholder="Ej: promo-abril-tiktok"
+                    placeholder={en ? 'e.g. april-tiktok-offer' : 'Ej. promo-abril-tiktok'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Fuente (utm_source)"
-                    tip="Canal de origen del trafico. Ejemplos: tiktok, meta, google, youtube, influencer-juan."
+                    htmlFor="campaign-source" label={en ? 'Source (utm_source)' : 'Fuente (utm_source)'}
+                    es="Plataforma o sitio donde compartirás el enlace. Usa siempre el mismo nombre para cada fuente, como tiktok, youtube o google."
+                    english="Platform or site where you will share the link. Keep names consistent for each source, such as tiktok, youtube or google."
                   />
                   <input
+                    id="campaign-source"
                     type="text"
                     required
                     value={campaignForm.source}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, source: e.target.value }))}
-                    placeholder="Ej: tiktok"
+                    placeholder={en ? 'e.g. tiktok' : 'Ej. tiktok'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Medio (utm_medium)"
-                    tip="Tipo de trafico. Ejemplos: cpc (pago por clic), paid-social, organic-social, email, referral."
+                    htmlFor="campaign-medium" label={en ? 'Medium (utm_medium)' : 'Medio (utm_medium)'}
+                    es="Cómo llega la visita. Usa cpc si pagas por clic, organic-social para publicaciones sin pauta o email para un correo."
+                    english="How the visitor arrives. Use cpc for pay-per-click ads, organic-social for unpaid social posts or email for a newsletter."
                   />
                   <input
+                    id="campaign-medium"
                     type="text"
                     required
                     value={campaignForm.medium}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, medium: e.target.value }))}
-                    placeholder="Ej: cpc"
+                    placeholder={en ? 'e.g. cpc' : 'Ej. cpc'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Contenido (utm_content)"
-                    tip="Sirve para diferenciar creatividad/anuncio. Ejemplos: video-1, carrusel-a, banner-home."
+                    htmlFor="campaign-content" label={en ? 'Content (utm_content)' : 'Contenido (utm_content)'}
+                    es="Indica qué pieza lleva el enlace. Por ejemplo, video-1 o carrusel-a te permiten distinguir dos versiones del anuncio."
+                    english="Identify the creative that contains the link. For example, video-1 and carousel-a distinguish two versions of the ad."
                   />
                   <input
+                    id="campaign-content"
                     type="text"
                     required
                     value={campaignForm.content}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, content: e.target.value }))}
-                    placeholder="Ej: video-1"
+                    placeholder={en ? 'e.g. video-1' : 'Ej. video-1'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Termino (utm_term)"
-                    tip="Usalo para marcar la intencion exacta o segmento de ese anuncio: keyword, interes, adset o audiencia. Te ayuda a comparar cual sub-segmento funciona mejor dentro de la misma campana. Ejemplos: keyword-dragon, audience-cosplay-beginners, interest-resin-miniatures."
+                    htmlFor="campaign-term" label={en ? 'Term (utm_term)' : 'Término (utm_term)'}
+                    es="Palabra clave o público al que diriges el anuncio, como miniaturas-resina. Es una etiqueta que eliges tú y puede diferir de la búsqueda real del visitante."
+                    english="Keyword or audience you target, such as resin-miniatures. This is a label you choose and may differ from the visitor’s actual search."
                   />
                   <input
+                    id="campaign-term"
                     type="text"
                     required
                     value={campaignForm.term}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, term: e.target.value }))}
-                    placeholder="Ej: dragon-stl"
+                    placeholder={en ? 'e.g. dragon-stl' : 'Ej. dragon-stl'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Landing Path"
-                    tip="Ruta de destino en tu web. Ejemplos: /, /search, /suscripcion. Siempre mejor una ruta real de conversión."
+                    htmlFor="campaign-destination" label={en ? 'Landing path' : 'Ruta de destino'}
+                    es="Página que verá el visitante. Escribe solo la ruta, como /search o /suscripcion. El sistema añade el dominio y las etiquetas UTM."
+                    english="The page visitors will see. Enter only the path, such as /search or /suscripcion. The site adds the domain and UTM tags."
                   />
                   <input
+                    id="campaign-destination"
                     type="text"
                     required
                     value={campaignForm.landingPath}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, landingPath: e.target.value }))}
-                    placeholder="Ej: / o /search"
+                    placeholder={en ? 'e.g. / or /search' : 'Ej. / o /search'}
                   />
-                </label>
-                <label>
+                </div>
+                <div>
                   <InfoLabel
-                    label="Notas"
-                    tip="Contexto operativo para tu equipo: pais, presupuesto diario, objetivo, publico, fechas, etc."
+                    htmlFor="campaign-notes" label={en ? 'Notes' : 'Notas'}
+                    es="Guarda aquí el objetivo, las fechas o el presupuesto de referencia. Las notas quedan fuera del enlace. El presupuesto escrito aquí no se suma a los gastos."
+                    english="Record your goal, dates or planned budget. Notes stay out of the link. A budget written here does not add to recorded costs."
                   />
                   <textarea
+                    id="campaign-notes"
                     required
                     value={campaignForm.notes}
                     onChange={(e) => setCampaignForm((v) => ({ ...v, notes: e.target.value }))}
-                    placeholder="Objetivo, presupuesto, audiencia..."
+                    placeholder={en ? 'Goal, budget, audience...' : 'Objetivo, presupuesto, audiencia...'}
                     rows={3}
                   />
-                </label>
+                </div>
                 <button className="btn btn-primary" type="submit" disabled={campaignSaving}>
-                  {campaignSaving ? 'Guardando...' : 'Crear campana'}
+                  {campaignSaving ? (en ? 'Saving...' : 'Guardando...') : (en ? 'Create campaign' : 'Crear campaña')}
                 </button>
               </form>
             </section>
 
             <section className="campaign-card">
-              <h3>Campañas creadas</h3>
-              {campaignsLoading && <p>Cargando campanas...</p>}
-              {!campaignsLoading && campaigns.length === 0 && <p>No hay campanas todavia.</p>}
+              <h3>{en ? 'Campaigns' : 'Campañas creadas'} <Help label={en ? 'Campaigns' : 'Campañas creadas'}
+                es="Hoy empieza a medianoche en Colombia. El histórico reúne toda la actividad atribuida a cada campaña. Cambiar el estado en este panel no detiene los anuncios en otras plataformas."
+                en="Today starts at midnight in Colombia. All-time figures include all activity attributed to each campaign. Changing the status here does not stop ads on other platforms." /></h3>
+              {campaignsLoading && <p>{en ? 'Loading campaigns...' : 'Cargando campañas...'}</p>}
+              {!campaignsLoading && campaigns.length === 0 && <p>{en ? 'No campaigns yet.' : 'No hay campañas todavía.'}</p>}
+              {!campaignsLoading && campaigns.length > 0 && (
+                <p className="field-head" style={{ flexWrap: 'wrap' }}>
+                  <span>{en ? 'Visits and unique visitors' : 'Visitas y únicos'} <Help label={en ? 'Visits and unique visitors' : 'Visitas y únicos'}
+                    es="Visitas cuenta las entradas registradas para la campaña. Únicos cuenta identificadores de navegador distintos. Una persona que usa dos dispositivos puede contar dos veces."
+                    en="Visits count recorded arrivals from this campaign. Unique visitors count distinct browser identifiers. One person using two devices can count twice." /></span>
+                  <span>{en ? 'Sales and revenue' : 'Compras e ingresos'} <Help label={en ? 'Sales and revenue' : 'Compras e ingresos'}
+                    es="Cada pago completado atribuido a la campaña cuenta como una compra. Los ingresos suman esos pagos en pesos colombianos antes de comisiones y gastos."
+                    en="Each completed payment attributed to this campaign counts as one sale. Revenue adds up those payments in Colombian pesos before fees and expenses." /></span>
+                  <span>{en ? 'Rates' : 'Tasas'} <Help label={en ? 'Rates' : 'Tasas'}
+                    es="Divide el segundo total entre el primero. Dos compras y diez registros dan 20 %. Pueden ser personas distintas, incluso registradas en otra fecha. Si el primer total es cero, se muestra 0 %."
+                    en="Divide the second total by the first. Two purchases and ten sign-ups give 20%. Buyers may have signed up on a different date. A zero denominator displays as 0%." /></span>
+                </p>
+              )}
               {!campaignsLoading && campaigns.length > 0 && (
                 <div className="campaign-list">
                   {campaigns.map((item) => {
@@ -434,13 +469,13 @@ function DashboardPage() {
                           type="button"
                           onClick={() => onToggleCampaignActive(item)}
                         >
-                          {item.isActive ? 'Activa' : 'Inactiva'}
+                          {item.isActive ? (en ? 'Active' : 'Activa') : (en ? 'Inactive' : 'Inactiva')}
                         </button>
                       </div>
                       <div className="campaign-meta">
                         <span>utm_campaign: {item.slug}</span>
-                        <span>source: {item.source || '-'}</span>
-                        <span>medium: {item.medium || '-'}</span>
+                        <span>{en ? 'Source' : 'Fuente'}: {item.source || '-'}</span>
+                        <span>{en ? 'Medium' : 'Medio'}: {item.medium || '-'}</span>
                       </div>
                       
                       <div className="campaign-stats-grid" style={{
@@ -456,18 +491,18 @@ function DashboardPage() {
                           borderRadius: '8px',
                           border: '1px solid rgba(255, 255, 255, 0.05)'
                         }}>
-                          <h4 style={{ margin: '0 0 0.75rem 0', color: '#38bdf8', fontSize: '0.85rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Hoy (UTC-5)</h4>
+                          <h4 style={{ margin: '0 0 0.75rem 0', color: '#38bdf8', fontSize: '0.85rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{en ? 'Today' : 'Hoy'} (UTC-5)</h4>
                           <div className="campaign-stats" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.85rem' }}>
-                            <span>Visitas: {visitsToday}</span>
-                            <span>Unicos: {item?.statsToday?.uniqueVisitors || 0}</span>
-                            <span>Registros: {registrationsToday}</span>
-                            <span>Compras: {purchasesToday}</span>
-                            <span>Ingresos: {formatCop(item?.statsToday?.revenue || 0)}</span>
+                            <span>{en ? 'Visits' : 'Visitas'}: {visitsToday}</span>
+                            <span>{en ? 'Unique visitors' : 'Únicos'}: {item?.statsToday?.uniqueVisitors || 0}</span>
+                            <span>{en ? 'Sign-ups' : 'Registros'}: {registrationsToday}</span>
+                            <span>{en ? 'Sales' : 'Compras'}: {purchasesToday}</span>
+                            <span>{en ? 'Revenue' : 'Ingresos'}: {formatCop(item?.statsToday?.revenue || 0)}</span>
                           </div>
                           <div className="campaign-rates" style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.8rem', color: '#888' }}>
-                            <span>Visita {'->'} Registro: {toPct(registrationsToday, visitsToday)}</span>
-                            <span>Visita {'->'} Compra: {toPct(purchasesToday, visitsToday)}</span>
-                            <span>Registro {'->'} Compra: {toPct(purchasesToday, registrationsToday)}</span>
+                            <span>{en ? 'Visit → Sign-up' : 'Visita → Registro'}: {toPct(registrationsToday, visitsToday)}</span>
+                            <span>{en ? 'Visit → Sale' : 'Visita → Compra'}: {toPct(purchasesToday, visitsToday)}</span>
+                            <span>{en ? 'Sign-up → Sale' : 'Registro → Compra'}: {toPct(purchasesToday, registrationsToday)}</span>
                           </div>
                         </div>
 
@@ -477,30 +512,30 @@ function DashboardPage() {
                           borderRadius: '8px',
                           border: '1px solid rgba(255, 255, 255, 0.05)'
                         }}>
-                          <h4 style={{ margin: '0 0 0.75rem 0', color: '#10b981', fontSize: '0.85rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Histórico</h4>
+                          <h4 style={{ margin: '0 0 0.75rem 0', color: '#10b981', fontSize: '0.85rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{en ? 'All time' : 'Total histórico'}</h4>
                           <div className="campaign-stats" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.85rem' }}>
-                            <span>Visitas: {visits}</span>
-                            <span>Unicos: {item?.stats?.uniqueVisitors || 0}</span>
-                            <span>Registros: {registrations}</span>
-                            <span>Compras: {purchases}</span>
-                            <span>Ingresos: {formatCop(item?.stats?.revenue || 0)}</span>
+                            <span>{en ? 'Visits' : 'Visitas'}: {visits}</span>
+                            <span>{en ? 'Unique visitors' : 'Únicos'}: {item?.stats?.uniqueVisitors || 0}</span>
+                            <span>{en ? 'Sign-ups' : 'Registros'}: {registrations}</span>
+                            <span>{en ? 'Sales' : 'Compras'}: {purchases}</span>
+                            <span>{en ? 'Revenue' : 'Ingresos'}: {formatCop(item?.stats?.revenue || 0)}</span>
                           </div>
                           <div className="campaign-rates" style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.8rem', color: '#888' }}>
-                            <span>Visita {'->'} Registro: {toPct(registrations, visits)}</span>
-                            <span>Visita {'->'} Compra: {toPct(purchases, visits)}</span>
-                            <span>Registro {'->'} Compra: {toPct(purchases, registrations)}</span>
+                            <span>{en ? 'Visit → Sign-up' : 'Visita → Registro'}: {toPct(registrations, visits)}</span>
+                            <span>{en ? 'Visit → Sale' : 'Visita → Compra'}: {toPct(purchases, visits)}</span>
+                            <span>{en ? 'Sign-up → Sale' : 'Registro → Compra'}: {toPct(purchases, registrations)}</span>
                           </div>
                         </div>
                       </div>
                       <div className="campaign-url">
-                        <input type="text" readOnly value={item.trackingUrl || ''} />
+                        <input type="text" aria-label={en ? 'Campaign URL' : 'URL de campaña'} readOnly value={item.trackingUrl || ''} />
                         <div className="copy-url-wrap">
                           <button
                             className="copy-url-btn"
                             type="button"
                             onClick={() => copyTrackingUrl(item.id, item.trackingUrl || '')}
                           >
-                            Copiar URL
+                            {en ? 'Copy URL' : 'Copiar URL'}
                           </button>
                           <span
                             className={`copy-url-tooltip ${isCopyFeedbackVisible(item.id) ? 'is-visible' : ''} ${getCopyFeedbackClass(item.id)}`}

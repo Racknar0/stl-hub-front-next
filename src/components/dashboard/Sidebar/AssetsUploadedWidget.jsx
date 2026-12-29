@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import styles from './AssetsUploadedWidget.module.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 const AssetsUploadedWidget = ({ counts: initialCounts, compact = false }) => {
   const [counts, setCounts] = useState(initialCounts || null)
@@ -78,7 +79,7 @@ const AssetsUploadedWidget = ({ counts: initialCounts, compact = false }) => {
 
   return (
     <div className={[styles.widget, compact ? styles.compact : ''].filter(Boolean).join(' ')} aria-label="Assets subidos resumen" aria-busy={loading}>
-      <div className={styles.header}>STL subidos {compact && <span className={styles.legend}>Modelos · GB</span>}</div>
+      <div className={styles.header}>STL subidos<Help label="STL subidos" es="Cada fila incluye los modelos y el tamaño total en GB del intervalo indicado. Los intervalos se solapan. Los archivos de hoy también aparecen en Semana y Mes." en="Each row shows the models and total size in GB for that interval. Ranges overlap. Today’s files count toward the week and month too." /> {compact && <span className={styles.legend}>Modelos · GB</span>}</div>
       {loading && (
         <div className={styles.row}>
           <span className={styles.label}>Cargando…</span>

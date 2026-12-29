@@ -4,6 +4,7 @@ import {
   Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Filler, Tooltip, Legend,
 } from 'chart.js'
 import { Line, Doughnut } from 'react-chartjs-2'
+import Help from '@/components/dashboard/DashboardHelp'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Filler, Tooltip, Legend)
 
@@ -133,7 +134,9 @@ export default function SocialCharts({ rows, pin, history, network, rangeDays, h
     <div className="sm-charts">
       <section className="sm-chart sm-chart-wide">
         <header>
-          <h3>Evolución</h3>
+          <h3>Evolución<Help label="Evolución"
+            es="Cada punto suma los aumentos desde la medición anterior de publicaciones de los últimos 28 días. Si una publicación aparece por primera vez, aporta todo su acumulado. Las bajadas se cuentan como cero."
+            en="Each point adds the gains since the previous reading for posts from the last 28 days. Newly observed posts contribute their full totals. Declines count as zero." /></h3>
           <select value={metric} onChange={(e) => setMetric(e.target.value)}>
             {METRICS.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
           </select>
@@ -144,7 +147,9 @@ export default function SocialCharts({ rows, pin, history, network, rangeDays, h
       </section>
 
       <section className="sm-chart">
-        <header><h3>Vistas por red</h3></header>
+        <header><h3>Vistas por red<Help label="Vistas por red"
+          es="Porcentaje de vistas de cada red sobre el total del gráfico. Aquí también se suman las impresiones de la cuenta de Pinterest, que pueden incluir pines ya contados por separado."
+          en="Each network’s share of the chart total. This includes Pinterest account impressions, which can include pins already counted separately." /></h3></header>
         {split.nets.length ? (
           <div className="sm-donut">
             <div className="sm-chart-box sm-donut-box">
@@ -164,18 +169,24 @@ export default function SocialCharts({ rows, pin, history, network, rangeDays, h
       </section>
 
       <section className="sm-chart">
-        <header><h3>Top 5 publicaciones</h3></header>
+        <header><h3>Top 5 publicaciones<Help label="Top 5 publicaciones"
+          es="Las cinco publicaciones con más vistas acumuladas. Un mismo video puede ocupar varios puestos si se publicó en distintas cuentas o redes."
+          en="The five posts with the most accumulated views. A video can rank more than once if posted on different accounts or networks." /></h3></header>
         <Bars items={top} empty="Sin vistas en este rango." />
       </section>
 
       <section className="sm-chart">
-        <header><h3>Interacción por red</h3><small>(me gusta + comentarios + compartidos + guardados) ÷ vistas</small></header>
+        <header><h3>Interacción por red<Help label="Interacción por red"
+          es="Un 5 % equivale a cinco acciones por cada 100 vistas. Una persona puede hacer varias. Solo aparecen redes con vistas y las acciones sin datos cuentan como cero."
+          en="5% means five actions per 100 views. One person can take several actions. Only networks with views appear, and unreported actions count as zero." /></h3><small>(me gusta + comentarios + compartidos + guardados) ÷ vistas</small></header>
         <Bars items={engagement} empty="Sin datos suficientes." />
       </section>
 
       {rangeDays >= 7 && (
         <section className="sm-chart sm-chart-wide">
-          <header><h3>¿Cuándo rinde mejor publicar?</h3><small>Promedio de vistas por reel según día y hora de publicación</small></header>
+          <header><h3>¿Cuándo rinde mejor publicar?<Help label="¿Cuándo rinde mejor publicar?"
+            es="El color más intenso marca un promedio mayor en la hora local de tu dispositivo. Una sola publicación viral puede elevar el promedio. Las filas sin vistas informadas cuentan como cero."
+            en="Stronger colors mark higher averages in your device’s local time. A single viral post can raise the average. Posts with missing views count as zero." /></h3><small>Promedio de vistas por reel según día y hora de publicación</small></header>
           <div className="sm-heat">
             <div className="sm-heat-hours"><span />{Array.from({ length: 24 }, (_, h) => <span key={h}>{h % 3 === 0 ? h : ''}</span>)}</div>
             {heat.grid.map((hours, d) => (

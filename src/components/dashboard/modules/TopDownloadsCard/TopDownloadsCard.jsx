@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import './TopDownloadsCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 const TopDownloadsCard = () => {
   const [tab, setTab] = useState('1d')
@@ -40,7 +41,7 @@ const TopDownloadsCard = () => {
 
         <div className={`top-downloads-card ${open ? 'open' : 'collapsed'}`}>
           <div className="card-header">
-            <h6>Top 30 descargas</h6>
+            <h6>Top 30 descargas<Help label="Top 30 descargas" es="Modelos ordenados por solicitudes de descarga del período. El número superior suma las solicitudes de la lista. Un usuario puede pedir varios enlaces." en="Models ranked by recorded download requests in this period. The number at the top adds the requests in the list. One user can request several links." /></h6>
             <div style={{display:'flex',alignItems:'center',gap:8}}>
               <div style={{textAlign:'right',marginLeft:8}}>
                 <div className="summary-value">{loading ? '...' : total.toLocaleString()}</div>

@@ -12,6 +12,14 @@
     margin: 16px 0 12px;
   }
 
+  .ci-catalog-filter {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    .ci-btn { min-width: 0; }
+  }
+
   .ci-catalog-pages {
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
@@ -59,9 +67,10 @@
       &:first-child { text-align: left; }
     }
 
-    th button {
+    .ci-catalog-sort {
       display: inline-flex;
       align-items: center;
+      vertical-align: middle;
       gap: 4px;
       color: inherit;
       font: inherit;

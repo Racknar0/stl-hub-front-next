@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import styles from './VpsMemoryWidget.module.scss'
 
 const POLL_MS = 3000
@@ -104,7 +105,7 @@ export default function VpsMemoryWidget({ compact = false }) {
 
   return (
     <div className={[styles.widget, compact ? styles.compact : ''].filter(Boolean).join(' ')} aria-label="Recursos del VPS">
-      <div className={styles.header}>Servidor VPS</div>
+      <div className={styles.header}>Servidor VPS<Help label="Servidor VPS" es="Disco es el espacio de archivos del servidor. RAM es la memoria que usan los procesos en este momento. La barra cambia a rojo al llegar al 90 % de uso." en="Disk is file storage on the server. RAM is memory in use right now. Each bar turns red at 90% usage." /></div>
       
       <div className={styles.metricBlock}>
         <div className={styles.meta}>

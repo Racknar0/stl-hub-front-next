@@ -122,9 +122,33 @@
   }
   .ci-reports {
     padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     .overview-kpis { grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); }
     .ci-expenses { height: 380px; }
     .overview-panel > * { max-width: none; height: 100%; }
+    .overview-feed .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+      margin: 0 0 8px;
+      h6 { margin: 0; color: var(--ci-ink); font-size: 14px; line-height: 1.4; }
+      .summary-value { color: var(--ci-accent); font-size: 14px; font-weight: 600; }
+    }
+    .overview-feed .range-controls .range-btn {
+      padding: 5px 8px;
+      border: 1px solid var(--ci-line);
+      border-radius: 6px;
+      background: #152335;
+      color: #c4d5e6;
+      font-size: 11px;
+      line-height: 1.25;
+      &:hover { border-color: #5d819e; color: white; }
+      &.active { background: #075985; border-color: #19729d; color: white; }
+    }
     .charts-list .chart-block { grid-column: span 6; }
     .charts-list .chart-block:last-child:nth-child(odd) { grid-column: 1 / -1; }
   }

@@ -175,59 +175,7 @@
   gap: 8px;
 }
 
-.field-help {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  outline: none;
-}
-
-.field-help-icon {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #0ea5e9;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 1;
-  cursor: help;
-}
-
-.field-help-tooltip {
-  position: absolute;
-  left: 24px;
-  top: -10px;
-  width: 320px;
-  max-width: 70vw;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.46);
-  background: #020617;
-  color: #f8fafc;
-  font-size: 12px;
-  line-height: 1.45;
-  font-weight: 500;
-  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.28);
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(6px);
-  transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
-  z-index: 20;
-  pointer-events: none;
-}
-
-.field-help:hover .field-help-tooltip,
-.field-help:focus .field-help-tooltip,
-.field-help:focus-within .field-help-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
+.campaign-form > div { display: grid; gap: 6px; }
 
 .campaign-form input,
 .campaign-form textarea {
@@ -396,11 +344,6 @@
     grid-template-columns: 1fr;
   }
 
-  .field-help-tooltip {
-    left: 0;
-    top: 24px;
-    width: min(320px, 86vw);
-  }
 }
 
 /* =========================================================
@@ -676,7 +619,14 @@
   .conexiones-hoy { --metric-accent: #7bcea5; }
   .storage-card { --metric-accent: #78c9c2; }
   .total-registros { --metric-accent: #e1bc78; }
-  .failed-accounts { --metric-accent: #94a3b8; text-decoration: none; color: inherit; }
+  .failed-accounts {
+    --metric-accent: #94a3b8;
+    position: relative;
+    .label a { text-decoration: none; color: inherit; }
+    .label a::after { content: ''; position: absolute; inset: 0; }
+    .label a:focus-visible::after { outline: 2px solid #59ddc3; border-radius: 8px; }
+    .dashboard-help-button { z-index: 1; }
+  }
   .failed-accounts.has-failures { --metric-accent: #fb7185; border-color: rgba(251,113,133,.55); background: rgba(244,63,94,.07); }
   .failed-accounts .sub { grid-column: 1 / -1; }
   .stat-card .label { margin: 0; font-size: 10px; line-height: 1.35; }

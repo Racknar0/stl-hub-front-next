@@ -9,6 +9,7 @@ import Refresh from '@mui/icons-material/RefreshRounded'
 import Insights from '@mui/icons-material/InsightsRounded'
 import HttpService from '@/services/HttpService'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
+import Help from '@/components/dashboard/DashboardHelp'
 import { Summary, Funnel, Profit } from './Overview'
 import './Commerce.scss'
 
@@ -85,7 +86,14 @@ function Commerce() {
           <Link scroll={false} href={href(tab, active[3])} aria-current={view ? 'page' : undefined}>{active[en ? 5 : 4]}</Link>
         </div>}
         <small className="ci-muted">{charts ? (en ? 'Each chart has its own date controls.' : 'Cada informe conserva sus propios filtros de fecha.') : ready ?
-          date(tab === 'profit' ? data.months[0].month + '-01T05:00:00Z' : response.range.start) + ' — ' + date(+new Date(response.range.end)-1) + '  ·  Bogotá' : ''}</small>
+          date(tab === 'profit' ? data.months[0].month + '-01T05:00:00Z' : response.range.start) + ' — ' + date(+new Date(response.range.end)-1) + '  ·  Bogotá' : ''}
+          {charts ? <Help label={en ? 'Date filters' : 'Filtros de fecha'}
+            es="Cambiar la fecha de una gráfica solo modifica esa gráfica. Para comparar dos, elige el mismo intervalo en ambas. D son días, W semanas, M meses y A o Y años."
+            en="Each chart has its own date range. Choose the same range on both charts to compare them. D means days, W weeks, M months and A or Y years." />
+            : ready && <Help label={en ? 'Reporting period' : 'Período del informe'}
+              es="Las fechas siguen la hora de Bogotá e incluyen hoy hasta este momento. Histórico usa los datos disponibles de cada indicador. Las interacciones nuevas solo se cuentan desde que se activó su medición."
+              en="Dates use Bogotá time and include today so far. All time uses each metric’s available history. New interactions only count from the day tracking started." />}
+        </small>
       </div>
       {charts ? <Reports key={key} view={view || 'traffic'} en={en} /> : error === key ?
         <Alert severity="error" action={<button className="ci-btn" onClick={() => refresh(n => n+1)}>{en ? 'Retry' : 'Reintentar'}</button>}>

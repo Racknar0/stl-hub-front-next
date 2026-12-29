@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import './TotalRegistros.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 export default function TotalRegistros({ value }) {
   const [range, setRange] = useState('1d')
@@ -33,7 +34,7 @@ export default function TotalRegistros({ value }) {
 
   return (
     <div className="stat-card total-registros">
-      <div className="label">Total registros</div>
+      <div className="label">Total registros<Help label="Total registros" es="Cuentas creadas en el período elegido aquí. 1d es hoy en Bogotá, 1w son 7 días, 1m son 30, 1y son 365 y all muestra todas las cuentas." en="Accounts created during this card’s selected period. 1d is today in Bogotá, 1w covers 7 days, 1m covers 30, 1y covers 365 and all includes every account." /></div>
 
       <div className="value">{(VALUES[range] === '...' ? '...' : Number(VALUES[range]).toLocaleString())}</div>
 

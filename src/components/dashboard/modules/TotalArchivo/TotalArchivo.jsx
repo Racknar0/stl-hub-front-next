@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import './TotalArchivo.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 export default function TotalArchivo({ value }) {
   const [total, setTotal] = useState(typeof value === 'number' ? value : null)
@@ -29,7 +30,7 @@ export default function TotalArchivo({ value }) {
 
   return (
     <div className="stat-card total-archivo">
-      <div className="label">Total STL'S</div>
+      <div className="label">Total de STL<Help label="Total de STL" es="Total de modelos guardados en el catálogo. Un modelo con varias piezas cuenta una vez. Coincide con el filtro all de STL subidos." en="All models in the catalog. A multi-part model counts once. This matches the all filter in uploaded models." /></div>
       <div className="value">{loading ? '...' : (total ?? 0).toLocaleString()}</div>
     </div>
   )

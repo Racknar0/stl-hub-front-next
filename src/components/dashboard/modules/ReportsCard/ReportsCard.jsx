@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import './ReportsCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 export default function ReportsCard() {
   const [open, setOpen] = useState(true)
@@ -47,7 +48,7 @@ export default function ReportsCard() {
   return (
     <div className={`reports-card ${open ? 'open' : 'collapsed'}`} style={{width:'100%', maxWidth: '420px'}}>
       <div className="card-header d-flex justify-content-between align-items-center gap-5">
-        <h6>Reportes caídos</h6>
+        <h6>Reportes caídos<Help label="Reportes caídos" es="Avisos de usuarios sobre enlaces de descarga con problemas, agrupados por modelo. Verifica el enlace antes de marcarlo como resuelto. La acción elimina todos los avisos del modelo." en="Reports about broken download links, grouped by model. Verify the link before resolving it. Resolving removes all reports for that model." /></h6>
         <div style={{display:'flex',alignItems:'center',gap:8}}>
           <button
             type="button"

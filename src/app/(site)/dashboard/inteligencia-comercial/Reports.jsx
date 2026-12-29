@@ -30,7 +30,7 @@ const charts = {
 
 export default function Reports({ view, en }) {
   return (
-    <div className="ci-reports dashboard-refined ci-stack">
+    <div className="ci-reports dashboard-page-theme dashboard-refined ci-stack">
       {view === 'traffic' && <>
         <div className="dashboard-kpi-row overview-kpis"><TotalUsers /><ConexionesHoy /><TotalRegistros /></div>
         <SiteTraffic />

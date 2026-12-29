@@ -6,11 +6,29 @@ import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import SortRounded from '@mui/icons-material/SortRounded';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import Help from '@/components/dashboard/DashboardHelp';
 import './Catalog.scss';
 
 const PAGE_SIZE = 12;
 const uploads = (process.env.NEXT_PUBLIC_UPLOADS_BASE || '/uploads').replace(/\/+$/, '');
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+const attributed = [
+  'Cada pago completado cuenta una vez si identifica un único modelo de interés. Por ejemplo, el modelo desde el que se abrió la oferta Premium.',
+  'Each completed payment counts once if it identifies a single model of interest. For example, the model that led the buyer to the Premium offer.',
+];
+const inferred = [
+  'Si el pago no identifica un modelo, usamos el primer enlace solicitado en las 24 horas siguientes como pista. Estos pagos se excluyen de las ventas e ingresos atribuidos.',
+  'When a payment has no clear model, the first link requested within 24 hours is a clue. These payments are excluded from attributed sales and revenue.',
+];
+const blocked = [
+  'Intentos de descarga rechazados por falta de un plan activo o por vencimiento. Una persona puede generar varios bloqueos.',
+  'Download attempts blocked because the user has no plan or their plan expired. One person can trigger several blocks.',
+];
+const resultClicks = [
+  'Clics en modelos desde los resultados de búsqueda. Una sola consulta puede generar varios clics.',
+  'Clicks on models in search results. A single search can generate several clicks.',
+];
 
 function ModelLink({ row, en }) {
   const [failed, setFailed] = useState(false);
@@ -39,24 +57,71 @@ function CatalogTable({ data, en, demand }) {
   const locale = en ? 'en-US' : 'es-CO';
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format;
   const filters = demand ? [
-    ['empty', t('Sin resultados', 'No results')],
-    ...(data.totals.previous ? [['change', t('En crecimiento', 'Growing')]] : []),
-    ['idle', t('Sin clics', 'No clicks')],
+    ['empty', t('Sin resultados', 'No results'),
+      'Términos que devolvieron cero modelos al menos una vez, aunque en otras búsquedas sí hubiera resultados.',
+      'Terms that returned zero models at least once, even if other searches found matches.'],
+    ...(data.totals.previous ? [['change', t('En crecimiento', 'Growing'),
+      'Términos con más consultas que en el período anterior. Se ordenan por el número de consultas adicionales.',
+      'Terms searched more often than in the previous period, ranked by the number of additional searches.']] : []),
+    ['idle', t('Sin clics', 'No clicks'),
+      'Términos que mostraron resultados al menos una vez y no recibieron ningún clic en el período.',
+      'Terms that returned results at least once but received no clicks during the period.'],
   ] : [
-    ['direct', t('Con venta atribuida', 'Attributed sales')],
-    ['inferred', t('Primera descarga', 'First request')],
-    ['blocked', t('Bloqueos sin venta atribuida', 'Blocks without attributed sales')],
+    ['direct', t('Con venta atribuida', 'Attributed sales'),
+      'Modelos asociados directamente a uno o más pagos. Los indicios por sí solos no activan este filtro.',
+      'Models directly linked to at least one payment. Inferred matches alone do not qualify.'],
+    ['inferred', t('Primera descarga', 'First request'),
+      'Modelos cuyo enlace fue el primero que se pidió en las 24 horas posteriores a un pago sin modelo identificado.',
+      'Models whose link was requested first within 24 hours of a payment with no clear model.'],
+    ['blocked', t('Bloqueos sin venta atribuida', 'Blocks without attributed sales'),
+      'Modelos con bloqueos Premium y cero ventas atribuidas en el período. Puede haber pagos con indicios.',
+      'Models with Premium blocks and zero attributed sales in this period. They may still have inferred matches.'],
   ];
   const columns = demand ? [
-    ['term', t('Búsqueda', 'Search term')], ['searches', t('Consultas', 'Searches')],
-    ['previous', t('Anterior', 'Previous')], ['change', t('Cambio', 'Change')],
-    ['empty', t('Sin resultados', 'No results')], ['clicks', t('Clics', 'Clicks')],
+    ['term', t('Búsqueda', 'Search term'),
+      'Texto buscado, agrupado sin distinguir mayúsculas ni tildes. Ábrelo para ver qué ofrece el catálogo hoy.',
+      'Search text grouped without regard to case or accents. Open it to see what the catalog offers today.'],
+    ['searches', t('Consultas', 'Searches'),
+      'Veces que se buscó este término, incluidas las repeticiones. La barra compara su volumen con el máximo de la lista filtrada.',
+      'Times this term was searched, including repeats. The bar compares its volume with the highest count in the filtered list.'],
+    ['previous', t('Anterior', 'Previous'),
+      'Consultas del mismo término durante los días inmediatamente anteriores al período seleccionado, con igual duración.',
+      'Searches for this term during the same number of days immediately before the selected period.'],
+    ['change', t('Cambio', 'Change'),
+      'Consultas actuales menos las anteriores. Pasar de 5 a 8 da +3. El guion indica que faltan consultas previas para comparar.',
+      'Current searches minus previous searches. Going from 5 to 8 gives +3. A dash means there are no previous searches to compare.'],
+    ['empty', t('Sin resultados', 'No results'),
+      'Veces que esta búsqueda devolvió cero modelos en el momento de la consulta. El catálogo puede haber cambiado desde entonces.',
+      'Times this search returned zero models when it ran. The catalog may have changed since then.'],
+    ['clicks', t('Clics', 'Clicks'), ...resultClicks],
   ] : [
-    ['title', t('Modelo', 'Model')], ['impressions', t('Impresiones', 'Impressions')], ['views', t('Aperturas', 'Views')],
-    ['clicks', t('Intentos', 'Clicks')], ['blocked', t('Bloqueos', 'Blocks')],
-    ['offers', t('Clics en oferta', 'Offer clicks')], ['requests', t('Enlaces', 'Links')],
-    ['inferred', t('Indicios', 'Inferred')], ['buyers', t('Compradores', 'Buyers')],
-    ['direct', t('Ventas', 'Sales')], ['cop', t('Ingresos COP', 'Revenue COP')],
+    ['title', t('Modelo', 'Model'),
+      'Cada fila reúne la actividad de un modelo. Si está publicado, puedes abrir su ficha en otra pestaña.',
+      'Each row shows activity for one model. Published models open in a new tab.'],
+    ['impressions', t('Impresiones', 'Impressions'),
+      'Cuenta cuando se ve al menos media tarjeta durante 0,8 segundos o se hace clic en ella. Se omiten repeticiones en la misma sección durante 5 minutos.',
+      'Counts when at least half the card is visible for 0.8 seconds or someone clicks it. Repeats in the same section are skipped for 5 minutes.'],
+    ['views', t('Aperturas', 'Views'),
+      'Veces que se abrió la ficha del modelo, en una página o ventana emergente. Una persona puede abrirla varias veces.',
+      'Times the model was opened on a page or in a preview window. One person can open it several times.'],
+    ['clicks', t('Intentos', 'Clicks'),
+      'Clics en Descargar, incluidos los que terminaron en un aviso para iniciar sesión o activar Premium.',
+      'Clicks on Download, including attempts that prompted the visitor to sign in or activate Premium.'],
+    ['blocked', t('Bloqueos', 'Blocks'), ...blocked],
+    ['offers', t('Clics en oferta', 'Offer clicks'),
+      'Clics que llevan a la página de suscripción desde el aviso de descarga de este modelo. Un clic no confirma una compra.',
+      'Clicks that lead to the subscription page from this model’s download prompt. A click does not confirm a purchase.'],
+    ['requests', t('Enlaces', 'Links'),
+      'Solicitudes de enlace registradas para el modelo. No podemos confirmar si se completó la descarga en MEGA.',
+      'Link requests recorded for the model. We cannot confirm whether the MEGA download finished.'],
+    ['inferred', t('Indicios', 'Inferred'), ...inferred],
+    ['buyers', t('Compradores', 'Buyers'),
+      'Cuentas distintas con ventas atribuidas a este modelo. Dos pagos de la misma cuenta suman un comprador.',
+      'Distinct accounts with sales attributed to this model. Two payments from the same account count as one buyer.'],
+    ['direct', t('Ventas', 'Sales'), ...attributed],
+    ['cop', t('Ingresos COP', 'Revenue COP'),
+      'Suma de los pagos atribuidos al modelo en pesos colombianos. Si falta la tasa de cambio del pago, se usa una estimación.',
+      'Total payments attributed to the model in Colombian pesos. Missing exchange rates are estimated.'],
   ];
   const rows = useMemo(() => {
     const q = normalize(search);
@@ -79,6 +144,7 @@ function CatalogTable({ data, en, demand }) {
   const start = current * PAGE_SIZE;
   const maxCount = Math.max(1, ...rows.map(row => demand ? row.searches : row.requests));
   const placeholder = demand ? t('Buscar término', 'Find a term') : t('Buscar por nombre o ID', 'Find by name or ID');
+  const heading = demand ? t('Demanda por búsqueda', 'Demand by search term') : t('Rendimiento por modelo', 'Model performance');
 
   function renderCell(key, row) {
     const value = row[key];
@@ -102,18 +168,23 @@ function CatalogTable({ data, en, demand }) {
 
   return <section className="ci-panel ci-catalog">
     <div className="ci-head">
-      <h2>{demand ? t('Demanda por búsqueda', 'Demand by search term') : t('Rendimiento por modelo', 'Model performance')}</h2>
+      <h2>{heading} <Help label={heading}
+        es="La búsqueda y los filtros se aplican solo a las filas disponibles en esta tabla. Los indicadores de arriba mantienen los totales del período."
+        en="Search and filters apply only to the rows available in this table. The figures above keep their full-period totals." /></h2>
       <input type="search" className="ci-input" value={search} aria-label={placeholder} placeholder={placeholder}
         onChange={e => { setSearch(e.target.value); setPage(0); }} />
     </div>
     <div className="ci-catalog-filters">
-      {[[ '', t('Todos', 'All') ], ...filters].map(([key, label]) =>
-        <button key={key} type="button" className="ci-btn" aria-pressed={mode === key}
-          onClick={() => {
-            setMode(key);
-            setOrder({ key: key === 'idle' ? 'searches' : key, desc: true });
-            setPage(0);
-          }}>{label}</button>
+      {[[ '', t('Todos', 'All') ], ...filters].map(([key, label, es, english]) =>
+        <span className="ci-catalog-filter" key={key}>
+          <button type="button" className="ci-btn" aria-pressed={mode === key}
+            onClick={() => {
+              setMode(key);
+              setOrder({ key: key === 'idle' ? 'searches' : key, desc: true });
+              setPage(0);
+            }}>{label}</button>
+          {es && <Help label={label} es={es} en={english} />}
+        </span>
       )}
     </div>
     <p className="ci-muted ci-catalog-help">{demand
@@ -124,12 +195,13 @@ function CatalogTable({ data, en, demand }) {
     {rows.length ? <>
       <div className="ci-table-wrap">
         <table className="ci-table">
-          <thead><tr>{columns.map(([key, label]) =>
+          <thead><tr>{columns.map(([key, label, es, english]) =>
             <th key={key} aria-sort={order.key === key ? (order.desc ? 'descending' : 'ascending') : 'none'}>
-              <button type="button" onClick={() => {
+              <button className="ci-catalog-sort" type="button" onClick={() => {
                 setOrder({ key, desc: key === order.key ? !order.desc : !['term', 'title'].includes(key) });
                 setPage(0);
               }}>{label} {order.key === key ? (order.desc ? '↓' : '↑') : <SortRounded aria-hidden="true" />}</button>
+              <Help label={label} es={es} en={english} />
             </th>
           )}</tr></thead>
           <tbody>{rows.slice(start, start + PAGE_SIZE).map(row =>
@@ -164,25 +236,36 @@ export default function Catalog({ data, tab, en }) {
   const t = (es, english) => en ? english : es;
   const demand = tab === 'demand';
   const total = data.totals;
+  const topicsLabel = t('Temas con más clics', 'Most clicked topics');
   const metrics = demand ? [
-    [t('Consultas', 'Searches'), total.searches],
-    [t('Consultas sin resultados', 'Zero-result searches'), total.empty],
-    [t('Clics en resultados', 'Result clicks'), total.clicks],
-    [t('Consultas del período anterior', 'Previous period searches'), total.previous],
+    [t('Consultas', 'Searches'), total.searches,
+      'Todas las búsquedas del período, incluidas las repetidas y las que se ocultan en la tabla por privacidad.',
+      'All searches during the period, including repeats and terms hidden from the table for privacy.'],
+    [t('Consultas sin resultados', 'Zero-result searches'), total.empty,
+      'Búsquedas que devolvieron cero modelos. Si alguien repite tres veces una búsqueda sin resultados, se cuentan tres consultas.',
+      'Searches that returned zero models. Running the same unsuccessful search three times counts as three searches.'],
+    [t('Clics en resultados', 'Result clicks'), total.clicks, ...resultClicks],
+    [t('Consultas del período anterior', 'Previous period searches'), total.previous,
+      'Total de búsquedas en el intervalo anterior de igual duración. Si eliges 7 días, se compara con los 7 días previos.',
+      'Total searches in the preceding period of equal length. Selecting 7 days compares them with the prior 7 days.'],
   ] : [
-    [t('Ventas atribuidas', 'Attributed sales'), total.direct],
-    [t('Pagos con indicio', 'Inferred matches'), total.inferred],
-    [t('Pagos sin modelo', 'Unmatched payments'), total.unknown],
-    [t('Bloqueos Premium', 'Premium blocks'), total.blocked],
+    [t('Ventas atribuidas', 'Attributed sales'), total.direct, ...attributed],
+    [t('Pagos con indicio', 'Inferred matches'), total.inferred, ...inferred],
+    [t('Pagos sin modelo', 'Unmatched payments'), total.unknown,
+      'Pagos completados que aún no se pueden vincular a un modelo. Un pago reciente puede pasar a indicios si se solicita un enlace en las primeras 24 horas.',
+      'Completed payments that cannot yet be linked to a model. A recent payment may become an inferred match if a link is requested within 24 hours.'],
+    [t('Bloqueos Premium', 'Premium blocks'), total.blocked, ...blocked],
   ];
   return <div className="ci-stack">
-    <div className="ci-kpis">{metrics.map(([label, value]) =>
-      <div key={label} className="ci-kpi"><span>{label}</span>
+    <div className="ci-kpis">{metrics.map(([label, value, es, english]) =>
+      <div key={label} className="ci-kpi"><span>{label} <Help label={label} es={es} en={english} /></span>
         <strong>{value.toLocaleString(en ? 'en-US' : 'es-CO')}</strong>
       </div>
     )}</div>
     {demand && !!data.topics?.length && <section className="ci-panel ci-catalog">
-      <h2>{t('Temas con más clics', 'Most clicked topics')}</h2>
+      <h2>{topicsLabel} <Help label={topicsLabel}
+        es="Se muestran hasta 8 etiquetas de modelos publicados. Si un modelo tiene dos etiquetas, cada clic suma uno a ambas."
+        en="Shows up to 8 tags from published models. If a model has two tags, each click adds one to both." /></h2>
       <div className="ci-catalog-topics">
         {data.topics.map(topic => (
           <a key={topic.slug} className="ci-catalog-topic" href={(en ? '/en' : '') + '/search?tags=' + encodeURIComponent(topic.slug)}

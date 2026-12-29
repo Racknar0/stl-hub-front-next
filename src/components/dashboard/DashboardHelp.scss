@@ -1,0 +1,45 @@
+:is(.dashboard-page, .MuiDialog-root) button.dashboard-help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: 0 0 18px;
+  vertical-align: middle;
+  box-sizing: border-box;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0 1px 0 6px;
+  border: 1px solid #50718c;
+  border-radius: 50%;
+  background: #152a3d;
+  color: #b5dbf6;
+  font: 700 12px/1 system-ui, sans-serif;
+  letter-spacing: normal;
+  cursor: help;
+  touch-action: manipulation;
+
+  &::after { content: ''; position: absolute; inset: -4px; }
+  &:hover, &:focus-visible, &[aria-expanded='true'] {
+    color: #081f27;
+    border-color: #62e2ce;
+    background: #62e2ce;
+  }
+  &:focus-visible { outline: 2px solid #83dfef; outline-offset: 3px; }
+}
+
+.MuiTooltip-tooltip.dashboard-help-tip {
+  max-width: min(322px, calc(100vw - 40px));
+  padding: 11px 14px;
+  background: #14263a;
+  color: #e1edf8;
+  border: 1px solid #40637f;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: 0 8px 28px #0006;
+  strong { display: block; margin-bottom: 3px; color: #7be6d5; font-weight: 600; }
+  .dashboard-help-arrow { color: #40637f; }
+}

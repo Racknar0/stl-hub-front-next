@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import './RecentDownloadsCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import UserDetailModal from '../UserDetailModal/UserDetailModal'
 
 const RecentDownloadsCard = () => {
@@ -44,7 +45,7 @@ const RecentDownloadsCard = () => {
     <div style={{ width: '100%', height: '100%' }}>
       <div className={`recent-downloads-card ${open ? 'open' : 'collapsed'}`}>
         <div className="card-header">
-          <h6>Últimas 50 descargas</h6>
+          <h6>Últimas 50 descargas<Help label="Últimas 50 descargas" es="Últimas solicitudes de descarga registradas, de la más reciente a la más antigua. Una cuenta puede aparecer varias veces. MEGA no confirma aquí si terminó la transferencia." en="Latest recorded download requests, newest first. Accounts may appear several times. MEGA does not confirm completed transfers here." /></h6>
           <div style={{display:'flex',alignItems:'center',gap:8}}>
             <button
               type="button"

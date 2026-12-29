@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import './SiteTraffic.scss'
 import HttpService from '@/services/HttpService'
-import Tooltip from '@mui/material/Tooltip'
+import Help from '@/components/dashboard/DashboardHelp'
 
 export default function SiteTraffic() {
   const [range, setRange] = useState('hoy')
@@ -58,25 +58,25 @@ export default function SiteTraffic() {
       </div>
 
       <div className="traffic-grid">
-        <Tooltip title="Total de páginas cargadas" arrow><div className="traffic-card pv">
-          <div className="label">Vistas de Página</div>
+        <div className="traffic-card pv">
+          <div className="label">Vistas de Página<Help label="Vistas de Página" es="Veces que se abrió una página de la web. Si el mismo visitante abre cinco fichas, suma cinco vistas." en="Page openings on the site. One visitor opening five model pages adds five views." /></div>
           <div className="value">{pv === '...' ? '...' : Number(pv).toLocaleString()}</div>
-        </div></Tooltip>
+        </div>
 
-        <Tooltip title="Visitas por pestaña activa" arrow><div className="traffic-card sessions">
-          <div className="label">Sesiones Únicas</div>
+        <div className="traffic-card sessions">
+          <div className="label">Sesiones Únicas<Help label="Sesiones Únicas" es="Visitas distintas según el identificador de sesión. Abrir varias fichas dentro de una misma sesión cuenta una vez." en="Distinct session IDs recorded. Opening several models in one session counts once." /></div>
           <div className="value">{sessions === '...' ? '...' : Number(sessions).toLocaleString()}</div>
-        </div></Tooltip>
+        </div>
 
-        <Tooltip title="Usuarios únicos identificados por cookies" arrow><div className="traffic-card visitors">
-          <div className="label">Visitantes Únicos</div>
+        <div className="traffic-card visitors">
+          <div className="label">Visitantes Únicos<Help label="Visitantes Únicos" es="Identificadores de navegador distintos durante el período. Una persona que entra desde el celular y el computador puede contar dos veces." en="Distinct browser IDs in this period. One person visiting from a phone and a laptop can count twice." /></div>
           <div className="value">{visitors === '...' ? '...' : Number(visitors).toLocaleString()}</div>
-        </div></Tooltip>
+        </div>
 
-        <Tooltip title="Archivos descargados" arrow><div className="traffic-card downloads">
-          <div className="label">Descargas</div>
+        <div className="traffic-card downloads">
+          <div className="label">Descargas<Help label="Descargas" es="Solicitudes de descarga del período. Pueden incluir varias del mismo usuario y no confirman que se haya completado la transferencia en MEGA." en="Download requests for the period. These can include multiple requests by one user. Transfer completion on MEGA is unknown." /></div>
           <div className="value">{downloads === '...' ? '...' : Number(downloads).toLocaleString()}</div>
-        </div></Tooltip>
+        </div>
       </div>
     </div>
   )

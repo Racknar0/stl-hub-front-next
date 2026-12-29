@@ -15,6 +15,9 @@ import {
 import { Line, Bar } from 'react-chartjs-2'
 import HttpService from '@/services/HttpService'
 import './TrafficCharts.scss'
+import Help from '@/components/dashboard/DashboardHelp'
+import Link from 'next/link'
+import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 
 ChartJS.register(
   CategoryScale,
@@ -321,125 +324,55 @@ const barOpts = {
 
 
 const CHART_DESCRIPTIONS = {
-    'traffic': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Visión general del tráfico:</strong> Mide la actividad de tu comunidad día a día. Los registros tienen su propio gráfico y escala.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#ff0844' }}>Visitantes:</strong> Personas reales o dispositivos únicos que entraron.</li>
-          <li><strong style={{ color: '#00f2fe' }}>Sesiones:</strong> Visitas totales.</li>
-          <li><strong style={{ color: '#4facfe' }}>Vistas de Página:</strong> La suma de todos los modelos o páginas que cargaron.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Si 1 visitante entra 2 veces, mira 5 modelos y finalmente se registra = 1 Visitante, 2 Sesiones, 5 Vistas, 1 Registro.
-      </>
-    ),
-    'top-pages': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Ranking de Popularidad (Top 50):</strong> Mide exactamente qué partes de tu plataforma atraen más la atención.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#4facfe' }}>Ruta de la Página (URL):</strong> Te muestra si es el Inicio, la página de búsqueda, o un modelo en específico.</li>
-          <li><strong style={{ color: '#00f2fe' }}>Vistas Acumuladas:</strong> La cantidad exacta de veces que esa página fue abierta.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Si ves que un modelo de &quot;Busto de Batman&quot; tiene 300 visitas y el de &quot;Spiderman&quot; solo 50, ya sabes cuál franquicia está más de moda.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Detecta tendencias reales. Si ves que un modelo se vuelve sorpresivamente popular aquí, úsalo para tus anuncios principales o sube colecciones similares porque eso es lo que la gente quiere comprar.
-      </>
-    ),
-    'visitors-vs-sessions': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Termómetro de Fidelidad (Retención):</strong> Compara a las personas únicas frente a las veces totales que regresan a la web.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#ff0844' }}>Visitantes Únicos:</strong> La línea roja te dice cuántos &quot;humanos&quot; distintos pisaron la web.</li>
-          <li><strong style={{ color: '#00f2fe' }}>Sesiones:</strong> La línea azul suma las veces que esos &quot;humanos&quot; entraron al sitio.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Si tienes 1,000 Visitantes pero 2,500 Sesiones, tienes una comunidad súper fiel que entra en promedio 2.5 veces. ¡Los tienes enganchados!<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Si ves que las sesiones casi empatan a los visitantes (ej. 1,000 y 1,050), significa que entran, miran un rato y casi no regresan. Esto te indica que debes usar tácticas como correos electrónicos o notificaciones para recordarles que vuelvan.
-      </>
-    ),
-    'plan-clicks': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Intención de Compra Real:</strong> Mide cuántas veces tus usuarios sienten el impulso de presionar &quot;Elegir Plan&quot; (antes de sacar la tarjeta).<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#a78bfa' }}>Total:</strong> Clics globales sumados de todos tus planes.</li>
-          <li><strong style={{ color: '#4facfe' }}>Por Plan (30, 90, 180, 365 días):</strong> Desglose en barras individuales para ver qué oferta les resultó más atractiva visualmente.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Notas que casi nadie le da clic a &quot;30 días&quot;, pero el de &quot;180 días&quot; se lleva el 80% de los clics.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Si tienes muchísimos clics en los planes pero pocas ventas reales, significa que el precio es atractivo, pero tal vez la gente desconfía al momento de pagar o la pasarela falla. Te indica exactamente dónde está el &quot;cuello de botella&quot; de tu negocio.<br/>
-        <span style={{ color: '#fbbf24' }}>🔎 Qué pasó después del clic:</span> en la pestaña <a href="/dashboard?tab=payments" style={{ color: '#a5b4fc' }}>💳 Pagos</a> ves cada intento (abandonó, rechazado, pendiente, pagado) con su motivo.
-      </>
-    ),
-    'top-searches': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Top Búsquedas:</strong> Descubre qué está intentando encontrar tu comunidad en el buscador.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#ec4899' }}>Términos más buscados:</strong> Las palabras exactas que la gente escribe buscando modelos.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Si mucha gente busca &quot;Pokemon&quot; y tú no tienes esos modelos, la barra será muy alta y sabrás que ahí hay dinero.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Si ves términos populares que no tienes en tu tienda, ¡crea o sube esos modelos urgente! Estás perdiendo ventas.
-      </>
-    ),
-    'top-downloads': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Top Descargas (Éxitos Reales):</strong> Qué modelos fueron realmente descargados y llevados a producción.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#38bdf8' }}>Descargas Totales:</strong> Cuántas veces un usuario o suscriptor se descargó tu archivo STL.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> El modelo &quot;Casco Iron Man&quot; se descargó 50 veces esta semana.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Identifica a tus &quot;Best Sellers&quot; y promuévelos en redes sociales o úsalos como gancho principal en tus anuncios.
-      </>
-    ),
-    'freebie-rolls': (
-      <>Total de tiradas registradas cada día y usuarios que participaron. Fechas en UTC, como el contador de tiradas. Los días sin actividad aparecen en cero. Los reinicios manuales del contador y la eliminación de usuarios pueden reducir el histórico disponible.</>
-    ),
-    'short-link-clicks': (
-      <>Clics de personas en los enlaces stlgratis.com/v/… que se publican en los videos horizontales, el comentario de Facebook, los Shorts, Threads y la bio de Instagram. No cuenta bots ni vistas previas. Fechas en UTC. El detalle de cada enlace está en <a href="/dashboard/enlaces-cortos" style={{ color: '#a5b4fc' }}>Publicaciones → Enlaces cortos</a>.</>
-    ),
-    'sales-revenue': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Ingresos por Pasarela (COP):</strong> Cuánto dinero entró a tu plataforma y de qué manera.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#3b82f6' }}>PayPal:</strong> Pagos internacionales procesados.</li>
-          <li><strong style={{ color: '#0ea5e9' }}>MercadoPago:</strong> Pagos locales y por tarjeta.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Notas que el 90% de tu dinero entra por MercadoPago y casi nada por PayPal.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Te ayuda a ver si te conviene abrirte más a publicidad internacional (PayPal) o si el mercado local es tu fuerte absoluto.
-      </>
-    ),
-    'user-registrations': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Crecimiento de Comunidad (Registros):</strong> La cantidad de personas reales que crearon una cuenta.<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#f59e0b' }}>Nuevos Usuarios:</strong> La cantidad exacta de registros en el rango de fechas.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Entraron 120 usuarios nuevos este mes.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Si tu tráfico es alto pero tus registros son bajos, necesitas optimizar la página de creación de cuenta o regalar algo a cambio de su registro.
-        <p style={{ margin: '8px 0 0' }}><strong>Por origen:</strong> muestra los registros según su procedencia guardada. Los registros sin información aparecen en gris como «Sin identificar»; no se consideran tráfico directo. Las fechas corresponden a Bogotá. En rangos largos se agrupan las mismas semanas o meses de la vista Total. Si el servidor todavía no ofrece el desglose, puedes seguir consultando el total.</p>
-      </>
-    ),
-    'downloads-timeseries': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Histórico de Descargas y Búsquedas:</strong> Mide el interés y la conversión de los usuarios día a día:<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#38bdf8' }}>Descargas:</strong> Cantidad de archivos STL que los usuarios descargaron.</li>
-          <li><strong style={{ color: '#ec4899' }}>Búsquedas:</strong> Cantidad de búsquedas totales realizadas en la web.</li>
-        </ul>
-        <span style={{ color: '#a78bfa' }}>💡 Ejemplo:</span> Si ves un pico alto de búsquedas pero pocas descargas, puede significar que los usuarios buscan modelos que aún no tienes.<br/>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Compara la tendencia. Si el volumen de búsquedas sube pero las descargas no, tienes una oportunidad de subir los modelos que el mercado está pidiendo.
-      </>
-    ),
-    'traffic-sources': (
-      <>
-        <strong style={{ color: '#f8fafc' }}>Fuentes de Tráfico (Distribución de Visitas):</strong> Descubre de qué canales provienen tus visitas generales (orgánicas, directas y campañas publicitarias) en el rango de fechas:<br/>
-        <ul style={{ margin: '8px 0', paddingLeft: '20px', color: '#cbd5e1' }}>
-          <li><strong style={{ color: '#4facfe' }}>Directo:</strong> Usuarios que ingresaron escribiendo la URL o sin procedencia registrada (favoritos, etc.).</li>
-          <li><strong style={{ color: '#ec4899' }}>Pinterest:</strong> Tráfico orgánico de pines.</li>
-          <li><strong style={{ color: '#10b981' }}>Google:</strong> Búsquedas gratuitas orgánicas.</li>
-          <li><strong style={{ color: '#f59e0b' }}>Redes Sociales:</strong> Tráfico orgánico de Facebook, Telegram, Instagram, YouTube, etc.</li>
-          <li><strong style={{ color: '#a78bfa' }}>Otros / Campañas:</strong> Campañas específicas creadas por ti.</li>
-        </ul>
-        <span style={{ color: '#34d399' }}>🚀 Cómo sacarle partido:</span> Identifica cuál canal te está dando mayor visibilidad gratuita y enfoca tus esfuerzos de contenido orgánico en él.
-      </>
-    )
-  }
-
+  'traffic': {
+    es: 'Cada vista es una página abierta. Un mismo navegador puede iniciar dos sesiones y abrir cinco páginas. En ese caso verás un visitante, dos sesiones y cinco vistas.',
+    en: 'Each view is a page opening. The same browser can start two sessions and open five pages, giving one visitor, two sessions and five views.',
+  },
+  'top-pages': {
+    es: 'Las 50 rutas más vistas durante el período. Una misma persona puede abrir la misma página varias veces. Pasa el cursor por una barra para leer la ruta completa.',
+    en: 'The 50 most viewed paths during the period. Repeated views of the same page count. Hover over a bar to see its full path.',
+  },
+  'visitors-vs-sessions': {
+    es: 'Cada punto compara sesiones con identificadores de visitante distintos. Si ves 150 sesiones y 100 visitantes, son 1,5 sesiones por visitante en promedio. Un cambio de navegador puede generar un nuevo identificador.',
+    en: 'Each point compares sessions with distinct visitor IDs. 150 sessions and 100 visitors means 1.5 sessions per visitor on average. A browser change can create a new ID.',
+  },
+  'plan-clicks': {
+    es: 'Se cuenta cada clic en elegir un plan, incluso si la misma persona vuelve a pulsarlo. Consulta Intentos de pago en esta misma vista para ver quién llegó a elegir una pasarela.',
+    en: 'Each plan selection counts, including repeated clicks. Check Payment attempts in this view to see who reached the provider step.',
+  },
+  'top-searches': {
+    es: 'Consultas ordenadas por frecuencia. Las variantes con distintas mayúsculas o tildes se agrupan. Revisa Sin resultados para encontrar términos que el catálogo no resuelve.',
+    en: 'Queries ranked by frequency. Differences in case and accents are grouped. Check No results to see which searches found no matches.',
+  },
+  'top-downloads': {
+    es: 'Solicitudes de descarga por modelo. Un mismo usuario puede pedir más de un enlace. El historial registra la solicitud, aunque la transferencia en MEGA se interrumpa.',
+    en: 'Download requests per model. One person can request more than one link. A request can be recorded even if the transfer on MEGA stops.',
+  },
+  'freebie-rolls': {
+    es: 'Cada tirada es una participación para obtener un modelo gratis. Una persona puede hacer varias. Las fechas usan UTC, cinco horas por delante de Bogotá. Reiniciar contadores puede reducir el historial.',
+    en: 'Each roll is a chance to get a free model. One person can roll several times. Dates use UTC, five hours ahead of Bogotá. Resetting counters may shorten the history.',
+  },
+  'short-link-clicks': {
+    es: 'Clics registrados en enlaces cortos por día UTC, cinco horas por delante de Bogotá. Se filtran bots y vistas previas conocidos. El clic ocurre antes de que cargue la página de destino.',
+    en: 'Short link clicks per UTC day, five hours ahead of Bogotá. Known bots and previews are filtered. A click occurs before the destination page loads.',
+  },
+  'sales-revenue': {
+    es: 'Suma en pesos colombianos de los pagos completados que devuelve el listado de cada período, separada por proveedor. El listado puede estar limitado. Para el total de ventas del período, consulta Resumen.',
+    en: 'Completed payments returned in each period’s list, grouped by provider in Colombian pesos. The list may be capped. Check Overview for the full period total.',
+  },
+  'user-registrations': {
+    es: 'Cuentas creadas en cada intervalo según la hora de Bogotá. Total muestra los registros y Por origen los separa por canal. Sin identificar significa que faltó información de procedencia.',
+    en: 'Accounts created per interval in Bogotá time. Total shows all sign-ups. By source splits them by channel. Unknown means the source was missing.',
+  },
+  'downloads-timeseries': {
+    es: 'Compara el volumen de búsquedas y las solicitudes de descarga en cada fecha. Una descarga puede venir de un enlace directo, por eso dividir estas dos cifras no mide la conversión del buscador.',
+    en: 'Compares searches and download requests by date. A download can come from a direct link, so dividing these figures does not measure search conversion.',
+  },
+  'traffic-sources': {
+    es: 'Cada fila agrupa las visitas por canal. El porcentaje usa las sesiones de ese canal sobre la suma de sesiones de la tabla. Directo también incluye visitas sin una fuente reconocida.',
+    en: 'Visits grouped by channel. Each share divides that channel’s sessions by the sum of sessions in the table. Direct can include visits with no recognized source.',
+  },
+}
 
 // Map active preset to backend key
 const getPresetKey = (preset) => preset
@@ -457,7 +390,7 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState(null)
   const [expanded, setExpanded] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
+  const en = useResolvedLanguage() === 'en'
 
   const applyPreset = (preset) => {
     const today = inputDate(new Date())
@@ -500,12 +433,8 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
       <div className="charts-controls" style={{ marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
         <div className="chart-heading">
           <h4 id={`chart-title-${id}`}>{title || CHART_TITLES[id] || id}</h4>
-          <div className={`chart-help ${helpOpen ? 'is-open' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape') { setHelpOpen(false); e.currentTarget.querySelector('button')?.blur() } }}>
-            <button type="button" className="chart-help-trigger" aria-label={`Ayuda: ${title || CHART_TITLES[id] || id}`} aria-expanded={helpOpen} aria-controls={`chart-help-${id}`} onClick={() => setHelpOpen(v => !v)}>?</button>
-            <div className="chart-help-content" id={`chart-help-${id}`}>
-              {CHART_DESCRIPTIONS[id]}
-            </div>
-          </div>
+          <Help label={title || CHART_TITLES[id]} {...CHART_DESCRIPTIONS[id]} />
+          {id === 'short-link-clicks' && <Link className="ci-more" href="/dashboard/enlaces-cortos">{en ? 'View links' : 'Ver enlaces'}</Link>}
           {headerControls?.(data)}
         </div>
 
@@ -524,6 +453,7 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
               <button
                 key={key}
                 className={`preset-btn ${activePreset === key ? 'active' : ''}`}
+                aria-pressed={activePreset === key}
                 onClick={() => applyPreset(key)}
                 type="button"
               >

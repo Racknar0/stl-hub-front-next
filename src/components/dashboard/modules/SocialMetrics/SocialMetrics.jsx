@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import './SocialMetrics.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import SocialCharts, { Sparkline, Delta } from './SocialCharts'
 
 const NETWORKS = [
@@ -23,15 +24,45 @@ const RANGES = [
   { key: 'custom', label: 'Rango' },
 ]
 const COLUMNS = [
-  { key: 'views', label: 'Visualizaciones', tip: 'Reproducciones (en Pinterest, impresiones del pin de video)' },
-  { key: 'reach', label: 'Alcance', tip: 'Cuentas alcanzadas (solo Instagram; en Pinterest, impresiones)' },
+  { key: 'views', label: 'Visualizaciones',
+    es: 'Cada red cuenta las vistas a su manera. En Pinterest se usan vistas de video cuando están disponibles e impresiones en los demás casos.',
+    en: 'Each network counts views differently. Pinterest uses video views when available and impressions otherwise.' },
+  { key: 'reach', label: 'Alcance',
+    es: 'Instagram informa cuántas cuentas vieron cada publicación. Una misma cuenta puede aparecer en varias filas. Pinterest muestra impresiones, que pueden repetirse.',
+    en: 'Instagram counts accounts reached per post. One account can appear in several rows. Pinterest reports impressions, which can repeat.' },
   { key: 'likes', label: 'Me gusta' },
   { key: 'comments', label: 'Comentarios' },
   { key: 'shares', label: 'Compartidos' },
   { key: 'saves', label: 'Guardados' },
-  { key: 'clicks', label: 'Clics' },
-  { key: 'avgWatchSec', label: 'Tiempo prom.', tip: 'Tiempo promedio de reproducción' },
+  { key: 'clicks', label: 'Clics',
+    es: 'Pinterest suma los clics en el pin y en enlaces externos. Una persona puede hacer varios clics sin llegar al sitio.',
+    en: 'Pinterest adds clicks on pins and outbound links. One person can click several times without reaching the site.' },
+  { key: 'avgWatchSec', label: 'Tiempo prom.',
+    es: 'Segundos de reproducción en promedio por video según la red. La fila de totales queda en blanco porque cada video tiene un número distinto de reproducciones.',
+    en: 'Average seconds watched for each video as reported by the network. The total is blank because each video has a different number of plays.' },
 ]
+const KPI_HELP = {
+  views: {
+    es: 'Con «Todas» se excluye Pinterest. En las tarjetas, la línea muestra los aumentos entre mediciones y el porcentaje los compara con los del periodo anterior de igual duración.',
+    en: 'Adds available views. “Todas” excludes Pinterest. Card lines and percentages track recorded gains and compare them with the previous period of equal length.',
+  },
+  likes: {
+    es: 'Suma los Me gusta disponibles. Mastodon aporta favoritos y Tumblr aporta todas sus notas, que también incluyen otras interacciones.',
+    en: 'Adds reported likes. Mastodon contributes favorites and Tumblr contributes all notes, which also include other interactions.',
+  },
+  comments: {
+    es: 'Comentarios y respuestas que informa cada red. Una misma persona puede dejar varios en una publicación.',
+    en: 'Comments and replies reported by each network. One person can leave several on the same post.',
+  },
+  shares: {
+    es: 'Veces que se compartió el contenido. Incluye republicaciones y citas en Bluesky y Threads, y republicaciones en Mastodon.',
+    en: 'Times content was shared. Includes reposts and quotes on Bluesky and Threads, plus boosts on Mastodon.',
+  },
+  saves: {
+    es: 'Veces que alguien guardó una publicación en la red. En Pinterest el resumen de cuenta puede incluir pines que también aparecen por separado.',
+    en: 'Times someone saved a post on the platform. The Pinterest account summary may include pins also listed separately.',
+  },
+}
 
 // Logos oficiales a todo color (los mismos del publicador de Reels)
 function NetworkLogo({ network, size = 36 }) {
@@ -245,7 +276,9 @@ export default function SocialMetrics() {
   return (
     <div className="social-metrics-module">
       <div className="sm-header">
-        <h2>Redes sociales</h2>
+        <h2>Redes sociales<Help label="Redes sociales"
+          es="El rango elige publicaciones por fecha de publicación y muestra sus cifras acumuladas hasta la última consulta. El resumen de Pinterest cubre la actividad de toda la cuenta durante el rango."
+          en="Dates select posts by publication time and show their totals as of the last refresh. The Pinterest summary covers activity across the whole account during that range." /></h2>
         <div className="sm-ranges">
           {RANGES.map(r => (
             <button key={r.key} className={`sm-btn ${range === r.key ? 'active' : ''}`} onClick={() => setRange(r.key)}>{r.label}</button>
@@ -271,7 +304,7 @@ export default function SocialMetrics() {
       <div className="sm-kpis">
         {[['views', 'Visualizaciones'], ['likes', 'Me gusta'], ['comments', 'Comentarios'], ['shares', 'Compartidos'], ['saves', 'Guardados']].map(([k, label]) => (
           <div className="sm-kpi" key={k}>
-            <span>{label}</span>
+            <span>{label}<Help label={label} {...KPI_HELP[k]} /></span>
             <strong>{fmt(totals[k])}</strong>
             <Sparkline values={kpiHistory[k].series} color={k === 'views' ? '#ff3366' : '#4da3ff'} />
             <Delta current={kpiHistory[k].gained} previous={prevFor(k)} />
@@ -292,10 +325,14 @@ export default function SocialMetrics() {
           <thead>
             <tr>
               <th className="sm-left sm-col-channel">Canal</th>
-              <th className="sm-left">Publicación</th>
+              <th className="sm-left">Publicación<Help label="Publicación"
+                es="Cada cuenta tiene su propia fila. Un guion indica que falta la métrica y «sin datos» señala un error de consulta. Los totales suman lo disponible y pueden aparecer en cero si faltan datos."
+                en="Each account has its own row. A dash means the metric is unavailable and “sin datos” indicates a failed request. Totals use available figures and may show zero when data is missing." /></th>
               <th className="sm-left sortable sm-col-date" onClick={() => toggleSort('publishedAt')}>Fecha{arrow('publishedAt')}</th>
               {COLUMNS.map(c => (
-                <th key={c.key} className="sortable" title={c.tip || ''} onClick={() => toggleSort(c.key)}>{c.label}{arrow(c.key)}</th>
+                <th key={c.key} className="sortable" onClick={() => toggleSort(c.key)}>
+                  {c.label}{arrow(c.key)}{c.es && <Help label={c.label} es={c.es} en={c.en} />}
+                </th>
               ))}
             </tr>
           </thead>

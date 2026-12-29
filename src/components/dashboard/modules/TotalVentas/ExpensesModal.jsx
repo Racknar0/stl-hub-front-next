@@ -8,6 +8,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import { confirmAlert } from '@/helpers/alerts'
 import { formatCop, isActiveIn } from './salesMonths'
 
@@ -141,7 +142,9 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
-        Gastos
+        <span>Gastos<Help label="Gastos"
+          es="Al guardar un gasto en dólares se fija su valor en pesos con la tasa disponible. El mínimo por gasto es 1 COP y el máximo es 1.000 millones de COP."
+          en="Saving a USD expense fixes its COP value at the available rate. Each expense has a minimum of 1 COP and a maximum of 1 billion COP." /></span>
         <IconButton size="small" onClick={onClose} aria-label="Cerrar"><CloseIcon fontSize="small" /></IconButton>
       </DialogTitle>
       <DialogContent>
@@ -156,7 +159,16 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
 
         {sections.map(({ recurring, title, add }) => (
           <Box key={title} sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary">{title}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {title}
+              {recurring
+                ? <Help label={title}
+                  es="El gasto se repite desde el mes que elijas. Por defecto empieza en el primer mes del gráfico. Editarlo o quitarlo afecta al mes abierto y a los siguientes, conservando los anteriores."
+                  en="The expense repeats from the chosen month, by default the first month on the chart. Editing or removing it affects the selected month and later months, keeping earlier months unchanged." />
+                : <Help label={title}
+                  es="Este gasto se descuenta una sola vez en el mes elegido. Úsalo, por ejemplo, para una compra puntual de equipo."
+                  en="This expense is deducted once in the selected month. Use it for one-time purchases such as equipment." />}
+            </Typography>
             {active.filter((e) => Boolean(e.recurring) === recurring).map((e) => (form?.id === e.id ? (
               <React.Fragment key={e.id}>{renderForm()}</React.Fragment>
             ) : (
@@ -184,7 +196,9 @@ export default function ExpensesModal({ open, onClose, months, expenses, onChang
         ))}
 
         <Stack direction="row" justifyContent="space-between">
-          <Typography fontWeight={600}>Meta de {current.longLabel}</Typography>
+          <Typography fontWeight={600}>Meta de {current.longLabel}<Help label={`Meta de ${current.longLabel}`}
+            es="Ventas necesarias para cubrir los gastos fijos vigentes y los gastos puntuales de este mes. La meta solo incluye los gastos que registraste."
+            en="Sales needed to cover active recurring expenses and one-time costs for this month. The target only includes expenses you recorded." /></Typography>
           <Typography fontWeight={600}>{formatCop(current.expenses)}</Typography>
         </Stack>
       </DialogContent>

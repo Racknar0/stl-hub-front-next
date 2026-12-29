@@ -3,6 +3,7 @@
 import React from 'react'
 import './PaymentAttempts.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 import UserDetailModal from '../UserDetailModal/UserDetailModal'
 import {
   FUNNEL_LABELS,
@@ -27,6 +28,36 @@ const PROVIDERS = [
   { value: 'PAYPAL', label: 'PayPal' },
 ]
 const PROVIDER_LABEL = { MERCADOPAGO: 'MercadoPago', PAYPAL: 'PayPal' }
+const STATUS_HELP = {
+  '': {
+    es: 'Incluye también devoluciones, disputas y contracargos. Como estos estados aparecen solo en la lista, la suma de las otras tarjetas puede ser menor que el total.',
+    en: 'Includes refunds, disputes and chargebacks. These statuses appear only in the list, so the other cards can add up to less than the total.',
+  },
+  APPROVED: {
+    es: 'La conversión divide los intentos con estado aprobado entre todos los intentos cargados. Por ejemplo, 3 pagos de 10 intentos dan un 30 %.',
+    en: 'Conversion divides attempts currently marked approved by all loaded attempts. For example, 3 payments out of 10 attempts give 30%.',
+  },
+  REJECTED: {
+    es: 'La pasarela informó un rechazo. Abre el intento para consultar la razón disponible, como fondos insuficientes o una restricción del banco.',
+    en: 'The payment provider reported a decline. Open the attempt to check any reason provided, such as insufficient funds or a bank restriction.',
+  },
+  PENDING: {
+    es: 'El pago espera confirmación de la pasarela. Sigue pendiente después de una hora y se muestra una alerta si el intento supera las 24 horas.',
+    en: 'The provider has yet to confirm the payment. It stays pending after one hour and triggers an alert if the attempt is over 24 hours old.',
+  },
+  ABANDONED: {
+    es: 'Pasó al menos una hora desde el inicio y el intento sigue abierto o cancelado. Es una estimación. La persona pudo pagar en otro intento.',
+    en: 'At least one hour has passed since the attempt started and it is still open or canceled. This is an estimate. The person may have paid on another attempt.',
+  },
+  ERROR: {
+    es: 'Hubo un fallo al crear o confirmar el pago. «Cobrado · revisar» indica que PayPal cobró pero falló la activación. Verifica la suscripción antes de pedir otro pago.',
+    en: 'Payment creation or confirmation failed. “Cobrado · revisar” means PayPal charged the buyer but activation failed. Check the subscription before requesting another payment.',
+  },
+  IN_PROGRESS: {
+    es: 'Intentos recientes que siguen abiertos, incluso si se cerró la ventana o se canceló el proceso. Tras una hora desde el inicio pueden pasar a abandonados.',
+    en: 'Recent attempts that remain open, including closed windows and cancellations. They may count as abandoned one hour after they started.',
+  },
+}
 
 const ymd = (d) => {
   const pad = (n) => String(n).padStart(2, '0')
@@ -129,7 +160,9 @@ const PaymentAttempts = () => {
     <section className="payment-attempts">
       <header className="pa-header">
         <div>
-          <h3>Intentos de pago</h3>
+          <h3>Intentos de pago<Help label="Intentos de pago"
+            es="Se analizan hasta los 500 intentos más recientes iniciados en el rango y la pasarela elegidos. Una persona puede generar varios. Las tarjetas de estado solo filtran la lista."
+            en="Uses up to the 500 most recent attempts started within the selected dates and provider. One person can make several attempts. Status cards filter only the list." /></h3>
           <p>Cada vez que alguien elige PayPal o MercadoPago: hasta dónde llegó y por qué no terminó.</p>
         </div>
         <div className="pa-controls">
@@ -151,17 +184,19 @@ const PaymentAttempts = () => {
 
       <div className="pa-kpis">
         {kpis.map((k) => (
-          <button
-            type="button"
-            key={k.label}
-            className={`pa-kpi ${k.tone || ''} ${outcomeFilter === k.key ? 'is-active' : ''}`}
-            onClick={() => setOutcomeFilter(outcomeFilter === k.key ? '' : k.key)}
-            title="Filtrar la lista"
-          >
-            <span className="pa-kpi-label">{k.label}</span>
-            <span className="pa-kpi-value">{loading ? '…' : k.value}</span>
-            {k.sub && <span className="pa-kpi-sub">{k.sub}</span>}
-          </button>
+          <div key={k.label} className="pa-kpi-wrap">
+            <button
+              type="button"
+              className={`pa-kpi ${k.tone || ''} ${outcomeFilter === k.key ? 'is-active' : ''}`}
+              onClick={() => setOutcomeFilter(outcomeFilter === k.key ? '' : k.key)}
+              title="Filtrar la lista"
+            >
+              <span className="pa-kpi-label">{k.label}</span>
+              <span className="pa-kpi-value">{loading ? '…' : k.value}</span>
+              {k.sub && <span className="pa-kpi-sub">{k.sub}</span>}
+            </button>
+            <Help label={k.label} {...STATUS_HELP[k.key]} />
+          </div>
         ))}
       </div>
 
@@ -174,7 +209,9 @@ const PaymentAttempts = () => {
       <div className="pa-funnels">
         {funnels.map((f) => (
           <div key={f.provider} className="pa-funnel">
-            <h4>Embudo {PROVIDER_LABEL[f.provider]}</h4>
+            <h4>Embudo {PROVIDER_LABEL[f.provider]}<Help label={`Embudo ${PROVIDER_LABEL[f.provider]}`}
+              es="Cada barra cuenta intentos que alcanzaron esa etapa según los eventos registrados. El número rojo indica cuántos menos hay que en el paso anterior. «Pagado» incluye cobros luego devueltos, disputados o con contracargo."
+              en="Each bar counts attempts that reached that stage based on recorded events. Red numbers show the drop from the previous stage. Paid includes payments later refunded, disputed or charged back." /></h4>
             {FUNNEL_LABELS.map((label, i) => {
               const n = f.counts[i]
               const base = f.counts[0]
@@ -196,7 +233,9 @@ const PaymentAttempts = () => {
 
       <div className="pa-list">
         <div className="pa-list-head">
-          <h4>Intentos {outcomeFilter ? `· ${OUTCOMES[outcomeFilter]?.label || ''}` : ''}</h4>
+          <h4>Intentos {outcomeFilter ? `· ${OUTCOMES[outcomeFilter]?.label || ''}` : ''}<Help label="Intentos"
+            es="Abre una fila para ver el orden de los eventos y quién informó cada paso. El importe corresponde al plan elegido. Solo el estado del pago indica si se confirmó el cobro."
+            en="Open a row to see the sequence of events and who reported each step. The amount is for the chosen plan. Check the payment status to see if the charge was confirmed." /></h4>
           <span>{visible.length} de {total}</span>
         </div>
         {!loading && visible.length === 0 && <div className="pa-empty">No hay intentos en este rango.</div>}

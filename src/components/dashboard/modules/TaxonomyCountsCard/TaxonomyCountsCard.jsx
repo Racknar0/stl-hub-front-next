@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import './TaxonomyCountsCard.scss'
 import HttpService from '@/services/HttpService'
+import Help from '@/components/dashboard/DashboardHelp'
 
 const TaxonomyCountsCard = () => {
   const [tab, setTab] = useState('categories')
@@ -61,7 +62,7 @@ const TaxonomyCountsCard = () => {
       <div style={{ width: '100%', height: '100%' }}>
         <div className={`taxonomy-counts-card ${open ? 'open' : 'collapsed'}`}>
           <div className="card-header">
-            <h6>{tab === 'tags' ? 'Tags (conteo)' : 'Categorías (conteo)'}</h6>
+            <h6>{tab === 'tags' ? 'Tags (conteo)' : 'Categorías (conteo)'}<Help label="Categorías y etiquetas" es="Número de modelos vinculados a cada categoría o etiqueta. El mismo modelo puede aparecer en varias filas. Sumar las filas puede dar más que el total del catálogo." en="Models linked to each category or tag. One model can appear in several rows, so adding the counts can exceed the catalog total." /></h6>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ textAlign: 'right', marginLeft: 8 }}>
                 <div className="summary-value">{summary}</div>
