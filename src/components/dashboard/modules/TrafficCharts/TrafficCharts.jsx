@@ -571,7 +571,12 @@ function ChartContainer({ id, title, supportsDynamicDates, expandable, fetchFn, 
 }
 
 // --- Main Component ---
-export default function TrafficCharts() {
+function ChartGroup({ children, ids }) {
+  const charts = React.Children.toArray(children)
+  return <div className="charts-list">{ids ? ids.map(id => charts.find(chart => chart.props?.id === id)) : charts}</div>
+}
+
+export default function TrafficCharts({ ids } = {}) {
   const http = useMemo(() => new HttpService(), [])
   const [copiedToast, setCopiedToast] = useState(null)
   const [registrationsView, setRegistrationsView] = useState('total')
@@ -853,16 +858,15 @@ export default function TrafficCharts() {
 
   return (
     <div className="traffic-charts-module">
-      {/* Title Header removed global controls */}
-      <div className="charts-controls" style={{ marginBottom: '30px' }}>
+      {!ids && <div className="charts-controls" style={{ marginBottom: '30px' }}>
         <div className="charts-controls-left">
           <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '600', color: 'var(--text-color)' }}>
             Métricas Analíticas
           </h3>
         </div>
-      </div>
+      </div>}
 
-      <div className="charts-list">
+      <ChartGroup ids={ids}>
         <ChartContainer id="traffic" supportsDynamicDates={true} fetchFn={fetchTraffic} renderChart={(data) => <Line data={data} options={commonLineOpts} />} />
         <ChartContainer id="user-registrations" supportsDynamicDates={true} fetchFn={fetchRegistrations}
           headerControls={data => (
@@ -1032,7 +1036,7 @@ export default function TrafficCharts() {
             scales: { ...barOpts.scales, x: { ...barOpts.scales.x, ticks: { color: '#94a3b8', font: { size: 10 }, callback: value => new Intl.NumberFormat('es-CO', { notation: 'compact', style: 'currency', currency: 'COP', maximumFractionDigits: 1 }).format(value) } } },
           }} />
         )} />
-      </div>
+      </ChartGroup>
 
       {copiedToast && (
         <div style={{

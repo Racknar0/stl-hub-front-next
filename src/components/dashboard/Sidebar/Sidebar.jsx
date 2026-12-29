@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
+import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined'
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined'
 import CloudOutlined from '@mui/icons-material/CloudOutlined'
@@ -106,6 +107,7 @@ function SidebarContents() {
         <nav className="menu" aria-label="Secciones de administración">
           <ul>
             {renderItem({ label: 'Dashboard', href: '/dashboard', icon: HomeOutlined })}
+            {renderItem({ label: 'Inteligencia comercial', labelEn: 'Commercial insights', href: '/dashboard/inteligencia-comercial', icon: InsightsOutlined })}
             {renderItem({ label: 'Live Translate', href: '/dashboard/live-translate', icon: TranslateOutlined })}
           </ul>
           {groups.map(group => (

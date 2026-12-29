@@ -3,37 +3,23 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useStore from '../../../store/useStore';
 import HttpService from '@/services/HttpService';
-import HomeOutlined from '@mui/icons-material/HomeOutlined';
+import useResolvedLanguage from '@/hooks/useResolvedLanguage';
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
-import ShareOutlined from '@mui/icons-material/ShareOutlined';
-import CreditCardOutlined from '@mui/icons-material/CreditCardOutlined';
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
 import Link from 'next/link';
 import { summarizeAccountFailures, isAccountAtCapacity } from '@/helpers/accountHealth';
 import VpsMemoryWidget from '@/components/dashboard/Sidebar/VpsMemoryWidget';
 import AssetsUploadedWidget from '@/components/dashboard/Sidebar/AssetsUploadedWidget';
 import { successAlert, errorAlert } from '@/helpers/alerts';
-import TopDownloadsCard from '@/components/dashboard/modules/TopDownloadsCard/TopDownloadsCard';
 import AssetsSubidos from '@/components/dashboard/modules/AssetsSubidos/AssetsSubidos';
 import TotalArchivo from '@/components/dashboard/modules/TotalArchivo/TotalArchivo';
-import TotalUsers from '@/components/dashboard/modules/TotalUsers/TotalUsers';
-import ConexionesHoy from '@/components/dashboard/modules/ConexionesHoy/ConexionesHoy';
 import Storage from '@/components/dashboard/modules/Storage/Storage';
 
 
-import TotalRegistros from '@/components/dashboard/modules/TotalRegistros/TotalRegistros';
 import ReportsCard from '@/components/dashboard/modules/ReportsCard/ReportsCard';
-import TotalVentas from '@/components/dashboard/modules/TotalVentas/TotalVentas';
 import LastChecksCard from '@/components/dashboard/modules/LastChecksCard/LastChecksCard';
 import TaxonomyCountsCard from '@/components/dashboard/modules/TaxonomyCountsCard/TaxonomyCountsCard';
-import SearchInsightsCard from '@/components/dashboard/modules/SearchInsightsCard/SearchInsightsCard';
-import SiteTraffic from '@/components/dashboard/modules/SiteTraffic/SiteTraffic';
-import TrafficCharts from '@/components/dashboard/modules/TrafficCharts/TrafficCharts';
-import SocialMetrics from '@/components/dashboard/modules/SocialMetrics/SocialMetrics';
-import PaymentAttempts from '@/components/dashboard/modules/PaymentAttempts/PaymentAttempts';
 import GiftCodes from '@/components/dashboard/modules/GiftCodes/GiftCodes';
-import RecentDownloadsCard from '@/components/dashboard/modules/RecentDownloadsCard/RecentDownloadsCard';
-import RecentSearchesCard from '@/components/dashboard/modules/RecentSearchesCard/RecentSearchesCard';
 
 
 export default function Page() {
@@ -41,6 +27,7 @@ export default function Page() {
 }
 
 function DashboardPage() {
+  const en = useResolvedLanguage() === 'en';
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = useStore((s) => s.token);
@@ -50,10 +37,8 @@ function DashboardPage() {
 
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => {
-    const tab = String(searchParams.get('tab') || '').toLowerCase();
-    return ['campaigns', 'traffic', 'social', 'gift-codes', 'payments'].includes(tab) ? tab : 'overview';
-  });
+  const requested = String(searchParams.get('tab') || '').toLowerCase();
+  const activeTab = ['campaigns', 'gift-codes'].includes(requested) ? requested : 'overview';
   const [accountsHealth, setAccountsHealth] = useState(null);
   const failures = summarizeAccountFailures(accountsHealth || []);
   const excessAccounts = (accountsHealth || []).filter(isAccountAtCapacity);
@@ -87,9 +72,9 @@ function DashboardPage() {
   useEffect(() => { hydrateToken() }, [hydrateToken]);
 
   useEffect(() => {
-    const tab = String(searchParams.get('tab') || '').toLowerCase();
-    setActiveTab(['campaigns', 'traffic', 'gift-codes', 'payments'].includes(tab) ? tab : 'overview');
-  }, [searchParams]);
+    const moved = { traffic: 'traffic', social: 'reels&view=social', payments: 'funnel&view=payments' };
+    if (Object.hasOwn(moved, requested)) router.replace('/dashboard/inteligencia-comercial?tab=' + moved[requested]);
+  }, [requested, router]);
 
   useEffect(() => {
     if (!hydrated) return; // esperar hidratación
@@ -250,62 +235,17 @@ function DashboardPage() {
   return (
     <section className="dashboard-page-theme dashboard-refined">
       <div className="dashboard-page-content">
-        {!['campaigns', 'gift-codes'].includes(activeTab) && <div className="dashboard-tabs" role="tablist" aria-label="Dashboard tabs">
-          <button
-            className={`dashboard-tab-btn ${activeTab === 'overview' ? 'is-active' : ''}`}
-            role="tab"
-            aria-selected={activeTab === 'overview'}
-            onClick={() => setActiveTab('overview')}
-          >
-            <HomeOutlined aria-hidden="true" /> Principal
-          </button>
-          <button
-            className={`dashboard-tab-btn ${activeTab === 'traffic' ? 'is-active' : ''}`}
-            role="tab"
-            aria-selected={activeTab === 'traffic'}
-            onClick={() => setActiveTab('traffic')}
-          >
-            <InsightsOutlined aria-hidden="true" /> Tráfico
-          </button>
-          <button
-            className={`dashboard-tab-btn ${activeTab === 'social' ? 'is-active' : ''}`}
-            role="tab"
-            aria-selected={activeTab === 'social'}
-            onClick={() => setActiveTab('social')}
-          >
-            <ShareOutlined aria-hidden="true" /> Redes
-          </button>
-          <button
-            className={`dashboard-tab-btn ${activeTab === 'payments' ? 'is-active' : ''}`}
-            role="tab"
-            aria-selected={activeTab === 'payments'}
-            onClick={() => setActiveTab('payments')}
-          >
-            <CreditCardOutlined aria-hidden="true" /> Pagos
-          </button>
-        </div>}
-
-        {activeTab === 'traffic' && (
-          <div className="dashboard-traffic-tab">
-            <SiteTraffic />
-            <TrafficCharts />
-          </div>
-        )}
-
-        {activeTab === 'social' && <SocialMetrics />}
-
-        {activeTab === 'payments' && <PaymentAttempts />}
-
         {activeTab === 'overview' && (
           <>
 
-            <div className="dashboard-kpi-row overview-kpis">
+            <header className="dash-operations-heading">
+              <h1 className="dashboard-title">{en ? 'Operations' : 'Operaciones'}</h1>
+              <Link href="/dashboard/inteligencia-comercial"><InsightsOutlined />{en ? 'Commercial insights' : 'Inteligencia comercial'} ↗</Link>
+            </header>
+            <div className="dashboard-kpi-row overview-kpis operations-stats">
               <AssetsSubidos />
-              <TotalArchivo value={1234} />
-              <TotalUsers />
-              <ConexionesHoy value={42} />
+              <TotalArchivo />
               <Storage />
-              <TotalRegistros value={4321} />
               <Link href="/dashboard/accounts?status=failed" className={`stat-card failed-accounts ${failures.total > 0 ? 'has-failures' : ''}`}
                 title="Cuentas Main y Backup con error o sesión vencida">
                 <div className="label"><WarningAmberOutlined sx={{ fontSize: 14, mr: .5, verticalAlign: 'text-bottom' }} />Cuentas fallidas</div>
@@ -321,30 +261,34 @@ function DashboardPage() {
             </div>
 
             <section className="overview-section" aria-labelledby="operations-heading">
-              <h2 id="operations-heading" className="overview-section-title">Ventas e infraestructura</h2>
+              <h2 id="operations-heading" className="overview-section-title">{en ? 'Infrastructure and reports' : 'Infraestructura y reportes'}</h2>
               <div className="overview-bottom">
                 <div className="dash-status-strip overview-infrastructure" aria-label="Recursos del servidor y modelos subidos">
                   <VpsMemoryWidget compact />
                   <AssetsUploadedWidget compact />
                 </div>
-                <div className="overview-panel overview-sales"><TotalVentas /></div>
+                <div className="overview-panel overview-checks"><LastChecksCard onAccountsChange={setAccountsHealth} /></div>
                 <div className="overview-panel overview-reports"><ReportsCard /></div>
               </div>
             </section>
-            <section className="overview-section" aria-labelledby="activity-heading">
-              <h2 id="activity-heading" className="overview-section-title">Actividad reciente</h2>
-              <div className="overview-activity">
-                <div className="overview-panel overview-feed"><RecentDownloadsCard /></div>
-                <div className="overview-panel overview-feed"><RecentSearchesCard /></div>
-                <div className="overview-panel overview-checks"><LastChecksCard onAccountsChange={setAccountsHealth} /></div>
-              </div>
-            </section>
-            <section className="overview-section" aria-labelledby="catalog-heading">
-              <h2 id="catalog-heading" className="overview-section-title">Catálogo y descubrimiento</h2>
+            <section className="overview-section">
+              <h2 className="overview-section-title">{en ? 'Catalog and analytics' : 'Catálogo e informes'}</h2>
               <div className="overview-analysis">
                 <div className="overview-panel"><TaxonomyCountsCard /></div>
-                <div className="overview-panel"><SearchInsightsCard /></div>
-                <div className="overview-panel"><TopDownloadsCard /></div>
+                <nav className="dash-report-links">
+                  {[
+                    ['overview', 'Ventas y objetivo', 'Sales and goal'],
+                    ['traffic', 'Tráfico y registros', 'Traffic and sign-ups'],
+                    ['models&view=downloads', 'Descargas', 'Downloads'],
+                    ['demand&view=searches', 'Búsquedas', 'Searches'],
+                    ['reels&view=social', 'Redes sociales', 'Social media'],
+                    ['funnel&view=payments', 'Intentos de pago', 'Payment attempts'],
+                    ['buyers', 'Compradores', 'Buyers'],
+                    ['profit&view=expenses', 'Ventas y gastos', 'Sales and expenses'],
+                  ].map(([target, es, english]) => <Link key={target} href={'/dashboard/inteligencia-comercial?tab=' + target}>
+                    {en ? english : es}<span aria-hidden>↗</span>
+                  </Link>)}
+                </nav>
               </div>
             </section>
 
