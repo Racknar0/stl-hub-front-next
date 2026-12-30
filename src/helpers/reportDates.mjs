@@ -54,3 +54,50 @@ export function reportHref(tab, view, dates) {
   }
   return '/dashboard/inteligencia-comercial?' + query.toString()
 }
+
+const tabDefaults = { overview: '15', traffic: 'today', funnel: 'today', models: 'today' }
+const chartDefaults = {
+  traffic: '15', 'user-registrations': '15', 'traffic-sources': 'today',
+  'visitors-vs-sessions': '15', 'top-pages': 'today', 'downloads-timeseries': '15',
+  'top-downloads': '15', 'freebie-rolls': '30',
+}
+
+export function periodKey(userId, kind, id) {
+  return userId && 'commerce.period.v1.' + userId + '.' + kind + '.' + id
+}
+
+export function loadPeriod(key) {
+  if (!key) return null
+  try { return JSON.parse(window.localStorage.getItem(key)) } catch { return null }
+}
+
+export function rememberPeriod(key, dates) {
+  if (!key) return
+  // Los atajos deben avanzar con el calendario. Solo se fijan fechas elegidas a mano.
+  const choice = dates.period === 'custom' ? dates : { period: dates.period }
+  try { window.localStorage.setItem(key, JSON.stringify(choice)) } catch { /* Navegación privada */ }
+}
+
+function restorePeriod(saved, now, allowTwoDays = false) {
+  if (saved?.period === 'custom') return validDates(saved.from, saved.to, bogotaToday(now)) ? saved : null
+  if ((allowTwoDays && saved?.period === '2') || reportPeriods.some(([id]) => id === saved?.period)) {
+    return dateWindow(saved.period, now)
+  }
+  return null
+}
+
+export function tabDates(tab, params, saved, now = new Date()) {
+  if (params.has('period')) return readDates(params, now)
+  return restorePeriod(saved, now) || dateWindow(tabDefaults[tab] || '30', now)
+}
+
+export function chartDates(id, dates, saved, now = new Date()) {
+  // Los regalos se contabilizan por día UTC y el resto en Bogotá.
+  const clock = id === 'freebie-rolls' ? new Date(+now + 5 * 3600000) : now
+  const preferred = restorePeriod(saved, clock, true)
+  if (preferred) return preferred
+  if (dates && chartDefaults[id]) return dateWindow(chartDefaults[id], clock)
+  if (dates) return dates
+  return dateWindow(['traffic', 'user-registrations', 'downloads-timeseries', 'plan-clicks',
+    'visitors-vs-sessions', 'freebie-rolls', 'short-link-clicks'].includes(id) ? '15' : '7', clock)
+}

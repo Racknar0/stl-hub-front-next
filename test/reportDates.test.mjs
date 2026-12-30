@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FIRST_REPORT_DATE, bogotaToday, dateWindow, readDates, reportHref, reportPeriods, validDates } from '../src/helpers/reportDates.mjs'
+import { tabDates, chartDates, periodKey, loadPeriod, rememberPeriod, FIRST_REPORT_DATE, bogotaToday, dateWindow, readDates, reportHref, reportPeriods, validDates } from '../src/helpers/reportDates.mjs'
 
 const now = new Date('2027-01-01T04:59:59.999Z')
 const midnight = new Date('2027-01-01T05:00:00Z')
@@ -42,4 +42,42 @@ test('el rango se conserva entre informes y las fechas se quitan al volver a un 
     assert.equal(url.searchParams.has('to'), period === 'custom')
     assert.deepEqual(readDates(url.searchParams, now), dates)
   }
+})
+
+test('las pestañas y gráficas de inteligencia comercial tienen intervalos independientes', () => {
+  const blank = new URLSearchParams()
+  assert.equal(tabDates('overview', blank, null, now).period, '15')
+  for (const tab of ['traffic', 'funnel', 'models']) assert.equal(tabDates(tab, blank, null, now).period, 'today')
+  assert.equal(tabDates('profit', blank, null, now).period, '30')
+  const today = dateWindow('today', now)
+  for (const id of ['traffic', 'user-registrations', 'visitors-vs-sessions', 'downloads-timeseries', 'top-downloads']) {
+    assert.deepEqual(chartDates(id, today, null, now), dateWindow('15', now))
+  }
+  for (const id of ['top-pages', 'traffic-sources']) {
+    assert.deepEqual(chartDates(id, dateWindow('15', now), null, now), today)
+  }
+  assert.deepEqual(chartDates('freebie-rolls', today, null, now), { period: '30', from: '2026-12-03', to: '2027-01-01' })
+})
+
+test('recuerda preferencias por usuario y control, respeta enlaces y recalcula días relativos', t => {
+  const data = new Map()
+  const storage = { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) }
+  globalThis.window = { localStorage: storage }
+  t.after(() => { delete globalThis.window })
+  const key = periodKey(1, 'tab', 'traffic')
+  rememberPeriod(key, dateWindow('7', now))
+  assert.equal(loadPeriod(periodKey(1, 'chart', 'traffic')), null)
+  assert.equal(loadPeriod(periodKey(2, 'tab', 'traffic')), null)
+  assert.deepEqual(loadPeriod(key), { period: '7' })
+  assert.deepEqual(tabDates('traffic', new URLSearchParams(), loadPeriod(key), midnight), dateWindow('7', midnight))
+  assert.equal(tabDates('traffic', new URLSearchParams('period=today'), loadPeriod(key), now).period, 'today')
+  const custom = { period: 'custom', from: '2026-12-01', to: '2026-12-24' }
+  rememberPeriod(key, custom)
+  assert.deepEqual(chartDates('traffic', dateWindow('today', now), loadPeriod(key), midnight), custom)
+  assert.equal(chartDates('traffic', dateWindow('today', now), { ...custom, from: 'invalid' }, now).period, '15')
+  data.set(key, 'broken')
+  assert.equal(loadPeriod(key), null)
+  delete globalThis.window
+  assert.doesNotThrow(() => rememberPeriod(key, custom))
+  assert.equal(loadPeriod(key), null)
 })

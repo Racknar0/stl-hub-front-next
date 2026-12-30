@@ -18,7 +18,8 @@ import './TrafficCharts.scss'
 import Help from '@/components/dashboard/DashboardHelp'
 import Link from 'next/link'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
-import { dateWindow, validDates, FIRST_REPORT_DATE } from '@/helpers/reportDates.mjs'
+import useStore from '@/store/useStore'
+import { chartDates, loadPeriod, periodKey, rememberPeriod, dateWindow, validDates, FIRST_REPORT_DATE } from '@/helpers/reportDates.mjs'
 
 ChartJS.register(
   CategoryScale,
@@ -298,17 +299,14 @@ const CHART_DESCRIPTIONS = {
   },
 }
 
-const FIFTEEN_DAY_CHARTS = new Set(['traffic', 'user-registrations', 'downloads-timeseries', 'plan-clicks', 'visitors-vs-sessions', 'freebie-rolls', 'short-link-clicks'])
-
 function ChartContainer({ id, dates, expandable, fetchFn, renderChart, headerControls }) {
   const utc = id === 'freebie-rolls'
   const en = useResolvedLanguage() === 'en'
   const title = (en ? ENGLISH_TITLES : CHART_TITLES)[id]
   const today = chartWindow('today', utc).to
-  const [selection, setSelection] = useState(() => {
-    if (dates && (!utc || dates.period === 'custom')) return dates
-    return chartWindow(dates?.period || (FIFTEEN_DAY_CHARTS.has(id) ? '15' : '7'), utc)
-  })
+  const userId = useStore(state => state.userId)
+  const storageKey = dates && periodKey(userId, 'chart', id)
+  const [selection, setSelection] = useState(() => chartDates(id, dates, loadPeriod(storageKey)))
   const { from, to, period } = selection
   const valid = validDates(from, to, today)
   const [result, setResult] = useState(null)
@@ -320,12 +318,16 @@ function ChartContainer({ id, dates, expandable, fetchFn, renderChart, headerCon
     ['2', '2D'], ['3', '3D'], ['7', '7D'], ['15', '15D'], ['30', '1M'],
     ['365', en ? '1Y' : '1A'], ['all', en ? 'All' : 'Todos'],
   ]
+  if (['month', '90'].includes(period) && period !== dates?.period) {
+    presets.unshift([period, period === '90' ? '90D' : en ? 'This month' : 'Este mes'])
+  }
   if (dates && !presets.some(([key]) => key === dates.period)) {
     const extra = { custom: en ? 'Selected dates' : 'Rango elegido', month: en ? 'This month' : 'Este mes', '90': '90D' }
     presets.unshift([dates.period, extra[dates.period]])
   }
 
   const updateDates = next => {
+    if (validDates(next.from, next.to, today)) rememberPeriod(storageKey, next)
     setExpanded(false)
     setResult(null)
     setSelection({ ...next })

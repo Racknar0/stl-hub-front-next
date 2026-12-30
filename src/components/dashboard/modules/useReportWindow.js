@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { dateWindow } from '@/helpers/reportDates.mjs'
+import useStore from '@/store/useStore'
+import { dateWindow, periodKey, rememberPeriod, loadPeriod } from '@/helpers/reportDates.mjs'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import HttpService from '@/services/HttpService'
 
@@ -12,7 +13,17 @@ const traffic = [...hours, 'today', '2', '3', '7', '15', '30', '365', 'all']
 export default function useReportWindow(endpoint, dates, { fallback = 'today', refreshOnUpload = false, hourly = false } = {}) {
   const en = useResolvedLanguage() === 'en'
   const t = (es, english) => en ? english : es
-  const [local, setRange] = useState(null)
+  const userId = useStore(state => state.userId)
+  const storageKey = dates && periodKey(userId, 'card', endpoint)
+  const presets = hourly ? traffic : standard
+  const [local, selectRange] = useState(() => {
+    const saved = loadPeriod(storageKey)?.period
+    return presets.includes(saved) ? saved : null
+  })
+  const setRange = period => {
+    rememberPeriod(storageKey, { period })
+    selectRange(period)
+  }
   const range = local || dates?.period || fallback
   const byHour = hourly && hours.includes(range)
   const bounds = !range || byHour ? null : range === dates?.period ? dates : dateWindow(range)
@@ -47,7 +58,6 @@ export default function useReportWindow(endpoint, dates, { fallback = 'today', r
     today: t('Hoy', 'Today'), yesterday: t('Ayer', 'Yesterday'), month: t('Este mes', 'This month'),
     all: t('Todo', 'All'), custom: t('Rango elegido', 'Selected dates'),
   }
-  const presets = hourly ? traffic : standard
   const extra = dates?.period && !presets.includes(dates.period) ? [dates.period] : []
   const options = [...extra, ...presets].map(id => [id, labels[id] || (hours.includes(id) ? id : id + 'd')])
   const loading = result.url !== url

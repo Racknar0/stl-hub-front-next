@@ -9,7 +9,8 @@ import Refresh from '@mui/icons-material/RefreshRounded'
 import Insights from '@mui/icons-material/InsightsRounded'
 import HttpService from '@/services/HttpService'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
-import { FIRST_REPORT_DATE, bogotaToday, dateWindow, readDates, reportHref, reportPeriods, validDates } from '@/helpers/reportDates.mjs'
+import { FIRST_REPORT_DATE, bogotaToday, dateWindow, tabDates, periodKey, loadPeriod, rememberPeriod, reportHref, reportPeriods, validDates } from '@/helpers/reportDates.mjs'
+import useStore from '@/store/useStore'
 import Help from '@/components/dashboard/DashboardHelp'
 import { Summary, Funnel, Profit } from './Overview'
 import './Commerce.scss'
@@ -86,7 +87,9 @@ function Commerce() {
   const en = useResolvedLanguage() === 'en'
   const active = tabs.find(t => t[0] === params.get('tab')) || tabs[0]
   const tab = active[0]
-  const selected = readDates(params)
+  const userId = useStore(state => state.userId)
+  const storageKey = periodKey(userId, 'tab', tab)
+  const selected = tabDates(tab, params, loadPeriod(storageKey))
   const invalid = !selected
   const dates = selected || dateWindow('30')
   const { period, from, to } = dates
@@ -99,6 +102,7 @@ function Commerce() {
   const href = (target, detail = '') => reportHref(target, detail, dates)
   const onRefresh = () => refresh(n => n + 1)
   const onApply = next => {
+    rememberPeriod(storageKey, next)
     if (!invalid && reportHref(tab, view, next) === href(tab, view)) onRefresh()
     else router.replace(reportHref(tab, view, next), { scroll: false })
   }
@@ -129,7 +133,7 @@ function Commerce() {
         <PeriodPicker key={key} dates={dates} invalid={invalid} en={en} onApply={onApply} onRefresh={onRefresh} />
       </header>
       <nav className="ci-tabs" aria-label={en ? 'Reports' : 'Informes'}>
-        {tabs.map(t => <Link key={t[0]} href={href(t[0])} scroll={false} aria-current={tab === t[0] ? 'page' : undefined}>{t[en ? 2 : 1]}</Link>)}
+        {tabs.map(t => <Link key={t[0]} href={t[0] === tab ? href(tab) : '/dashboard/inteligencia-comercial?tab=' + t[0]} scroll={false} aria-current={tab === t[0] ? 'page' : undefined}>{t[en ? 2 : 1]}</Link>)}
       </nav>
       <div className="ci-head ci-sub">
         {active[3] && <div className="ci-switch">
@@ -140,8 +144,8 @@ function Commerce() {
           {date(from)}{from !== to && ' — ' + date(to)} · Bogotá
           {charts && (en ? ' · Local filters affect one chart' : ' · Cada filtro local cambia solo su informe')}
           <Help label={en ? 'Reporting period' : 'Período del informe'}
-            es="Ambas fechas están incluidas. Hoy llega hasta el momento de consulta. Al cambiar el período se restablecen los filtros locales. El total de usuarios, las conexiones de hoy, la meta y los gastos mensuales tienen su propio corte. Regalos usa días UTC."
-            en="Both dates are included. Today runs up to the time of the query. Changing this period resets local filters. Total users, today’s connections, the goal and monthly costs have separate windows. Giveaways use UTC dates." />
+            es="Ambas fechas están incluidas. Hoy llega hasta el momento de consulta. Cada pestaña y gráfica recuerda su selección en este navegador. El total de usuarios, las conexiones de hoy, la meta y los gastos mensuales tienen su propio corte. Regalos usa días UTC."
+            en="Both dates are included. Today runs up to the time of the query. Each tab and chart remembers its selection in this browser. Total users, today’s connections, the goal and monthly costs have separate windows. Giveaways use UTC dates." />
         </small>}
       </div>
       {invalid ? <Alert severity="warning">{en ? 'Invalid range. Check both dates and apply again.' : 'El rango del enlace no es válido. Revisa ambas fechas y pulsa Aplicar.'}</Alert>
