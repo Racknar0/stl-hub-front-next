@@ -17,6 +17,33 @@ function hasRowTags(row) {
 
 export const isEditable = (row) => row.estado === 'borrador' || row.estado === 'error'
 export const isDoubt = (row) => isEditable(row) && row.codex?.state === 'review'
+
+// Capturar exactamente las versiones del filtro. Una llegada o edición posterior no entra en el grupo.
+export function reviewSelection(rows) {
+  return rows.filter(r => r.estado === 'borrador' && isDoubt(r) && r.codex.version)
+    .map(r => ({ id: r.id, version: r.codex.version }))
+}
+
+export async function saveReviewSelection(selection, action, save, progress) {
+  if (!['keep', 'review'].includes(action)) throw Error('Invalid review action')
+  const saved = new Map()
+  let cursor = 0, complete = 0
+  const worker = async () => {
+    while (cursor < selection.length) {
+      const { id, version } = selection[cursor++]
+      try {
+        const codex = await save(id, action, version)
+        if (codex?.state === action && codex.version) saved.set(id, { codex, version })
+      } catch {
+        // Una decisión ajena o un fallo de red se reconcilia con la cola, sin sobrescribirla.
+      }
+      complete++
+      if (complete % 5 === 0 || complete === selection.length) progress(complete)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(selection.length, 4) }, worker))
+  return saved
+}
 export const needsPhotos = (row) => row.qrReview?.status !== 'ready' || row.qrReview.pending > 0
 
 function missingFields(row) {

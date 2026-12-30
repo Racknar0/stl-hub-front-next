@@ -1,10 +1,50 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { batchAction, createBatchGate, planBatch } from '../src/app/(site)/dashboard/upload-batch/batchReadiness.mjs'
+import { batchAction, createBatchGate, planBatch, reviewSelection, saveReviewSelection } from '../src/app/(site)/dashboard/upload-batch/batchReadiness.mjs'
 
 const draft = (id, changes = {}) => ({
   id, estado: 'borrador', cuenta: 7, categorias: [{ id: 4 }], tags: ['figura'],
   qrReview: { status: 'ready', pending: 0 }, ...changes,
+})
+
+test('Conservar todos respeta el filtro, el estado y las versiones al pulsar, sin aprobar fotos', async () => {
+  const pending = { status: 'pending', pending: 1 }
+  const row = (id, estado = 'borrador', state = 'review') => draft(id, {
+    estado, codex: { state, version: 'v' + id }, qrReview: pending,
+  })
+  const visible = [row(1), row(2, 'error'), row(3, 'borrador', 'discard'), row(4, 'borrador', 'keep'), row(5)]
+  const selection = reviewSelection(visible)
+  visible[0].codex.version = 'changed'
+  visible.push(row(6))
+  assert.deepEqual(selection, [{ id: 1, version: 'v1' }, { id: 5, version: 'v5' }])
+  const saved = await saveReviewSelection(selection, 'keep', async (id, action, version) => {
+    if (id === 1) throw Error('Conflicto de versión')
+    return { state: action, version: version + '-saved' }
+  }, () => {})
+  assert.deepEqual([...saved.keys()], [5])
+  const plan = planBatch([{ ...visible[4], codex: saved.get(5).codex }])
+  assert.equal(plan.ready.length, 0)
+  assert.equal(plan.blockedPhotos.length, 1)
+  assert.equal(visible[4].qrReview, pending)
+})
+
+test('un clic sobre 208 seleccionados se puede deshacer y no permite descartar como grupo', async () => {
+  const rows = Array.from({ length: 208 }, (_, id) => draft(id + 1, { codex: { state: 'review', version: 'old' } }))
+  let concurrent = 0, peak = 0
+  const save = async (id, action, version) => {
+    peak = Math.max(peak, ++concurrent)
+    await Promise.resolve()
+    concurrent--
+    return { state: action, version: version + '-' + id }
+  }
+  const saved = await saveReviewSelection(reviewSelection(rows), 'keep', save, () => {})
+  assert.equal(saved.size, 208)
+  assert.equal(peak, 4)
+  const undo = Array.from(saved, ([id, item]) => ({ id, version: item.codex.version }))
+  const result = await saveReviewSelection(undo, 'review', save, () => {})
+  assert.equal(result.size, 208)
+  assert.equal(result.get(208).codex.version, 'old-208-208')
+  await assert.rejects(saveReviewSelection(undo, 'discard', save, () => {}))
 })
 
 test('23 repartidos con fotos aprobadas y decisión de duplicados pendiente', () => {

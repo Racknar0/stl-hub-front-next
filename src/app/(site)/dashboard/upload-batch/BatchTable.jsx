@@ -28,7 +28,7 @@ import CodexReview from './components/CodexReview'
 import QrReviewDialog from './components/QrReviewDialog'
 import QrReviewNavigation, { getQrReviewGroup } from './components/QrReviewNavigation'
 import BrushPanel from './components/BrushPanel'
-import { createBatchGate, isDoubt, isEditable, needsPhotos, planBatch } from './batchReadiness.mjs'
+import { createBatchGate, isDoubt, isEditable, needsPhotos, planBatch, reviewSelection, saveReviewSelection } from './batchReadiness.mjs'
 import { brushKey, rowHasBrush } from './brush'
 
 const PHOTO_RESCAN_STORAGE_KEY = 'uploadBatch.photoRescan'
@@ -275,6 +275,8 @@ export default function BatchTable() {
   const [onlyDoubts, setOnlyDoubts] = useState(false)
   const [onlyPhotos, setOnlyPhotos] = useState(false)
   const decisionPending = useRef(new Set())
+  const groupLock = useRef(false)
+  const [savingGroup, setSavingGroup] = useState(null)
   const nextDoubt = useRef(null)
   const [undoDecision, setUndoDecision] = useState(null)
   const [codexTrash, setCodexTrash] = useState([])
@@ -2158,21 +2160,62 @@ export default function BatchTable() {
     }
   }, [excludeGalleryImage, qrText])
 
-  const updateCodex = useCallback(async (row, action) => {
-    const { data } = await http.postData('/batch-imports/items/' + row.id + '/codex', { action, version: row.codex.version })
+  const postDecision = useCallback(async (id, action, version) => {
+    const { data } = await http.postData('/batch-imports/items/' + id + '/codex', { action, version })
     if (!data?.codex) throw Error(data?.message || 'No se pudo guardar la decisión')
+    return data.codex
+  }, [http])
+
+  const updateCodex = useCallback(async (row, action) => {
+    const codex = await postDecision(row.id, action, row.codex.version)
     codexRevision.current++
-    const updated = { ...row, codex: data.codex }
+    const updated = { ...row, codex }
     setRows(prev => action === 'discard' ? prev.filter(r => r.id !== row.id)
-      : prev.some(r => r.id === row.id) ? prev.map(r => r.id === row.id ? { ...r, codex: data.codex } : r) : [updated, ...prev])
+      : prev.some(r => r.id === row.id) ? prev.map(r => r.id === row.id ? { ...r, codex } : r) : [updated, ...prev])
     setCodexTrash(prev => action === 'discard' ? [updated, ...prev] : prev.filter(r => r.id !== row.id))
     return updated
-  }, [http])
+  }, [postDecision])
 
   const saveCodex = useCallback((row, action) =>
     gate.track(updateCodex(row, action)), [gate, updateCodex])
 
+  const groupSelection = useMemo(() => onlyDoubts ? reviewSelection(visibleRows) : [], [onlyDoubts, visibleRows])
+  const saveGroup = useCallback(async (selection, action) => {
+    if (!selection.length || groupLock.current || decisionPending.current.size || isProcessing) return
+    groupLock.current = true
+    setUndoDecision(null)
+    setSavingGroup({ total: selection.length, done: 0 })
+    try {
+      await gate.track((async () => {
+        const saved = await saveReviewSelection(selection, action, postDecision,
+          done => setSavingGroup({ total: selection.length, done }))
+        codexRevision.current++
+        setRows(prev => prev.map(row => {
+          const result = saved.get(row.id)
+          return result && result.version === row.codex?.version ? { ...row, codex: result.codex } : row
+        }))
+        if (action === 'keep' && saved.size) {
+          setUndoDecision({ group: Array.from(saved, ([id, r]) => ({ id, version: r.codex.version })) })
+        } else if (action === 'review' && saved.size) {
+          setOnlyPhotos(false)
+          setOnlyDoubts(true)
+        }
+        const failed = selection.length - saved.size
+        const message = (action === 'keep' ? uploadText.keptGroup : uploadText.restoredGroup).replace('{count}', saved.size)
+        setToast({ open: true, msg: failed ? message + ' · ' + uploadText.groupConflicts.replace('{count}', failed) : message,
+          type: failed ? 'warning' : 'success' })
+        if (failed) await fetchQueueRef.current()
+        return !failed
+      })())
+    } finally {
+      groupLock.current = false
+      setSavingGroup(null)
+    }
+  }, [gate, isProcessing, postDecision, uploadText])
+
   const decideDoubt = useCallback(async (rowId, action = 'keep', undo = false) => {
+    if (groupLock.current) return
+    if (undo && undoDecision?.group) return saveGroup(undoDecision.group, 'review')
     const row = undo ? undoDecision?.row : rowsRef.current.find(r => r.id === rowId)
     if (!row || decisionPending.current.has(row.id) || (!undo && row.codex?.state !== 'review')) return
     decisionPending.current.add(row.id)
@@ -2190,7 +2233,7 @@ export default function BatchTable() {
     } finally {
       decisionPending.current.delete(row.id)
     }
-  }, [onlyDoubts, saveCodex, undoDecision])
+  }, [onlyDoubts, saveCodex, undoDecision, saveGroup])
 
   const handleRemoverFila = useCallback(async (rowId, options = {}) => {
     const nextFocusId = Number(options?.nextFocusId || 0)
@@ -2989,7 +3032,7 @@ export default function BatchTable() {
 
 
   const codexButton = (
-    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.25 }}>
       <Tooltip title={onlyDoubts ? 'Quitar filtro · Espacio conserva · F descarta · A/D navegan' : 'Mostrar solo los dudosos en la lista'}>
         <Button size="small" aria-pressed={onlyDoubts} variant={onlyDoubts ? 'contained' : 'outlined'} color="warning"
           sx={{ px: 0.75, minWidth: 0, height: 24, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', textTransform: 'none' }}
@@ -3002,6 +3045,17 @@ export default function BatchTable() {
             setOnlyDoubts(v => !v)
           }}>Dudosos {doubts}{onlyDoubts ? ' ×' : ''}</Button>
       </Tooltip>
+      {(savingGroup || groupSelection.length > 0) && (
+        <Tooltip title={uploadText.keepGroupHint}>
+          <span data-qr-control="">
+            <Button size="small" color="success" variant="outlined" disabled={!!savingGroup || !!pendingWrites || isProcessing}
+              aria-live="polite" sx={{ px: 0.65, minWidth: 0, height: 24, fontSize: 11, fontWeight: 700, textTransform: 'none' }}
+              onClick={e => { e.currentTarget.blur(); void saveGroup(groupSelection, 'keep') }}>
+              {savingGroup ? savingGroup.done + ' / ' + savingGroup.total : uploadText.keepGroup.replace('{count}', groupSelection.length)}
+            </Button>
+          </span>
+        </Tooltip>
+      )}
       {(batchPlan.total > 0 || onlyPhotos) && (
         <Tooltip title={photoCount ? uploadText.photosHint : uploadText.photosDone}>
           <Button size="small" aria-pressed={onlyPhotos} variant={onlyPhotos ? 'contained' : 'outlined'} color={photoCount ? 'warning' : 'success'}
@@ -3017,7 +3071,7 @@ export default function BatchTable() {
             }}>Fotos {photoCount || '✓'}{onlyPhotos ? ' ×' : ''}</Button>
         </Tooltip>
       )}
-      {undoDecision && <Tooltip title="Deshacer última decisión (Ctrl+Z)">
+      {undoDecision && <Tooltip title={undoDecision.group ? uploadText.undoGroup.replace('{count}', undoDecision.group.length) : 'Deshacer última decisión (Ctrl+Z)'}>
         <IconButton aria-label="Deshacer" sx={{ width: 22, height: 22, color: '#a5d8ff', fontSize: 17 }}
           onClick={() => decideDoubt(null, 'review', true)}>↶</IconButton>
       </Tooltip>}
