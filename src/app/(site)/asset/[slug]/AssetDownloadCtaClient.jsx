@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import useStore from '../../../../store/useStore';
 import HttpService from '../../../../services/HttpService';
@@ -24,7 +24,6 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
   const { isConfirmed } = useNSFW();
   useModelView(isAdult && (!token || !isConfirmed) ? null : assetId, 'detail');
   const signal = (name, reason) => trackCommerce(name, { assetId: Number(assetId), surface: 'detail', reason });
-  const router = useRouter();
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
   const promo = usePromo();
@@ -190,6 +189,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
 
       <DownloadLimitModal
         assetId={assetId}
+        assetPath={pathname}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         kind={modalKind}

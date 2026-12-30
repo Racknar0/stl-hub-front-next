@@ -5,13 +5,14 @@ import { timerAlert } from '../../../helpers/alerts';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
+import { authHref } from '@/helpers/authReturn.mjs';
 
-const ForgotPassword = () => {
+const ForgotPassword = ({ returnTo }) => {
     const httpService = new HttpService();
     const router = useRouter();
     const resolvedLanguage = useResolvedLanguage();
     const isEn = resolvedLanguage === 'en';
-    const loginHref = isEn ? '/en/login' : '/login';
+    const loginHref = authHref(isEn ? '/en/login' : '/login', returnTo);
 
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
@@ -51,9 +52,6 @@ const ForgotPassword = () => {
         <section className="login-page">
             <div className="container-narrow">
                 <div className="login-wrap">
-                    <div className="login-brand">
-                        <img src="/nuevo_horizontal.png" alt="STL HUB" />
-                    </div>
                     <div className="login-card">
                         <h2 className="login-title">{isEn ? 'Forgot your password?' : '¿Olvidaste tu contraseña?'}</h2>
                         <form onSubmit={handleSubmit} className="login-form" aria-label={isEn ? 'Forgot password form' : 'Formulario de recuperación'}>

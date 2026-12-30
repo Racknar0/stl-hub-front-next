@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { authHref } from '@/helpers/authReturn.mjs';
 import { useNSFW } from '../../../../hooks/useNSFW';
 import useStore from '../../../../store/useStore';
 import './NsfwPageWrapper.scss';
 
 export default function NsfwPageWrapper({ children, isAdult, isEn }) {
+    const pathname = usePathname();
     const { isConfirmed, confirmAge } = useNSFW();
     const token = useStore((s) => s.token);
     const hydrated = useStore((s) => s.hydrated);
@@ -54,7 +57,7 @@ export default function NsfwPageWrapper({ children, isAdult, isEn }) {
                                 : 'Este contenido está restringido a usuarios registrados. Inicia sesión para visualizarlo.'}
                         </p>
                         <div className="nsfw-gate-actions">
-                            <a href="/login" className="nsfw-btn-confirm">
+                            <a href={authHref(isEn ? '/en/login' : '/login', pathname)} className="nsfw-btn-confirm">
                                 {isEn ? 'Log In' : 'Iniciar Sesión'}
                             </a>
                             <button className="nsfw-btn-back" onClick={() => window.history.back()}>

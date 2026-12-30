@@ -5,12 +5,14 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/layout/Buttons/Button';
+import { assetReturnTo } from '@/helpers/authReturn.mjs';
 import './RegistrationWelcome.scss';
 
-export default function RegistrationWelcome({ isEn, verifyEmail = false, giftDays }) {
+export default function RegistrationWelcome({ isEn, returnTo, verifyEmail = false, giftDays }) {
     const router = useRouter();
     const homeHref = isEn ? '/en' : '/';
     const freeModelsHref = isEn ? '/en/free-3d-models' : '/modelos-3d-gratis';
+    const assetHref = assetReturnTo(returnTo);
 
     return (
         <Dialog
@@ -18,7 +20,7 @@ export default function RegistrationWelcome({ isEn, verifyEmail = false, giftDay
             aria-labelledby="registration-welcome-title"
             aria-describedby="registration-welcome-description"
             onClose={(_, reason) => {
-                if (reason === 'escapeKeyDown') router.replace(homeHref);
+                if (reason === 'escapeKeyDown') router.replace(assetHref || homeHref);
             }}
             slotProps={{ paper: { className: 'registration-welcome' } }}
         >
@@ -30,7 +32,9 @@ export default function RegistrationWelcome({ isEn, verifyEmail = false, giftDay
             </h2>
             <div id="registration-welcome-description" className="registration-welcome__description">
                 <p>
-                    {isEn ? 'You can now download free models.' : 'Ya puedes descargar modelos gratis.'}
+                    {assetHref
+                        ? (isEn ? 'Return to the model you chose to continue.' : 'Vuelve a la ficha del modelo que elegiste para continuar.')
+                        : (isEn ? 'You can now download free models.' : 'Ya puedes descargar modelos gratis.')}
                 </p>
                 {verifyEmail && (
                     <p className="registration-welcome__note">
@@ -45,12 +49,14 @@ export default function RegistrationWelcome({ isEn, verifyEmail = false, giftDay
             </div>
             <div className="registration-welcome__actions">
                 <Button
-                    href={freeModelsHref}
+                    href={assetHref || freeModelsHref}
                     replace
                     variant="purple"
                     className="registration-welcome__primary"
                 >
-                    {isEn ? 'Browse free models' : 'Ver modelos gratis'}
+                    {assetHref
+                        ? (isEn ? 'Back to model' : 'Volver al modelo')
+                        : (isEn ? 'Browse free models' : 'Ver modelos gratis')}
                     <ArrowForwardRounded fontSize="small" aria-hidden="true" />
                 </Button>
                 <Button href={homeHref} replace className="registration-welcome__secondary">

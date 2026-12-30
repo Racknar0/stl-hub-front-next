@@ -1,7 +1,8 @@
 'use client'
 
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import Header from '../Header/Header'
+import AuthHeader from './AuthHeader'
 import Footer from '../Footer/Footer'
 import SubscribeBar from '../BottomBar/SubscribeBar'
 import useStore from '../../../store/useStore'
@@ -36,6 +37,8 @@ const Layout = ({ children }) => {
   const [hydrated, setHydrated] = useState(false)
   const [chatOpen, setChatOpen] = useState(null)
   const [gameChatOpen, setGameChatOpen] = useState(false)
+  const [authChatOpen, setAuthChatOpen] = useState(false)
+  const authHelp = useRef(null)
   const token = useStore((s) => s.token)
   const hydrateToken = useStore((s) => s.hydrateToken)
   const hydrateLanguage = useStore((s) => s.hydrateLanguage)
@@ -44,10 +47,14 @@ const Layout = ({ children }) => {
   const pathname = usePathname()
   const isDashboard = pathname?.includes('/dashboard') || pathname?.includes('/admin')
   const isFreebies = /^\/(?:en\/)?freebies\/?$/.test(pathname || '')
-  const changeChat = isFreebies ? setGameChatOpen : setChatOpen
+  const isAuth = /^\/(?:en\/)?(?:register|login|forgot-password)\/?$/.test(pathname || '')
+  const changeChat = isAuth ? setAuthChatOpen : isFreebies ? setGameChatOpen : setChatOpen
 
-  // Cada entrada al juego empieza despejada, sin cambiar la preferencia del resto del sitio.
-  useEffect(() => { setGameChatOpen(false) }, [pathname])
+  // El juego y los formularios empiezan despejados sin cambiar el chat del catálogo.
+  useEffect(() => {
+    setGameChatOpen(false)
+    setAuthChatOpen(false)
+  }, [pathname])
 
   const [isMobile, setIsMobile] = useState(false)
 
@@ -77,27 +84,38 @@ const Layout = ({ children }) => {
   // Mientras hidrata, evitar flicker en dashboard
   if (isDashboard && !hydrated) return null
 
-  const showLanguageOverlay = !isDashboard
+  const showLanguageOverlay = !isDashboard && !isAuth
 
   return (
-    <div className="app-layout">
+    <div className={isAuth ? 'app-layout auth-layout' : 'app-layout'}>
       <GlobalLoader />
       <Suspense fallback={null}>
         <RouteChangeLoaderReset />
       </Suspense>
 
       {/* Ambient Background */}
-      {!isDashboard && !isMobile && <VantaBackground />}
+      {!isDashboard && !isAuth && !isMobile && <VantaBackground />}
 
       {/* Overlay de idioma (primera visita) */}
       {showLanguageOverlay && <LanguageOverlay />}
 
-      <Header compactTools={isFreebies} onOpenSupport={!isDashboard ? () => changeChat(true) : undefined} />
+      {isAuth ? (
+        <AuthHeader helpRef={authHelp} chatOpen={authChatOpen} onToggleHelp={() => setAuthChatOpen(value => !value)} />
+      ) : (
+        <Header compactTools={isFreebies} onOpenSupport={!isDashboard ? () => changeChat(true) : undefined} />
+      )}
       <main className="app-main">{children}</main>
 
-      {!isDashboard && <SubscribeBar />}
+      {!isDashboard && !isAuth && <SubscribeBar />}
       {!isDashboard && <Footer />}
-      {!isDashboard && <SupportChat compact={isFreebies} open={isFreebies ? gameChatOpen : chatOpen} onOpenChange={changeChat} />}
+      {!isDashboard && (
+        <SupportChat
+          compact={isFreebies}
+          open={isAuth ? authChatOpen : isFreebies ? gameChatOpen : chatOpen}
+          onOpenChange={changeChat}
+          externalLauncher={isAuth ? authHelp : null}
+        />
+      )}
     </div>
   )
 }

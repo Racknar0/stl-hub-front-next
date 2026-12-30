@@ -4,6 +4,6 @@ import { buildNoindexMetadata } from '../noindexRouteMetadata';
 
 export const metadata = buildNoindexMetadata('/login', 'Acceso | STL Gratis');
 
-export default function Page() {
-  return <Login />;
+export default async function Page({ searchParams }) {
+  return <Login returnTo={(await searchParams)?.returnTo} />;
 }

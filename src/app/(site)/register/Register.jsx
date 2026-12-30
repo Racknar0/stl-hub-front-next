@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import HttpService from '../../../services/HttpService';
 import { timerAlert } from '../../../helpers/alerts';
 import { useRouter } from 'next/navigation';
@@ -14,20 +14,18 @@ import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { useGoogleLogin } from '@react-oauth/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
+import { assetReturnTo, authHref, rememberActivationAsset, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
 
-const Register = () => {
+const Register = ({ returnTo, urlCode }) => {
     // ⚠️ mantener instancia estable de HttpService
     const httpService = useMemo(() => new HttpService(), []);
     const router = useRouter();
     const resolvedLanguage = useResolvedLanguage();
     const isEn = resolvedLanguage === 'en';
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const returnTo = searchParams ? searchParams.get('returnTo') : null;
     const homeHref = isEn ? '/en' : '/';
-    const targetRedirect = returnTo || homeHref;
-    const loginHref = isEn 
-        ? (`/en/login` + (returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''))
-        : (`/login` + (returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''));
+    const targetRedirect = safeReturnTo(returnTo) || homeHref;
+    const loginHref = authHref(isEn ? '/en/login' : '/login', returnTo);
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -52,10 +50,10 @@ const Register = () => {
 
     // Activación automática por token en query param
     const activationToken = searchParams ? searchParams.get('activate') : null;
-    const urlCode = searchParams ? searchParams.get('code') : null;
     const [activationStatus, setActivationStatus] = useState(null); // null | 'success' | 'error'
     const [activationMessage, setActivationMessage] = useState('');
     const [showActivationModal, setShowActivationModal] = useState(false);
+    const [activatedAsset, setActivatedAsset] = useState(null);
 
     // Scroll to top on mount (multi-stage reset to fight router scroll restoration and browser focus)
     useEffect(() => {
@@ -138,13 +136,12 @@ const Register = () => {
     const activatedRef = useRef(null); // guarda el último token procesado
 
     // Función para manejar la activación
-    const handleActivation = async (token) => {
+    const handleActivation = useCallback(async (token) => {
         setShowActivationModal(true);
         try {
             // Read pending gift code saved during registration
-            const pendingCode = typeof window !== 'undefined'
-                ? window.localStorage.getItem('pending_gift_code') || ''
-                : '';
+            let pendingCode;
+            try { pendingCode = window.localStorage.getItem('pending_gift_code'); } catch {}
             const response = await httpService.postData('/auth/activate', {
                 token,
                 language: isEn ? 'en' : 'es',
@@ -152,6 +149,8 @@ const Register = () => {
             });
 
             if (response.status === 200) {
+                const pendingAsset = takeActivationAsset(useStore.getState().userId);
+                setActivatedAsset(assetReturnTo(returnTo) || pendingAsset);
                 // Clear pending gift code
                 try { window.localStorage.removeItem('pending_gift_code'); } catch {}
                 const giftMsg = response.data?.giftRedeemed
@@ -179,7 +178,7 @@ const Register = () => {
                     (isEn ? 'Activation error.' : 'Error al activar la cuenta.')
             );
         }
-    };
+    }, [httpService, isEn, returnTo]);
 
     // Efecto para activar cuenta si hay token en query param
     useEffect(() => {
@@ -190,7 +189,7 @@ const Register = () => {
 
         activatedRef.current = activationToken; // marcar como procesado
         handleActivation(activationToken);
-    }, [activationToken, isEn, httpService]);
+    }, [activationToken, handleActivation]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -239,6 +238,7 @@ const Register = () => {
                 const loginFn = useStore.getState().login;
                 const setLanguage = useStore.getState().setLanguage;
                 await loginFn(token);
+                rememberActivationAsset(useStore.getState().userId, returnTo);
                 trackCommerce('registration_completed', { surface: 'register', reason: 'email' });
 
                 try {
@@ -310,7 +310,7 @@ const Register = () => {
                     }
 
                     timerAlert('success', response.data.message);
-                    router.push(targetRedirect);
+                    router.replace(targetRedirect);
                 }
             } catch (error) {
                 console.error('Google register error', error);
@@ -329,9 +329,6 @@ const Register = () => {
             <section className="login-page">
                 <div className="container-narrow">
                     <div className="login-wrap">
-                        <div className="login-brand">
-                            <img src="/nuevo_horizontal.png" alt="STL HUB" />
-                        </div>
                         <div className="login-card">
                             <h2 className="login-title">
                                 {isEn
@@ -503,14 +500,15 @@ const Register = () => {
                                     </div>
                                 </label>
 
-                                <label className="login-field" style={{ position: 'relative' }}>
-                                    <span className="label">
-                                        {isEn ? 'Gift code (optional)' : 'Código de regalo (opcional)'}
-                                    </span>
-                                    <div style={{ position: 'relative' }}>
+                                <details className="register-gift" open={Boolean(urlCode)}>
+                                    <summary>{isEn ? 'I have a gift code' : 'Tengo un código de regalo'}</summary>
+                                    <div className="login-field" style={{ position: 'relative' }}>
                                         <input
                                             type="text"
                                             id="giftCode"
+                                            aria-label={isEn ? 'Gift code' : 'Código de regalo'}
+                                            aria-invalid={giftCodeStatus === 'invalid'}
+                                            aria-describedby={giftCodeMsg ? 'gift-feedback' : undefined}
                                             value={giftCode}
                                             onChange={(e) => setGiftCode(e.target.value.toUpperCase())}
                                             placeholder={isEn ? 'e.g. TIKTOK3DIAS' : 'ej. TIKTOK3DIAS'}
@@ -543,14 +541,14 @@ const Register = () => {
                                         )}
                                     </div>
                                     {giftCodeMsg && (
-                                        <span style={{
+                                        <span id="gift-feedback" role="status" style={{
                                             fontSize: '0.78rem', marginTop: 2,
                                             color: giftCodeStatus === 'valid' ? '#22c55e' : '#ef4444',
                                         }}>
                                             {giftCodeMsg}
                                         </span>
                                     )}
-                                </label>
+                                </details>
                                 {error && (
                                     <div
                                         className="form-error"
@@ -592,10 +590,11 @@ const Register = () => {
                     </div>
                 </div>
             </section>
-            {welcome && <RegistrationWelcome isEn={isEn} {...welcome} />}
+            {welcome && <RegistrationWelcome isEn={isEn} returnTo={returnTo} {...welcome} />}
             <SimplyModal
                 open={showActivationModal}
-                onClose={() => setShowActivationModal(false)}
+                onClose={() => activatedAsset ? router.replace(activatedAsset) : setShowActivationModal(false)}
+                closeLabel={isEn ? 'Close' : 'Cerrar'}
                 title={isEn ? 'Account Activation' : 'Activación de cuenta'}
             >
                 <div
@@ -617,7 +616,9 @@ const Register = () => {
                     {activationStatus === 'success' && (
                         <>
                             <span style={{ color: '#27ae60', fontWeight: 600 }}>
-                                {isEn ? 'Your account has been activated! You can now log in.' : '¡Tu cuenta ha sido activada! Ya puedes iniciar sesión.'}
+                                {activatedAsset
+                                    ? (isEn ? 'Your account has been activated!' : '¡Tu cuenta ha sido activada!')
+                                    : (isEn ? 'Your account has been activated! You can now log in.' : '¡Tu cuenta ha sido activada! Ya puedes iniciar sesión.')}
                             </span>
                         </>
                     )}
@@ -630,13 +631,14 @@ const Register = () => {
                     {/* boton de cerrar */}
                     <Button
                         as="link"
-                        href={loginHref}
+                        href={activatedAsset || loginHref}
+                        replace
                         variant="purple"
                         className="btn-big"
-                        width={'140px'}
+                        width={activatedAsset ? 'auto' : '140px'}
                         styles={{ marginTop: 18 }}
                     >
-                        {isEn ? 'Close' : 'Cerrar'}
+                        {activatedAsset ? (isEn ? 'Back to model' : 'Volver al modelo') : (isEn ? 'Close' : 'Cerrar')}
                     </Button>
                 </div>
             </SimplyModal>

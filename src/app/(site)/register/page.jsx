@@ -5,6 +5,7 @@ import { buildNoindexMetadata } from '../noindexRouteMetadata';
 
 export const metadata = buildNoindexMetadata('/register', 'Registro | STL Gratis');
 
-export default function Page() {
-  return <Register />;
+export default async function Page({ searchParams }) {
+  const params = await searchParams;
+  return <Register returnTo={params?.returnTo} urlCode={typeof params?.code === 'string' ? params.code : ''} />;
 }

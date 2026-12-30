@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '../../layout/Buttons/Button';
 import './DownloadLimitModal.scss';
 import { trackCommerce } from '@/helpers/commerce';
+import { authHref } from '@/helpers/authReturn.mjs';
 
 export default function DownloadLimitModal({
   assetId,
+  assetPath,
   isOpen,
   onClose,
   kind = 'limit-free',
@@ -70,7 +72,7 @@ export default function DownloadLimitModal({
     }
     onClose?.();
     const targetUrl = isEn ? `/en${url}` : url;
-    router.push(targetUrl);
+    router.push(kind === 'not-auth' ? authHref(targetUrl, assetPath) : targetUrl);
   };
 
   if (!isOpen) return null;

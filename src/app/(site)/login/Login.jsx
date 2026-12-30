@@ -13,8 +13,9 @@ import { getTrackingFromMiddlewareCookie } from '@/helpers/attributionCookie';
 import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
+import { authHref, safeReturnTo } from '@/helpers/authReturn.mjs';
 
-const Login = () => {
+const Login = ({ returnTo }) => {
 
     const login = useStore((state) => state.login);
     const setLanguage = useStore((s) => s.setLanguage);
@@ -24,10 +25,9 @@ const Login = () => {
     const resolvedLanguage = useResolvedLanguage();
     const isEn = resolvedLanguage === 'en';
     const homeHref = isEn ? '/en' : '/';
-    const loginHref = isEn ? '/en/login' : '/login';
-    const registerHref = isEn ? '/en/register' : '/register';
-    const subscribeHref = isEn ? '/en/suscripcion' : '/suscripcion';
-    const forgotPasswordHref = isEn ? '/en/forgot-password' : '/forgot-password';
+    const loginHref = authHref(isEn ? '/en/login' : '/login', returnTo);
+    const registerHref = authHref(isEn ? '/en/register' : '/register', returnTo);
+    const forgotPasswordHref = authHref(isEn ? '/en/forgot-password' : '/forgot-password', returnTo);
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -45,8 +45,7 @@ const Login = () => {
             ? new URLSearchParams(window.location.search)
             : null;
     const resetToken = searchParams ? searchParams.get('reset') : null;
-    const returnTo = searchParams ? searchParams.get('returnTo') : null;
-    const targetRedirect = returnTo || homeHref;
+    const targetRedirect = safeReturnTo(returnTo) || homeHref;
     const [resetStatus, setResetStatus] = useState(null); // null | 'success' | 'error'
     const [resetMessage, setResetMessage] = useState('');
     const [showResetModal, setShowResetModal] = useState(false);
@@ -77,7 +76,6 @@ const Login = () => {
                 }
 
                 timerAlert('success', response.data.message);
-                router.push(targetRedirect);
             } else {
                 setPassword('');
                 const errMsg = response.data?.message || '';
@@ -140,7 +138,6 @@ const Login = () => {
                     }
 
                     timerAlert('success', response.data.message);
-                    router.push(targetRedirect);
                 }
             } catch (error) {
                 console.error('Google login error', error);
@@ -195,7 +192,7 @@ const Login = () => {
 
     useEffect(() => {
         if (shouldLeaveLogin) {
-            router.push(targetRedirect);
+            router.replace(targetRedirect);
         }
     }, [shouldLeaveLogin, router, targetRedirect]);
 
@@ -306,9 +303,6 @@ const Login = () => {
             <section className="login-page">
                 <div className="container-narrow">
                     <div className="login-wrap">
-                        <div className="login-brand">
-                            <img src="/nuevo_horizontal.png" alt="STL HUB" />
-                        </div>
                         <div className="login-card">
                             <h2 className="login-title">
                                 {isEn ? 'User Login' : 'Inicio de sesión'}
@@ -528,17 +522,6 @@ const Login = () => {
                                     {isEn ? 'Sign Up' : 'Regístrate'}
                                 </Link>
                             </p>
-                            <p className="login-help">
-                                {isEn
-                                    ? 'Want to download without limits?'
-                                    : '¿Quieres descargar sin limites?'}{' '}
-                                <Link
-                                    href={subscribeHref}
-                                    className="login-help__link"
-                                >
-                                    {isEn ? 'Subscribe' : 'Suscríbete'}
-                                </Link>
-                            </p>
                             <div className="login-footer mx-0 mt-3 d-block text-center">
                                 <Link
                                     href={forgotPasswordHref}
@@ -554,7 +537,7 @@ const Login = () => {
                     </div>
                 </div>
             </section>
-            {showWelcome && <RegistrationWelcome isEn={isEn} />}
+            {showWelcome && <RegistrationWelcome isEn={isEn} returnTo={returnTo} />}
             {/* Modal de reseteo de contraseña */}
             <SimplyModal
                 open={showResetModal}

@@ -129,7 +129,7 @@ function getChatLocale(pathname) {
   return [siteLocale, browserLocale].find((code) => Object.hasOwn(supportChat, code)) ?? 'en'
 }
 
-export default function SupportChat({ open, onOpenChange, compact = false }) {
+export default function SupportChat({ open, onOpenChange, compact = false, externalLauncher }) {
   const pathname = usePathname()
   const [desktop, setDesktop] = useState(false)
   const [locale, setLocale] = useState('en')
@@ -196,7 +196,8 @@ export default function SupportChat({ open, onOpenChange, compact = false }) {
 
   function closeChat() {
     onOpenChange(false)
-    launcher.current?.focus()
+    const trigger = externalLauncher ?? launcher
+    trigger.current?.focus()
   }
 
   function onNavigate() {
@@ -395,7 +396,7 @@ export default function SupportChat({ open, onOpenChange, compact = false }) {
           </form>
         </section>
       )}
-      <button
+      {!externalLauncher && <button
         ref={launcher}
         type="button"
         className={styles.launcher}
@@ -412,7 +413,7 @@ export default function SupportChat({ open, onOpenChange, compact = false }) {
             <LiaPortrait size={53} className={styles.launcherPortrait} />
           </>
         )}
-      </button>
+      </button>}
       {/* Fuera del chat (portal al body) para que los modales de pago salgan centrados y completos */}
       {plansModal && createPortal(
         <PricingSection
