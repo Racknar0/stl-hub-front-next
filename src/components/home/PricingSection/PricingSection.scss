@@ -392,7 +392,7 @@
   }
   .plan-options {
     .plan-includes { margin: 6px 0 4px; }
-    .plan-benefits { gap: 3px; margin-bottom: 10px; }
+    .plan-benefits { gap: 3px 8px; margin-bottom: 10px; line-height: 1.15; }
     .term-option + .term-option { margin-top: 6px; }
     .plan-terms { margin: 9px 0; }
   }
@@ -409,9 +409,197 @@
   }
   .plan-options {
     .term-grid--labels { margin-bottom: 5px; }
-    .term-option { min-height: 45px; }
+    .term-option { min-height: 44px; }
     .term-option + .term-option { margin-top: 5px; }
     .plan-terms { margin: 6px 0; }
     .plan-continue { min-height: 46px; padding-block: 8px; }
+  }
+}
+
+// La portada y la entrada general comparten las tarjetas. Las fichas conservan su foto.
+.plans-shell--cards {
+  --plan-mint: #67efc4;
+  --card-gutter: clamp(18px, 1.4vw, 26px);
+  display: block;
+  width: 100%;
+  max-width: none;
+  padding: clamp(26px, 1.9vw, 38px) 0 clamp(22px, 1.5vw, 30px);
+
+  &.plans-shell--embedded {
+    background: radial-gradient(ellipse at 50% 33%, #300d3e 0%, #1c082e 44%, #100520 100%);
+    border-block: 1px solid #8845ce;
+  }
+
+  .plan-options {
+    text-align: center;
+    width: min(1390px, 92%, max(1140px, 77.5%));
+    margin-inline: auto;
+
+    :is(h1,h2) {
+      font-size: clamp(2.4rem, 3.45vw, 3.95rem);
+      letter-spacing: -.045em;
+      span { color: #c3a4ff; }
+    }
+    .plan-includes {
+      margin: .23em 0 0;
+      color: white;
+      font: 450 clamp(1.45rem, 2.25vw, 2.55rem)/1.18 Outfit, sans-serif;
+      letter-spacing: -.025em;
+      strong { font: inherit; font-weight: 750; }
+    }
+    .plan-benefits {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(16px, 2.25vw, 44px);
+      margin: clamp(21px, 1.7vw, 32px) 0 clamp(26px, 2vw, 38px);
+      font: 700 clamp(.94rem, 1.14vw, 1.3rem)/1.24 Outfit, sans-serif;
+      svg { font-size: 1.24em; }
+      svg path { stroke: currentColor; stroke-width: 1.45px; }
+    }
+    .plan-terms {
+      margin: clamp(20px, 1.65vw, 30px) 0 0;
+      gap: 10px;
+      font-size: clamp(.87rem, 1vw, 1.11rem);
+      color: white;
+      svg { width: 1.52em; height: 1.52em; }
+    }
+    .pricing-retry { margin: auto; max-width: 480px; }
+  }
+  .plan-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--card-gutter);
+    color-scheme: light;
+  }
+  .plan-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    color: #0b0c1c;
+    background: #fff;
+    border-radius: clamp(15px, 1.2vw, 22px);
+    padding: 0 var(--card-gutter) calc(var(--card-gutter) * .9);
+    box-shadow: 0 8px 24px #08031333;
+    transition: box-shadow .16s ease;
+    &.is-selected {
+      box-shadow: 0 0 0 4px #7736ff, 0 0 26px #762aff70;
+    }
+    &:has(input:focus-visible) { outline: 3px solid var(--plan-mint); outline-offset: 6px; }
+    &__info {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      cursor: pointer;
+      margin: 0;
+      padding: var(--card-gutter) 0 clamp(12px, .84vw, 16px);
+      border-bottom: 1px solid #e3dfec;
+    }
+    &__duration {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font: 760 clamp(1.16rem, 1.58vw, 1.8rem)/1.15 var(--font-montserrat), sans-serif;
+      letter-spacing: -.036em;
+    }
+    .term-best-price {
+      position: static;
+      transform: none;
+      background: linear-gradient(105deg, #ffe793, #ffca52);
+      padding: .45em .72em;
+      box-shadow: none;
+      color: #291702;
+      letter-spacing: normal;
+      font-size: clamp(.68rem, .8vw, .89rem);
+      svg { font-size: 1.08em; }
+    }
+    &__amount {
+      display: flex;
+      align-items: center;
+      gap: .08em;
+      margin: .19em 0 .1em;
+      font: 800 clamp(2.35rem, 3.5vw, 4rem)/1.04 var(--font-montserrat), sans-serif;
+      letter-spacing: -.05em;
+    }
+    &__currency { font-size: .44em; color: #6426eb; letter-spacing: -.035em; }
+    &__rate { color: #29253d; font-size: clamp(.84rem, 1vw, 1.12rem); font-weight: 500; line-height: 1.3; }
+    &__action {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: .4em;
+      margin: clamp(13px, 1vw, 20px) 0 0;
+      padding: 0 .25em;
+      min-height: clamp(46px, 3.05vw, 56px);
+      border: 0;
+      border-radius: clamp(10px, .8vw, 15px);
+      background: #efe7ff;
+      color: #5013bf;
+      font: 750 clamp(1.05rem, 1.26vw, 1.4rem)/1.15 Outfit, sans-serif;
+      cursor: pointer;
+      svg { font-size: 1.18em; }
+      &:hover { background: #e4d6ff; }
+      &:focus-visible { outline: 3px solid #31116e; outline-offset: 3px; }
+    }
+    &.is-selected .plan-card__action {
+      background: linear-gradient(110deg, #6425fa, #7023e7);
+      color: white;
+      &:hover { filter: brightness(1.1); }
+    }
+  }
+  .plan-cards[aria-busy="true"] label, .plan-card__action:disabled {
+    opacity: .65;
+    cursor: wait;
+  }
+}
+
+@media (max-width: 1020px) {
+  .plans-shell--cards {
+    --card-gutter: 14px;
+    .plan-options {
+      width: min(94%, 880px);
+      .plan-benefits { gap: 12px; font-size: .87rem; }
+    }
+    .plan-card .term-best-price {
+      position: absolute;
+      inset: 0 12px auto auto;
+      transform: translateY(-50%);
+    }
+    .plan-card__amount { font-size: clamp(2rem, 4vw, 2.4rem); }
+    .plan-card__rate { font-size: clamp(.75rem, 1.46vw, .84rem); }
+  }
+}
+
+@media (max-width: 800px) {
+  .plans-shell--cards {
+    --card-gutter: clamp(12px, 3.5vw, 20px);
+    .plan-options {
+      width: min(92%, 580px);
+      :is(h1,h2) { font-size: clamp(1.94rem, 7.3vw, 2.6rem); }
+      .plan-includes { font-size: clamp(1.15rem, 5vw, 1.65rem); }
+      .plan-benefits {
+        display: grid;
+        grid-template-columns: auto auto;
+        text-align: left;
+        gap: 7px clamp(10px, 3vw, 28px);
+        margin: 17px 0 22px;
+        font-size: clamp(.74rem, 3.26vw, 1rem);
+        li { gap: 4px; }
+      }
+      .plan-terms { font-size: clamp(.69rem, 3.1vw, .88rem); gap: 5px; }
+    }
+    .plan-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px var(--card-gutter); }
+    .plan-card {
+      border-radius: 14px;
+      &.is-selected { box-shadow: 0 0 0 3px #7736ff, 0 0 18px #762aff70; }
+      &__info { padding-bottom: 9px; }
+      &__duration { font-size: clamp(1.04rem, 4.4vw, 1.4rem); }
+      &__amount { font-size: clamp(1.72rem, 8vw, 2.7rem); margin: .22em 0 .14em; }
+      &__rate { font-size: clamp(.64rem, 3.04vw, .88rem); letter-spacing: -.02em; }
+      &__action { min-height: 44px; margin-top: 10px; font-size: clamp(.91rem, 3.8vw, 1.08rem); }
+      .term-best-price { padding-block: .3em; }
+    }
   }
 }

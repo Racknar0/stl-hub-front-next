@@ -12,9 +12,10 @@ import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
 import { bestAnnualPlanId, PLAN_TERMS } from '@/helpers/publicPlans.mjs';
 
-export const priceText = (value, isEn) => 'US$' + value.toLocaleString(isEn ? 'en-US' : 'es-CO', {
+const priceNumber = (value, isEn) => value.toLocaleString(isEn ? 'en-US' : 'es-CO', {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
+export const priceText = (value, isEn) => 'US$' + priceNumber(value, isEn);
 
 function ModelPreview({ model, loading, covers, isEn }) {
     const [enlarged, setEnlarged] = useState(false);
@@ -60,19 +61,72 @@ function ModelPreview({ model, loading, covers, isEn }) {
     );
 }
 
+function BestPrice({ isEn }) {
+    return (
+        <span className="term-best-price">
+            <StarRounded aria-hidden="true" />
+            {isEn ? 'Best price' : 'Mejor precio'}
+            <span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span>
+        </span>
+    );
+}
+
+function PlanCards({ group, gridRef, plans, isEn, selected, bestPriceId, onChoose, onContinue, ready }) {
+    return (
+        <fieldset className="plan-cards" ref={gridRef} aria-busy={!plans}>
+            <legend className="visually-hidden">{isEn ? 'Choose your access period' : 'Elige la duración del acceso'}</legend>
+            {(plans || PLAN_TERMS).map(plan => {
+                const active = selected?.id === plan.id;
+                const duration = plan.name + (isEn ? ' days' : ' días');
+                const id = group + '-' + plan.id;
+                return (
+                    <div key={plan.id} className={`plan-card${active ? ' is-selected' : ''}`}>
+                        <input className="visually-hidden" type="radio" name={group} id={id} checked={active}
+                            value={plan.id} onChange={() => onChoose(plan.id)} disabled={!plans} />
+                        <label className="plan-card__info" htmlFor={id}>
+                            <span className="plan-card__duration">
+                                {duration}
+                                {plan.id === bestPriceId && <BestPrice isEn={isEn} />}
+                            </span>
+                            <strong className="plan-card__amount">
+                                <span className="visually-hidden">{isEn ? 'Total price ' : 'Pago total '}</span>
+                                {plans ? <><span className="plan-card__currency">US$</span>{priceNumber(plan.total, isEn)}</> : '—'}
+                            </strong>
+                            <span className="plan-card__rate">
+                                {plans ? priceText(plan.monthly, isEn) + (isEn ? ' per 30 days' : ' por 30 días') : '—'}
+                            </span>
+                        </label>
+                        {active ? (
+                            <button className="plan-card__action" type="button" disabled={!ready}
+                                onClick={() => onContinue(selected)}
+                                aria-label={`${isEn ? 'Continue' : 'Continuar'} · ${duration} · ${priceText(plan.total, isEn)}`}>
+                                {isEn ? 'Continue' : 'Continuar'} <ArrowForwardRounded aria-hidden="true" />
+                            </button>
+                        ) : (
+                            <label htmlFor={id} className="plan-card__action">
+                                {plans ? (isEn ? 'Choose plan' : 'Elegir plan') : (isEn ? 'Loading…' : 'Cargando…')}
+                            </label>
+                        )}
+                    </div>
+                );
+            })}
+        </fieldset>
+    );
+}
+
 export default function PlanSelector({
-    embedded, gridRef, plans, preview, isEn, selected, onChoose, onContinue, priceError, priceStatus, ready,
+    embedded, sectionRef, gridRef, plans, preview, isEn, selected, onChoose, onContinue, priceError, priceStatus, ready,
 }) {
     const group = useId();
     const Heading = embedded ? 'h2' : 'h1';
     const bestPriceId = bestAnnualPlanId(plans);
     const benefits = isEn
-        ? ['Premium catalog', 'MEGA downloads', 'AI search', 'New models']
-        : ['Catálogo Premium', 'Descargas por MEGA', 'Búsqueda con IA', 'Nuevos modelos'];
+        ? ['Premium catalog', 'Virus and malware free', 'AI search', 'Daily updates']
+        : ['Catálogo Premium', 'Libres de virus y malware', 'Búsqueda con IA', 'Novedades diarias'];
 
     return (
-        <div className={`plans-shell ${embedded ? 'plans-shell--embedded' : ''}`}>
-            <ModelPreview {...preview} isEn={isEn} />
+        <div ref={sectionRef} className={`plans-shell${embedded ? ' plans-shell--embedded' : ''}${preview ? '' : ' plans-shell--cards'}`}>
+            {preview && <ModelPreview {...preview} isEn={isEn} />}
             <div className="plan-options">
                 <Heading>{isEn ? <><span>Premium</span> access</> : <>Acceso <span>Premium</span></>}</Heading>
                 <p className="plan-includes">
@@ -82,7 +136,11 @@ export default function PlanSelector({
                     {benefits.map(text => <li key={text}><CheckRounded aria-hidden="true" />{text}</li>)}
                 </ul>
                 {priceError ? priceStatus : <>
-                    <fieldset ref={gridRef} aria-busy={!plans}>
+                    {!preview ? (
+                        <PlanCards group={group} gridRef={gridRef} plans={plans} isEn={isEn}
+                            selected={selected} bestPriceId={bestPriceId} onChoose={onChoose}
+                            onContinue={onContinue} ready={ready} />
+                    ) : <fieldset ref={gridRef} aria-busy={!plans}>
                         <legend className="visually-hidden">{isEn ? 'Choose your access period' : 'Elige la duración del acceso'}</legend>
                         <div className="term-grid term-grid--labels" aria-hidden="true">
                             <span>{isEn ? 'Duration' : 'Duración'}</span>
@@ -97,27 +155,21 @@ export default function PlanSelector({
                                     {plan.name} {isEn ? 'days' : 'días'}
                                 </span>
                                 <span>
-                                    {plan.id === bestPriceId && (
-                                        <span className="term-best-price">
-                                            <StarRounded aria-hidden="true" />
-                                            {isEn ? 'Best price' : 'Mejor precio'}
-                                            <span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span>
-                                        </span>
-                                    )}
+                                    {plan.id === bestPriceId && <BestPrice isEn={isEn} />}
                                     {plans ? <>{priceText(plan.monthly, isEn)}<span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span></> : '—'}
                                 </span>
                                 <strong><span className="visually-hidden">{isEn ? 'Total price ' : 'Pago total '}</span>{plans ? priceText(plan.total, isEn) : '—'}</strong>
                             </label>
                         ))}
-                    </fieldset>
+                    </fieldset>}
                     <p className="plan-terms"><VerifiedUserOutlined aria-hidden="true" />
                         <span><b>{isEn ? 'One-time payment.' : 'Pago único.'}</b> {isEn ? 'No automatic renewal.' : 'Sin renovación automática.'}</span>
                     </p>
-                    <button type="button" className="plan-continue" disabled={!selected || !ready}
+                    {preview && <button type="button" className="plan-continue" disabled={!selected || !ready}
                         onClick={() => onContinue(selected)} aria-live="polite">
                         {selected ? <>{isEn ? 'Continue' : 'Continuar'} · {priceText(selected.total, isEn)}<ArrowForwardRounded /></>
                             : (isEn ? 'Checking prices…' : 'Consultando precios…')}
-                    </button>
+                    </button>}
                 </>}
             </div>
         </div>

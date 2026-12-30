@@ -152,7 +152,9 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
   const closeButton = useRef(null)
   const sessionId = useRef(null)
   const copy = supportChat[locale]
-  const isOpen = open ?? desktop
+  const homePlansVisible = useStore((state) => state.homePlansVisible)
+  const inConversation = Boolean(input || messages.length || pending || problemOpen)
+  const isOpen = open ?? (desktop && (!homePlansVisible || inConversation))
   const englishSite = locale === 'en' || /^\/en(?:\/|$)/.test(pathname || '')
   const prefix = englishSite ? '/en' : ''
   const destinations = {
@@ -397,7 +399,7 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
           </form>
         </section>
       )}
-      {!externalLauncher && <button
+      {!externalLauncher && (!homePlansVisible || isOpen) && <button
         ref={launcher}
         type="button"
         className={styles.launcher}

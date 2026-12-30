@@ -33,7 +33,7 @@ export default function PricingSection({
     const userId = useStore(s => s.userId);
     const hydrated = useStore(s => s.hydrated);
     const { plans, failed, retry } = usePublicPlans();
-    const preview = usePlanPreview(assetPath, isEn, !paymentOnly || !!assetPath);
+    const preview = usePlanPreview(assetPath, isEn, Boolean(assetPath));
     const [planId, setPlanId] = useState(() => paymentOnly ? autoSelectPlanId : resolvePlanId(initialPlanId));
     const selected = plans?.find(p => p.id === planId) || null;
     const priceError = failed || (paymentOnly && plans && !selected);
@@ -43,8 +43,21 @@ export default function PricingSection({
     const [attemptId, setAttemptId] = useState(null);
     const attemptRef = useRef(null);
     const gridRef = useRef(null);
+    const sectionRef = useRef(null);
+    const setHomePlansVisible = useStore(s => s.setHomePlansVisible);
     const viewedRef = useRef(false);
     const autoSelectedRef = useRef(false);
+
+    // La barra fija y el saludo automático pueden cubrir los precios en la portada.
+    useEffect(() => {
+        if (!embedded || !sectionRef.current || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(([entry]) => setHomePlansVisible(entry.isIntersecting));
+        observer.observe(sectionRef.current);
+        return () => {
+            observer.disconnect();
+            setHomePlansVisible(false);
+        };
+    }, [embedded, setHomePlansVisible]);
 
     // La portada también monta la sección, a menudo fuera de pantalla.
     useEffect(() => {
@@ -157,7 +170,7 @@ export default function PricingSection({
     return (
         <>
             {!paymentOnly && <PlanSelector
-                embedded={embedded} gridRef={gridRef} plans={plans} preview={preview} isEn={isEn}
+                embedded={embedded} sectionRef={sectionRef} gridRef={gridRef} plans={plans} preview={assetPath ? preview : null} isEn={isEn}
                 selected={selected} onChoose={setPlanId} onContinue={continueWith} ready={hydrated}
                 priceError={priceError} priceStatus={priceStatus}
             />}

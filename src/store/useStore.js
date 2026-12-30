@@ -52,6 +52,8 @@ const useStore = create(
         // Loader global (overlay)
         globalLoading: false, // por defecto apagado; se activa sólo en Home
         setGlobalLoading: (value) => set({ globalLoading: Boolean(value) }),
+        homePlansVisible: false,
+        setHomePlansVisible: (visible) => set({ homePlansVisible: visible }),
 
         // Funciones para manejar el estado de loading
         setLoading: (value) => set({ loading: value }),

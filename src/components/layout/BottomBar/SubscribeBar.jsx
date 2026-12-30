@@ -15,6 +15,7 @@ const SubscribeBar = ({ assetPath = null }) => {
 
   const resolvedLanguage = useResolvedLanguage();
     const token = useStore((s) => s.token);
+    const homePlansVisible = useStore((s) => s.homePlansVisible);
   const isEn = resolvedLanguage === 'en';
     const promo = usePromo();
 
@@ -59,7 +60,7 @@ const SubscribeBar = ({ assetPath = null }) => {
     const showBar = showForGuest || showForNoDays;
 
     // 🛑 Evitar SSR mismatch e hidratación inconsistente 🛑
-    if (!clientReady) return null;
+    if (!clientReady || homePlansVisible) return null;
     if (promo.loading) return null;
 
     // 🚀 Premium Free Pass: always show when promo is active
