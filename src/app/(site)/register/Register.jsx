@@ -47,6 +47,7 @@ const Register = ({ returnTo, urlCode }) => {
     const [giftCodeDays, setGiftCodeDays] = useState(null);
     const [giftCodeMsg, setGiftCodeMsg] = useState('');
     const giftCodeTimer = useRef(null);
+    const giftPanel = useRef(null);
 
     // Activación automática por token en query param
     const activationToken = searchParams ? searchParams.get('activate') : null;
@@ -79,9 +80,7 @@ const Register = ({ returnTo, urlCode }) => {
 
     // Auto-fill gift code from URL
     useEffect(() => {
-        if (urlCode && !giftCode) {
-            setGiftCode(urlCode.toUpperCase());
-        }
+        if (urlCode) setGiftCode(current => current || urlCode.toUpperCase());
     }, [urlCode]);
 
     // Detección de navegadores internos de redes sociales (WebViews)
@@ -130,7 +129,7 @@ const Register = ({ returnTo, urlCode }) => {
             }
         }, 500);
         return () => { if (giftCodeTimer.current) clearTimeout(giftCodeTimer.current); };
-    }, [giftCode, isEn]);
+    }, [giftCode, isEn, httpService]);
 
     // guard para evitar dobles llamadas (StrictMode y re-renders)
     const activatedRef = useRef(null); // guarda el último token procesado
@@ -206,6 +205,7 @@ const Register = ({ returnTo, urlCode }) => {
 
         // Block registration if gift code is filled but invalid
         if (giftCode.trim() && giftCodeStatus !== 'valid') {
+            if (giftPanel.current) giftPanel.current.open = true;
             setError(
                 isEn
                     ? 'Please enter a valid gift code or remove it.'
@@ -500,7 +500,7 @@ const Register = ({ returnTo, urlCode }) => {
                                     </div>
                                 </label>
 
-                                <details className="register-gift" open={Boolean(urlCode)}>
+                                <details ref={giftPanel} className="register-gift" open={Boolean(urlCode)}>
                                     <summary>{isEn ? 'I have a gift code' : 'Tengo un código de regalo'}</summary>
                                     <div className="login-field" style={{ position: 'relative' }}>
                                         <input

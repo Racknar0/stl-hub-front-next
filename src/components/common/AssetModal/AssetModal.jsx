@@ -12,6 +12,7 @@ import HttpService from '../../../services/HttpService';
 import useStore from '../../../store/useStore';
 import { useI18n } from '../../../i18n';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
+import { authHref } from '@/helpers/authReturn.mjs';
 import Link from 'next/link';
 import SimplyModal from '../SimplyModal/SimplyModal';
 import ReportBrokenModal from '../ReportBrokenModal/ReportBrokenModal';
@@ -439,7 +440,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
             style={{ gap: 8, marginTop: 8, justifyContent: 'center' }}
         >
             {accessModal.kind === 'not-auth' && (
-                <Button as="link" href={isEn ? '/en/login' : '/login'} variant="purple" width="160px">
+                <Button as="link" href={authHref(isEn ? '/en/login' : '/login', data?.slug ? `${isEn ? '/en' : ''}/asset/${data.slug}` : null)} variant="purple" width="160px">
                     {isEn ? 'Log in' : 'Iniciar sesión'}
                 </Button>
             )}

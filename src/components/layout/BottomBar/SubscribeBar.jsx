@@ -2,6 +2,8 @@
 
 import React from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { assetReturnTo, authHref } from '@/helpers/authReturn.mjs'
 import Button from '../Buttons/Button'
 import './SubscribeBar.scss'
 import useStore from '@/store/useStore'
@@ -13,6 +15,7 @@ import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 const SubscribeBar = () => {
 
   const resolvedLanguage = useResolvedLanguage();
+  const pathname = usePathname();
     const token = useStore((s) => s.token);
   const isEn = resolvedLanguage === 'en';
     const promo = usePromo();
@@ -91,7 +94,7 @@ const SubscribeBar = () => {
               {!token && (
                 <Button
                   as={Link}
-                  href="/register"
+                  href={authHref(isEn ? '/en/register' : '/register', assetReturnTo(pathname))}
                   variant="cyan"
                   className="bar-btn promo-cta-btn"
                   aria-label={isEn ? 'Create account' : 'Crear cuenta'}

@@ -15,6 +15,7 @@ import HttpService from '../../../services/HttpService'
 // import GlobalLoader from '../../common/GlobalLoader/GlobalLoader'
 import { useI18n } from '../../../i18n'
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage'
+import { assetReturnTo, authHref } from '@/helpers/authReturn.mjs'
 import { sendGTMEvent } from '@next/third-parties/google'
 
 /**
@@ -153,6 +154,9 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
   const setLanguage = useStore((s) => s.setLanguage)
   const router = useRouter()
   const pathname = usePathname()
+  const assetPath = assetReturnTo(pathname)
+  const loginHref = authHref(isEn ? '/en/login' : '/login', assetPath)
+  const registerHref = authHref(isEn ? '/en/register' : '/register', assetPath || (isEn ? '/en/freebies' : '/freebies'))
   const http = new HttpService()
   const { t } = useI18n()
 
@@ -713,7 +717,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
       {!token && !['/register', '/login', '/forgot-password', '/en/register', '/en/login', '/en/forgot-password'].includes(pathname || '') && (
         <div className="free-registration-alert-bar">
           🎁 {isEn ? 'To download free models, you must ' : 'Para poder descargar los modelos gratis debes '}
-          <Link href={isEn ? '/en/register?returnTo=/en/freebies' : '/register?returnTo=/freebies'} className="free-reg-btn">
+          <Link href={registerHref} className="free-reg-btn">
             {isEn ? 'Register Free' : 'Registrarte'}
           </Link>
         </div>
@@ -798,7 +802,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
                 <div className="mega-zone mega-zone-categories">
                   <div className="mega-zone-title">{t('header.categories')}</div>
                   {!token && (
-                    <a href="/login" className="nsfw-catalog-notice">
+                    <a href={loginHref} className="nsfw-catalog-notice">
                       <span className="nsfw-notice-icon">🔒</span>
                       <span>{isEn ? 'Log in to see the full catalog' : 'Inicia sesión para ver el catálogo completo'}</span>
                     </a>
@@ -1155,7 +1159,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
             {!token && (
               <Button
                 as={Link}
-                href="/login"
+                href={loginHref}
                 variant="purple"
                 width="lg"
                 aria-label={t('header.login')}
@@ -1367,7 +1371,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
         <div className="drawer-section">
           <div className="drawer-section-title">{t('header.categories')}</div>
           {!token && (
-            <a href="/login" className="nsfw-catalog-notice">
+            <a href={loginHref} className="nsfw-catalog-notice">
               <span className="nsfw-notice-icon">🔒</span>
               <span>{isEn ? 'Log in to see the full catalog' : 'Inicia sesión para ver el catálogo completo'}</span>
             </a>
@@ -1448,7 +1452,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
               </button>
             </>
           ) : (
-            <a href="/login" className="drawer-btn drawer-btn-primary" onClick={() => setMobileMenuOpen(false)}>
+            <a href={loginHref} className="drawer-btn drawer-btn-primary" onClick={() => setMobileMenuOpen(false)}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M17 11V8a5 5 0 10-10 0v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="2"/></svg>
               {t('header.login')}
             </a>
