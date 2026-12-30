@@ -180,20 +180,60 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
   const [headerHidden, setHeaderHidden] = useState(false)
   const [siteDropzoneOpen, setSiteDropzoneOpen] = useState(false)
   const [gameDropzoneOpen, setGameDropzoneOpen] = useState(false)
-  const aiDropzoneOpen = compactTools ? gameDropzoneOpen : siteDropzoneOpen
-  const setAiDropzoneOpen = compactTools ? setGameDropzoneOpen : setSiteDropzoneOpen
+  const [mobileDropzoneOpen, setMobileDropzoneOpen] = useState(false)
+  const [mobileSearch, setMobileSearch] = useState(false)
+  const mobileSearchRef = useRef(null)
+  const aiDropzoneOpen = !mobileSearch && (compactTools ? gameDropzoneOpen : siteDropzoneOpen)
+  const setAiDropzoneOpen = mobileSearch ? setMobileDropzoneOpen : compactTools ? setGameDropzoneOpen : setSiteDropzoneOpen
   const [aiRingsVisible, setAiRingsVisible] = useState(false)
   const lastScrollY = useRef(0)
   const headerRef = useRef(null)
+  const imagePickerRef = useRef(null)
+
+  useEffect(() => {
+    // Mismo corte que d-lg-none y d-lg-flex.
+    const desktop = window.matchMedia('(min-width: 992px)')
+    const sync = () => {
+      setMobileSearch(!desktop.matches)
+      setMobileDropzoneOpen(false)
+    }
+    sync()
+    desktop.addEventListener('change', sync)
+    return () => desktop.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (!mobileDropzoneOpen) return
+    const closeOutside = (event) => {
+      if (event.target !== imagePickerRef.current && !mobileSearchRef.current?.contains(event.target)) {
+        setMobileDropzoneOpen(false)
+      }
+    }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setMobileDropzoneOpen(false)
+      if (event.key === 'Tab') closeOutside(event)
+    }
+    // Esperar al clic completo. Cerrar en focusin desplaza el botón bajo el dedo.
+    document.addEventListener('click', closeOutside, true)
+    document.addEventListener('keyup', onKey)
+    return () => {
+      document.removeEventListener('click', closeOutside, true)
+      document.removeEventListener('keyup', onKey)
+    }
+  }, [mobileDropzoneOpen])
+
+  const openMobileImageSearch = () => {
+    if (searchMode === 'ai') setMobileDropzoneOpen(true)
+  }
 
   const onDropGlobal = useCallback((acceptedFiles) => {
     const file = acceptedFiles?.[0];
     if (file && file.type.startsWith('image/')) {
       setSearchMode('ai');
-      if (compactTools) setGameDropzoneOpen(true);
+      setAiDropzoneOpen(true);
       handleImageFile(file);
     }
-  }, [compactTools]);
+  }, [setAiDropzoneOpen]);
 
   useEffect(() => {
     let dragCounter = 0;
@@ -226,7 +266,6 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
       document.removeEventListener('drop', onDrop);
     };
   }, []);
-  const imagePickerRef = useRef(null)
   const isSearchBusy = searchLoading || aiVisualSearching
 
   useEffect(() => {
@@ -271,6 +310,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
   // Limpiar estados de búsqueda al cambiar de ruta (la nueva página ya cargó)
   useEffect(() => {
     setGameDropzoneOpen(false)
+    setMobileDropzoneOpen(false)
     setSearchLoading(false)
     setAiVisualSearching(false)
     if (aiVisualTimerRef.current) {
@@ -287,6 +327,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
       setImageDragActive(false)
       setSiteDropzoneOpen(false)
       setGameDropzoneOpen(false)
+      setMobileDropzoneOpen(false)
       setAiRingsVisible(false)
     } else {
       setSiteDropzoneOpen(true)
@@ -1239,7 +1280,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
         </nav>
 
         {/* Búsqueda móvil (debajo), visible solo en < lg */}
-        <div className={`search-panel d-lg-none ${searchMode === 'ai' && aiDropzoneOpen ? 'ai-dropzone-open' : ''}`} role="search">
+        <div ref={mobileSearchRef} className={`search-panel d-lg-none ${searchMode === 'ai' && mobileDropzoneOpen ? 'ai-dropzone-open' : ''}`} role="search">
           <form className={`search-form ${searchMode === 'ai' ? 'ai-mode' : ''} ${aiVisualSearching || searchLoading ? 'ai-searching' : ''}`} onSubmit={onSearchSubmit}>
             <div className="search-mode-toggle" role="group" aria-label={searchModeTitle}>
               <Tooltip title={isEn ? "Semantic & image search powered by AI" : "Búsqueda semántica y visual potenciada por IA"} arrow placement="bottom">
@@ -1249,7 +1290,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
                   aria-pressed={searchMode === 'ai'}
                   aria-label={aiSearchTitle}
                   disabled={isSearchBusy}
-                  onClick={() => setSearchMode('ai')}
+                  onClick={() => { setSearchMode('ai'); setMobileDropzoneOpen(true) }}
                 >
                   {aiModeLabelMobile}
                 </button>
@@ -1269,10 +1310,12 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
             </div>
             <input
               type="text"
+              onFocus={openMobileImageSearch}
+              onClick={openMobileImageSearch}
               placeholder={imageSearchPreview ? (isEn ? 'Add context... (optional)' : 'Agrega contexto... (opcional)') : searchPlaceholder}
               aria-label={t('header.searchAria')}
             />
-            {searchMode === 'ai' && !aiDropzoneOpen && (
+            {searchMode === 'ai' && !mobileDropzoneOpen && (
               <button
                 type="button"
                 className="dropzone-toggle-btn"
@@ -1303,7 +1346,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
               )}
             </button>
           </form>
-          {searchMode === 'ai' && aiDropzoneOpen && imageDropzoneElement}
+          {searchMode === 'ai' && mobileDropzoneOpen && imageDropzoneElement}
         </div>
       </div>
     </header>

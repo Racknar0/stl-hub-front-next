@@ -15,6 +15,10 @@
     flex: 1;
 }
 
+.app-layout.asset-layout {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 .app-layout.auth-layout {
   padding-bottom: env(safe-area-inset-bottom);
   background: radial-gradient(ellipse 75% 650px at 50% 0, #251d49, transparent), #0c101c;

@@ -47,6 +47,7 @@ const Layout = ({ children }) => {
   const pathname = usePathname()
   const isDashboard = pathname?.includes('/dashboard') || pathname?.includes('/admin')
   const isFreebies = /^\/(?:en\/)?freebies\/?$/.test(pathname || '')
+  const isAsset = /^\/(?:en\/)?asset\/[^/]+\/?$/.test(pathname || '')
   const isAuth = /^\/(?:en\/)?(?:register|login|forgot-password)\/?$/.test(pathname || '')
   const changeChat = isAuth ? setAuthChatOpen : isFreebies ? setGameChatOpen : setChatOpen
 
@@ -87,7 +88,7 @@ const Layout = ({ children }) => {
   const showLanguageOverlay = !isDashboard && !isAuth
 
   return (
-    <div className={isAuth ? 'app-layout auth-layout' : 'app-layout'}>
+    <div className={isAuth ? 'app-layout auth-layout' : isAsset ? 'app-layout asset-layout' : 'app-layout'}>
       <GlobalLoader />
       <Suspense fallback={null}>
         <RouteChangeLoaderReset />
@@ -106,7 +107,7 @@ const Layout = ({ children }) => {
       )}
       <main className="app-main">{children}</main>
 
-      {!isDashboard && !isAuth && <SubscribeBar />}
+      {!isDashboard && !isAuth && !isAsset && <SubscribeBar />}
       {!isDashboard && <Footer />}
       {!isDashboard && (
         <SupportChat

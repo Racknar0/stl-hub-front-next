@@ -579,10 +579,30 @@
   }
 }
 
+@media (max-width: 640px) and (max-height: 680px) {
+  /* Dar prioridad a la descarga en teléfonos cortos, por encima del chat. */
+  .hero .heroInner { padding-top: 14px; }
+  .heroInner .kicker { display: none; }
+  .heroInner .badges { order: 1; }
+  .heroInner .heroActions { margin-top: 12px; }
+  .backBar + .hero { margin-top: 12px; }
+}
+
 @media (max-width: 640px) {
   .heroInner {
     padding: 24px 18px 28px;
     min-height: 260px;
+  }
+  /* En móvil la acción de descarga precede a la descripción extensa. */
+  .heroInner .title {
+    margin-bottom: 0;
+  }
+  .heroInner .badges {
+    margin-top: 14px;
+  }
+  .heroInner .subtitle {
+    order: 1;
+    margin-top: 18px;
   }
   .heroActions {
     align-items: stretch;
