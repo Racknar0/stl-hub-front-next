@@ -1,353 +1,170 @@
-// Cajón de pago: fondo azul noche, método elegido en cian, oferta en violeta y sellos en verde
-.simply-modal.payment-selection-modal {
-  --pay-bg: #141a26;
-  --pay-surface: #1a2130;
-  --pay-border: #2f3a4d;
-  --pay-accent: #22c7ee;
-  --pay-violet: #8b5cf6;
-  --pay-green: #3ddc97;
-  --pay-text: #f4f6fa;
-  --pay-muted: #c3cad6;
+.payment-selection-modal.MuiDialog-root {
+  z-index: 10010;
 
-  .modal-dialog {
-    width: calc(100% - 48px);
-    max-width: 760px;
-    min-height: calc(100% - 48px);
-    margin-block: 24px;
-  }
-
-  .simply-modal__content {
-    max-height: calc(100dvh - 48px);
-    border: 1px solid var(--pay-border);
-    border-radius: 20px;
-    background: var(--pay-bg);
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-    color: var(--pay-text);
-  }
-
-  .topbar {
-    flex-shrink: 0;
-    min-height: 60px;
-    padding: 12px 24px;
-    background: none;
-    border-bottom: 1px solid var(--pay-border);
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    opacity: 1;
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-  }
-
-  .payment-brand-mark {
-    position: relative;
-    display: inline-block;
-    width: 30px;
-    height: 26px;
-    flex-shrink: 0;
-
-    &::before,
-    &::after {
-      content: '';
-      position: absolute;
-      width: 21px;
-      height: 16px;
-      clip-path: polygon(45% 0, 100% 0, 55% 100%, 0 100%);
-    }
-
-    &::before { top: 1px; left: 0; background: linear-gradient(145deg, #42e4ff, #0870f0); }
-    &::after { right: 0; bottom: 1px; background: linear-gradient(145deg, #bc53ff, #7209e9); }
-  }
-
-  .btn-close {
-    width: 20px;
-    height: 20px;
-    padding: 4px;
-    opacity: 0.9;
-    background-size: 18px;
-
-    &:hover { opacity: 1; }
-    &:focus-visible { outline: 2px solid var(--pay-accent); outline-offset: 6px; }
-  }
-
-  .simple-body {
-    display: block;
-    overflow-y: auto;
-    min-height: 0;
-    padding: 28px 28px 30px;
-    scrollbar-width: thin;
-    scrollbar-color: #4a4a58 transparent;
-  }
-
-  .title {
-    margin: 0 0 26px;
-    font-family: var(--font-poppins), 'Poppins', sans-serif;
-    font-size: clamp(24px, 2.6vw, 30px);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.2;
-    text-wrap: balance;
-    color: var(--pay-text);
-    text-shadow: none;
-  }
-
-  .simple-content { max-width: none; }
-
-  // Oferta del plan siguiente
-  .payment-upsell {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 26px;
-    padding: 14px 16px 14px 20px;
-    border: 1px solid #4b3a7a;
-    border-radius: 16px;
-    background: #231d3a;
-  }
-
-  .payment-upsell-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    padding-right: 16px;
-    border-right: 1px solid #4b3a7a;
-    color: #b79bff;
-
-    svg { width: 28px; height: 28px; }
-  }
-
-  .payment-upsell-text {
-    flex: 1 1 auto;
-    font-size: 15px;
-    line-height: 1.4;
-    color: var(--pay-muted);
-
-    strong { color: var(--pay-text); font-weight: 700; }
-  }
-
-  .payment-upsell-btn {
-    flex-shrink: 0;
-    padding: 10px 18px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--pay-violet);
-    color: #fff;
-    font-size: 15px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background 150ms ease;
-
-    &:hover { background: #9d75ff; }
-    &:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-  }
-
-  .payment-method-list { display: grid; gap: 18px; }
-  // Fuera de Colombia, PayPal va primero (MercadoPago solo funciona en Colombia)
-  .payment-method-list--paypal-first .payment-method-btn--paypal { order: -1; }
-
-  .payment-method-btn {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    width: 100%;
-    min-height: 100px;
-    padding: 20px 22px;
-    border: 1px solid var(--pay-border);
-    border-radius: 16px;
-    background: var(--pay-surface);
-    color: var(--pay-text);
-    text-align: left;
-    cursor: pointer;
-    transition: border-color 150ms ease, background 150ms ease;
-
-    &.is-primary {
-      border: 2px solid var(--pay-accent);
-      background: #0f2a3e;
-      box-shadow: 0 0 0 4px rgba(34, 199, 238, 0.08);
-    }
-
-    &:hover { border-color: var(--pay-accent); }
-    &:focus-visible { outline: 2px solid var(--pay-accent); outline-offset: 4px; }
-  }
-
-  // Círculo de selección a la izquierda, separado por una línea
-  .payment-method-radio {
-    position: relative;
-    flex-shrink: 0;
-    width: 26px;
-    height: 26px;
-    margin-right: 4px;
-    border: 2px solid #6b7486;
-    border-radius: 50%;
-
-    &::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: calc(100% + 20px);
-      width: 1px;
-      height: 56px;
-      background: var(--pay-border);
-      transform: translateY(-50%);
-    }
-
-    &.is-checked {
-      border-color: var(--pay-accent);
-      background: radial-gradient(circle, #fff 0 6px, var(--pay-accent) 7px 100%);
-    }
-  }
-
-  .payment-method-text { display: grid; flex: 1 1 auto; gap: 6px; min-width: 0; padding-left: 20px; }
-  .payment-method-title { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
-  .payment-method-subtitle { font-size: 15px; font-weight: 400; line-height: 1.45; color: var(--pay-muted); }
-
-  .payment-method-logos {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-    min-height: 52px;
-    padding-left: 20px;
-    border-left: 1px solid var(--pay-border);
-  }
-
-  .payment-method-logos--paypal { gap: 16px; }
-
-  .payment-logo-tile {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 52px;
-    width: 52px;
-    height: 52px;
-    overflow: hidden;
-    border-radius: 12px;
-    background: #fff;
-
-    img { display: block; width: 100%; height: 100%; object-fit: contain; }
-    &--mercado { background: #ffe600; }
-    &--pse img { width: 82%; height: 82%; }
-    &--nequi img { width: 85%; height: 72%; }
-    &--paypal { flex-basis: 76px; width: 76px; }
-    &--paypal img { width: 96%; height: 100%; object-fit: cover; }
-    &--card svg { width: 38px; height: 38px; color: #2741b8; }
-  }
-
-  .payment-method-plan-summary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: fit-content;
-    min-width: min(480px, 100%);
-    max-width: 100%;
-    margin: 28px auto 0;
-    padding: 14px 28px;
-    border: 1px solid var(--pay-border);
-    border-radius: 16px;
-    background: var(--pay-surface);
-    color: var(--pay-text);
-  }
-
-  .payment-plan-detail {
-    display: inline-flex;
-    align-items: center;
-    gap: 14px;
-    min-height: 32px;
-    font-size: 20px;
-    font-weight: 400;
-    line-height: 1.3;
-    white-space: nowrap;
-
-    svg { width: 30px; height: 30px; flex-shrink: 0; color: var(--pay-accent); }
-    strong { font-weight: 800; }
-    + .payment-plan-detail { margin-left: 24px; padding-left: 24px; border-left: 1px solid var(--pay-border); }
-  }
-
-  .payment-security-badges {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 24px;
-    margin-top: 24px;
-  }
-
-  .payment-security-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 48px;
-    padding: 6px 22px;
-    border: 1px solid #22604a;
-    border-radius: 40px;
-    background: #102a25;
-    color: var(--pay-text);
-
-    > span { font-size: 13px; line-height: 1.15; font-weight: 800; }
-    svg { width: 30px; height: 34px; margin-block: -4px; color: var(--pay-green); }
-  }
-
-  .payment-security-separator { width: 1px; height: 28px; background: var(--pay-border); }
-
-  + .modal-backdrop.show {
-    opacity: 1;
-    background: rgba(5, 5, 12, 0.72);
-    -webkit-backdrop-filter: blur(6px);
+  .MuiBackdrop-root {
+    background: rgba(4, 6, 19, 0.78);
     backdrop-filter: blur(6px);
   }
 
-  @media (max-width: 760px) {
-    .modal-dialog { width: calc(100% - 24px); min-height: calc(100% - 24px); margin-block: 12px; }
-    .simply-modal__content { max-height: calc(100dvh - 24px); }
-    .topbar { padding: 12px 20px; }
-    .simple-body { padding: 22px 18px 24px; }
-    .title { font-size: 25px; margin-bottom: 18px; }
-    .payment-upsell { flex-wrap: wrap; padding: 14px 16px; }
-    .payment-upsell-text { flex-basis: calc(100% - 64px); }
-    .payment-upsell-btn { flex-basis: 100%; }
-    .payment-method-radio { position: absolute; top: 20px; right: 20px; }
-    .payment-method-radio::after { display: none; }
-    .payment-method-text { padding-left: 0; padding-right: 36px; }
-    .payment-method-btn,
-    .payment-method-btn.is-primary { position: relative; min-height: 0; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px; }
-    .payment-method-title { font-size: 20px; }
-    .payment-method-logos { justify-content: center; gap: 12px; padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--pay-border); }
-    .payment-method-plan-summary { width: 100%; justify-content: space-evenly; padding: 14px; }
-    .payment-plan-detail { gap: 10px; font-size: 17px; }
-    .payment-plan-detail svg { width: 26px; height: 26px; }
-    .payment-plan-detail + .payment-plan-detail { margin-left: 14px; padding-left: 16px; }
+  .MuiDialog-paper {
+    --muted: #bec7db;
+    --edge: #39415a;
+    --accent: #b9a7ff;
+    width: min(490px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: 12px;
+    padding: clamp(16px, 5vw, 28px);
+    border: 1px solid var(--edge);
+    border-radius: 22px;
+    background: #14192b;
+    color: #f9f8ff;
+    box-shadow: 0 28px 88px #0009;
+    line-height: 1.4;
   }
 
-  @media (max-width: 480px) {
-    .title { font-size: 23px; }
-    .payment-method-subtitle { font-size: 14px; }
-    .payment-logo-tile { flex-basis: 48px; width: 48px; height: 48px; }
-    .payment-logo-tile--paypal { flex-basis: 70px; width: 70px; }
-    .payment-method-plan-summary { flex-direction: column; align-items: stretch; padding: 12px 18px; }
-    .payment-plan-detail { font-size: 17px; }
-    .payment-plan-detail + .payment-plan-detail { margin: 8px 0 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--pay-border); }
-    .payment-security-badges { gap: 10px; }
-    .payment-security-separator { display: none; }
-    .payment-security-badge { gap: 6px; padding: 6px 10px; }
-    .payment-security-badge svg { width: 26px; height: 30px; }
-    .payment-security-badge > span { font-size: 11px; }
+  button {
+    color: inherit;
+    cursor: pointer;
+    &:focus-visible {
+      outline: 3px solid #78e9db;
+      outline-offset: 3px;
+    }
+    &:disabled { opacity: 0.62; cursor: progress; }
   }
 
-  @media (max-width: 360px) {
-    .payment-method-logos { gap: 8px; }
-    .payment-logo-tile { flex-basis: 42px; width: 42px; height: 42px; border-radius: 10px; }
-    .payment-logo-tile--paypal { flex-basis: 60px; width: 60px; }
-    .payment-logo-tile--card svg { width: 30px; height: 30px; }
+  .payment-heading, .payment-total, .payment-model, .payment-terms {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    &.modal.show .simply-modal__content { animation: none; opacity: 1; transform: none; filter: none; }
-    .payment-method-btn { transition: none; }
+  .payment-heading {
+    justify-content: space-between;
+    margin: -5px -6px 16px 0;
+
+    h2 {
+      margin: 0;
+      font: 750 clamp(21px, 5vw, 26px)/1.15 var(--font-montserrat), sans-serif;
+      letter-spacing: -0.045em;
+    }
+
+    button {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      background: #20263a;
+      border: 0;
+      border-radius: 50%;
+      &:hover:enabled { background: #303852; }
+    }
+  }
+
+  .payment-model {
+    padding-bottom: 16px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--edge);
+
+    img {
+      flex: none;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+
+    span {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    strong {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      font-size: 16px;
+      line-height: 1.3;
+    }
+  }
+
+  .payment-total {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    font-size: clamp(14px, 3.9vw, 17px);
+    font-weight: 650;
+
+    strong {
+      font: 600 clamp(22px, 5vw, 26px)/1.2 var(--font-outfit), sans-serif;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+  }
+
+  .payment-terms {
+    gap: 6px;
+    margin: 8px 0 20px;
+    color: var(--muted);
+    font-size: 13px;
+    svg { color: #60e5ce; font-size: 17px; }
+  }
+
+  .payment-method-list {
+    display: grid;
+    gap: 12px;
+  }
+
+  .payment-method-btn {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 15px;
+    background: #1c2236;
+    border: 1px solid #434b65;
+    border-radius: 15px;
+    text-align: left;
+
+    &:first-child {
+      background: #2b244a;
+      border-color: #9680eb;
+    }
+    &:hover:enabled {
+      background: #382e5d;
+      border-color: var(--accent);
+    }
+
+    img { border-radius: 10px; }
+    strong { display: block; font-size: 16px; letter-spacing: -0.025em; }
+    small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+    svg { color: #cdbfff; }
+  }
+
+  p[role] {
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 14px;
+    color: #e3dcff;
+  }
+
+  p[role="alert"] { color: #ffb5c3; }
+
+  @media (max-width: 430px) {
+    .payment-heading { margin-bottom: 12px; }
+    .payment-terms { font-size: 12px; margin-bottom: 16px; }
+
+    .payment-method-btn {
+      padding: 12px 10px;
+      gap: 10px;
+      img { width: 40px; height: 40px; }
+      strong { font-size: 14px; line-height: 1.25; }
+      small { font-size: 12px; }
+      svg { font-size: 19px; }
+    }
   }
 }

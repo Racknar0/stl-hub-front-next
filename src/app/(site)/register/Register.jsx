@@ -14,7 +14,7 @@ import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { useGoogleLogin } from '@react-oauth/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
-import { assetReturnTo, authHref, rememberActivationAsset, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
+import { authHref, plansReturnTo, registrationReturnTo, rememberActivationAsset, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
 
 const Register = ({ returnTo, urlCode }) => {
     // ⚠️ mantener instancia estable de HttpService
@@ -54,7 +54,7 @@ const Register = ({ returnTo, urlCode }) => {
     const [activationStatus, setActivationStatus] = useState(null); // null | 'success' | 'error'
     const [activationMessage, setActivationMessage] = useState('');
     const [showActivationModal, setShowActivationModal] = useState(false);
-    const [activatedAsset, setActivatedAsset] = useState(null);
+    const [activationTarget, setActivationTarget] = useState(null);
 
     // Scroll to top on mount (multi-stage reset to fight router scroll restoration and browser focus)
     useEffect(() => {
@@ -148,8 +148,9 @@ const Register = ({ returnTo, urlCode }) => {
             });
 
             if (response.status === 200) {
-                const pendingAsset = takeActivationAsset(useStore.getState().userId);
-                setActivatedAsset(assetReturnTo(returnTo) || pendingAsset);
+                const giftRedeemed = response.data?.giftRedeemed;
+                const pending = takeActivationAsset(useStore.getState().userId, giftRedeemed);
+                setActivationTarget(registrationReturnTo(returnTo, giftRedeemed) || pending);
                 // Clear pending gift code
                 try { window.localStorage.removeItem('pending_gift_code'); } catch {}
                 const giftMsg = response.data?.giftRedeemed
@@ -238,7 +239,7 @@ const Register = ({ returnTo, urlCode }) => {
                 const loginFn = useStore.getState().login;
                 const setLanguage = useStore.getState().setLanguage;
                 await loginFn(token);
-                rememberActivationAsset(useStore.getState().userId, returnTo);
+                rememberActivationAsset(useStore.getState().userId, returnTo, giftRedeemed);
                 trackCommerce('registration_completed', { surface: 'register', reason: 'email' });
 
                 try {
@@ -593,7 +594,7 @@ const Register = ({ returnTo, urlCode }) => {
             {welcome && <RegistrationWelcome isEn={isEn} returnTo={returnTo} {...welcome} />}
             <SimplyModal
                 open={showActivationModal}
-                onClose={() => activatedAsset ? router.replace(activatedAsset) : setShowActivationModal(false)}
+                onClose={() => activationTarget ? router.replace(activationTarget) : setShowActivationModal(false)}
                 closeLabel={isEn ? 'Close' : 'Cerrar'}
                 title={isEn ? 'Account Activation' : 'Activación de cuenta'}
             >
@@ -616,7 +617,7 @@ const Register = ({ returnTo, urlCode }) => {
                     {activationStatus === 'success' && (
                         <>
                             <span style={{ color: '#27ae60', fontWeight: 600 }}>
-                                {activatedAsset
+                                {activationTarget
                                     ? (isEn ? 'Your account has been activated!' : '¡Tu cuenta ha sido activada!')
                                     : (isEn ? 'Your account has been activated! You can now log in.' : '¡Tu cuenta ha sido activada! Ya puedes iniciar sesión.')}
                             </span>
@@ -631,14 +632,16 @@ const Register = ({ returnTo, urlCode }) => {
                     {/* boton de cerrar */}
                     <Button
                         as="link"
-                        href={activatedAsset || loginHref}
+                        href={activationTarget || loginHref}
                         replace
                         variant="purple"
                         className="btn-big"
-                        width={activatedAsset ? 'auto' : '140px'}
+                        width={activationTarget ? 'auto' : '140px'}
                         styles={{ marginTop: 18 }}
                     >
-                        {activatedAsset ? (isEn ? 'Back to model' : 'Volver al modelo') : (isEn ? 'Close' : 'Cerrar')}
+                        {plansReturnTo(activationTarget)
+                            ? (isEn ? 'Continue with my plan' : 'Continuar con mi plan')
+                            : activationTarget ? (isEn ? 'Back to model' : 'Volver al modelo') : (isEn ? 'Close' : 'Cerrar')}
                     </Button>
                 </div>
             </SimplyModal>

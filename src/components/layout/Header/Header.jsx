@@ -15,7 +15,7 @@ import HttpService from '../../../services/HttpService'
 // import GlobalLoader from '../../common/GlobalLoader/GlobalLoader'
 import { useI18n } from '../../../i18n'
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage'
-import { assetReturnTo, authHref } from '@/helpers/authReturn.mjs'
+import { authHref, plansHref } from '@/helpers/authReturn.mjs'
 import { sendGTMEvent } from '@next/third-parties/google'
 
 /**
@@ -42,7 +42,7 @@ function SearchParamsWatcher({ onReset, setSearchMode }) {
   return null
 }
 
-const Header = ({ onOpenSupport, compactTools = false }) => {
+const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
   // (storage key removed — searchMode is ephemeral state only)
   const token = useStore((s) => s.token)
   const roleId = useStore((s) => s.roleId)
@@ -154,7 +154,6 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
   const setLanguage = useStore((s) => s.setLanguage)
   const router = useRouter()
   const pathname = usePathname()
-  const assetPath = assetReturnTo(pathname)
   const loginHref = authHref(isEn ? '/en/login' : '/login', assetPath)
   const registerHref = authHref(isEn ? '/en/register' : '/register', assetPath || (isEn ? '/en/freebies' : '/freebies'))
   const http = new HttpService()
@@ -975,7 +974,7 @@ const Header = ({ onOpenSupport, compactTools = false }) => {
                         </a>
                       </li>
                       <li>
-                        <a href={isEn ? '/en/suscripcion' : '/suscripcion'} onClick={() => setExploreOpen(false)}>
+                        <a href={plansHref(isEn, assetPath)} onClick={() => setExploreOpen(false)}>
                           <span className="mega-quick-icon">💎</span> {isEn ? 'Premium Plans' : 'Planes Premium'}
                         </a>
                       </li>

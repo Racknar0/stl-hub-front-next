@@ -12,7 +12,7 @@ import HttpService from '../../../services/HttpService';
 import useStore from '../../../store/useStore';
 import { useI18n } from '../../../i18n';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
-import { authHref } from '@/helpers/authReturn.mjs';
+import { authHref, plansHref } from '@/helpers/authReturn.mjs';
 import Link from 'next/link';
 import SimplyModal from '../SimplyModal/SimplyModal';
 import ReportBrokenModal from '../ReportBrokenModal/ReportBrokenModal';
@@ -436,20 +436,21 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
         }
     })();
 
+    const assetPath = data?.slug ? `${isEn ? '/en' : ''}/asset/${data.slug}` : null;
     const accessActions = (
         <div
             className="actions center"
             style={{ gap: 8, marginTop: 8, justifyContent: 'center' }}
         >
             {accessModal.kind === 'not-auth' && (
-                <Button as="link" href={authHref(isEn ? '/en/login' : '/login', data?.slug ? `${isEn ? '/en' : ''}/asset/${data.slug}` : null)} variant="purple" width="160px">
+                <Button as="link" href={authHref(isEn ? '/en/login' : '/login', assetPath)} variant="purple" width="160px">
                     {isEn ? 'Log in' : 'Iniciar sesión'}
                 </Button>
             )}
             {accessModal.kind === 'no-sub' && (
                 <Button
                     as="link"
-                    href={isEn ? '/en/suscripcion' : '/suscripcion'}
+                    href={plansHref(isEn, assetPath)}
                     variant="purple"
                     width="160px"
                 >
@@ -459,7 +460,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
             {accessModal.kind === 'expired' && (
                 <Button
                     as="link"
-                    href={isEn ? '/en/suscripcion' : '/suscripcion'}
+                    href={plansHref(isEn, assetPath)}
                     variant="purple"
                     width="160px"
                 >

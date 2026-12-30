@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Button from '../../layout/Buttons/Button';
 import './DownloadLimitModal.scss';
 import { trackCommerce } from '@/helpers/commerce';
-import { authHref } from '@/helpers/authReturn.mjs';
+import { authHref, plansHref } from '@/helpers/authReturn.mjs';
 
 export default function DownloadLimitModal({
   assetId,
@@ -71,6 +71,10 @@ export default function DownloadLimitModal({
       trackCommerce('premium_offer_click', { assetId: Number(assetId), surface: 'detail', reason: offer });
     }
     onClose?.();
+    if (url === '/suscripcion') {
+      router.push(plansHref(isEn, assetPath));
+      return;
+    }
     const targetUrl = isEn ? `/en${url}` : url;
     router.push(kind === 'not-auth' ? authHref(targetUrl, assetPath) : targetUrl);
   };

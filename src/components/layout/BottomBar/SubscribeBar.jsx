@@ -2,8 +2,7 @@
 
 import React from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { assetReturnTo, authHref } from '@/helpers/authReturn.mjs'
+import { authHref, plansHref } from '@/helpers/authReturn.mjs'
 import Button from '../Buttons/Button'
 import './SubscribeBar.scss'
 import useStore from '@/store/useStore'
@@ -12,10 +11,9 @@ import { usePromo } from '@/hooks/usePromo'
 import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 
 
-const SubscribeBar = () => {
+const SubscribeBar = ({ assetPath = null }) => {
 
   const resolvedLanguage = useResolvedLanguage();
-  const pathname = usePathname();
     const token = useStore((s) => s.token);
   const isEn = resolvedLanguage === 'en';
     const promo = usePromo();
@@ -94,7 +92,7 @@ const SubscribeBar = () => {
               {!token && (
                 <Button
                   as={Link}
-                  href={authHref(isEn ? '/en/register' : '/register', assetReturnTo(pathname))}
+                  href={authHref(isEn ? '/en/register' : '/register', assetPath)}
                   variant="cyan"
                   className="bar-btn promo-cta-btn"
                   aria-label={isEn ? 'Create account' : 'Crear cuenta'}
@@ -116,7 +114,7 @@ const SubscribeBar = () => {
 
     // Normal subscribe mode
     const subscribeMessage = isEn ? 'Subscribe to download without limits!' : '¡Suscríbete para descargar sin límites!';
-    const subscribeHref = isEn ? '/en/suscripcion' : '/suscripcion';
+    const subscribeHref = plansHref(isEn, assetPath);
     const subscribeCta = isEn ? 'Subscribe' : 'Suscríbete';
 
     const freeMessage = isEn ? "Don't worry, download our free models" : 'No te preocupes, descarga nuestros modelos gratis';

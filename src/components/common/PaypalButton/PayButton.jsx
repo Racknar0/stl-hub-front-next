@@ -3,11 +3,13 @@ import { PayPalButtons, PayPalScriptProvider } from '@paypal/react-paypal-js';
 import HttpService from '@/services/HttpService';
 import { paymentContext, trackPaymentAttemptEvent } from '@/helpers/paymentAttempt';
 import { rememberPurchase } from '@/helpers/purchaseReceipt.mjs';
+import { confirmPaymentAsset, rememberPaymentAsset } from '@/helpers/paymentReturn.mjs';
 import { sendGTMEvent } from '@next/third-parties/google';
 
 const PayButton = ({
     plan,
     userId,
+    assetPath = null,
     attemptId = null,
 }) => {
     const clientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID;
@@ -45,6 +47,7 @@ const PayButton = ({
                     });
                     const { id, attemptId: serverAttemptId } = await response.data; // Aca se extrae el id
                     if (serverAttemptId) attemptIdRef.current = serverAttemptId;
+                    rememberPaymentAsset('paypal', id, userId, assetPath);
                     return id;
                 }}
                 onApprove={async (data) => {
@@ -58,6 +61,7 @@ const PayButton = ({
                         ...paymentContext(),
                     });
                     if (response.data?.success) {
+                        confirmPaymentAsset('paypal', data.orderID, response.data);
                         rememberPurchase(response.data, sendGTMEvent);
                         // Redirigir a la nueva vista de éxito con el valor real
                         const amt = response.data.amount || plan.total;

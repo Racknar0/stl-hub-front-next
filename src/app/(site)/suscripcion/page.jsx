@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import Suscripcion from "./Suscripcion";
+import { assetReturnTo } from "@/helpers/authReturn.mjs";
 
 
 export async function generateMetadata() {
@@ -14,8 +15,8 @@ export async function generateMetadata() {
     : "Planes y precios STL premium | Descargas vía MEGA – STL HUB";
 
   const description = isEn
-    ? "Choose a plan to download premium STL via MEGA. Secure checkout, support, and files optimized for FDM and resin. Upgrade or cancel anytime."
-    : "Elige tu plan para descargar STL premium por MEGA. Pago seguro, soporte y archivos optimizados para FDM y resina. Cambia o cancela cuando quieras.";
+    ? "Compare Premium plans for 30, 90, 180 or 365 days and download STL models via MEGA. One-time payment, no automatic renewal."
+    : "Compara los planes Premium de 30, 90, 180 o 365 días y descarga modelos STL por MEGA. Pago único sin renovación automática.";
 
   const canonicalPath = isEn ? "/en/suscripcion" : "/suscripcion";
 
@@ -47,6 +48,9 @@ export async function generateMetadata() {
   };
 }
 
-export default function Page() {
-  return <Suscripcion />; // Suscripcion.jsx será Client Component
+export default async function Page({ searchParams }) {
+  const params = await searchParams;
+  const assetPath = assetReturnTo(params?.returnTo);
+  const plan = typeof params?.plan === 'string' ? params.plan : '1m';
+  return <Suscripcion key={JSON.stringify([assetPath, plan])} assetPath={assetPath} initialPlanId={plan} />;
 }

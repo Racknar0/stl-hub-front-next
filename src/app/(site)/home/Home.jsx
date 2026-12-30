@@ -425,7 +425,7 @@ const Home = ({ lang, initialLatest, initialTop, initialFree, initialCategories,
       )}
 
             {/* Sección de planes como en /suscripcion */}
-      <PricingSection showHeader={true} showFinePrint={false} />
+      <PricingSection embedded />
 
       <Testimonials />
 

@@ -11,7 +11,7 @@ import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import useModelView from '@/hooks/useModelView';
 import { useNSFW } from '@/hooks/useNSFW';
 import { usePromo } from '../../../../hooks/usePromo';
-import usePremiumDownloadLock from '../../../../hooks/usePremiumDownloadLock';
+import { usePremiumAccess } from '../../../../hooks/usePremiumDownloadLock';
 import DownloadLimitModal from '../../../../components/common/DownloadLimitModal/DownloadLimitModal';
 import ReviewPromptModal from '../../../../components/common/ReviewPromptModal/ReviewPromptModal';
 import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '../../../../services/ReviewService';
@@ -27,7 +27,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
   const promo = usePromo();
-  const showPremiumLock = usePremiumDownloadLock(isPremium);
+  const { locked: showPremiumLock, active: premiumActive } = usePremiumAccess(isPremium);
 
   // Modal States
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,7 +62,9 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         ? (promo.active ? (isEn ? 'Download (Free Pass) 🎉' : 'Descargar (Free Pass) 🎉') : (isEn ? 'Download (Premium)' : 'Descargar (Premium)')) 
         : (isEn ? 'Download' : 'Descargar'));
 
-  const hint = isPremium
+  const hint = premiumActive
+    ? (isEn ? 'Premium active. You can download this model.' : 'Premium activo. Ya puedes descargar este modelo.')
+    : isPremium
     ? (promo.active 
         ? (isEn ? 'Free Pass is active! Enjoy premium downloads.' : '¡Free Pass activo! Disfruta descargas premium.')
         : (isEn ? 'Premium content requires login and an active plan.' : 'El contenido premium requiere login y plan activo.'))

@@ -26,7 +26,19 @@
   .app-main {
     min-height: calc(100svh - 80px);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
+  }
+
+  &:has(.plans-shell) {
+    background: radial-gradient(ellipse at 75% 16%, #221a3b88, transparent 58%), #0b0f1c;
+    .auth-nav { border-bottom: 1px solid #ffffff17; }
+    .plans-shell { align-self: center; }
+    @media (max-width: 540px) {
+      .auth-nav { min-height: 60px; padding-block: .45rem; }
+      .app-main { min-height: calc(100svh - 60px); }
+      .plans-shell { margin-block: 0; align-self: start; }
+    }
   }
 
   .login-page { padding: clamp(1.25rem, 5vh, 4rem) 0 2rem; }

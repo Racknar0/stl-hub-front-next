@@ -21,6 +21,7 @@ import styles from './SupportChat.module.scss'
 import dynamic from 'next/dynamic'
 import { createPortal } from 'react-dom'
 import ChatPlans from './ChatPlans'
+import { plansHref } from '@/helpers/authReturn.mjs'
 
 // La sección de precios (con PayPal y MercadoPago) solo se carga cuando se abre desde el chat
 const PricingSection = dynamic(() => import('@/components/home/PricingSection/PricingSection'), { ssr: false })
@@ -129,7 +130,7 @@ function getChatLocale(pathname) {
   return [siteLocale, browserLocale].find((code) => Object.hasOwn(supportChat, code)) ?? 'en'
 }
 
-export default function SupportChat({ open, onOpenChange, compact = false, externalLauncher }) {
+export default function SupportChat({ open, onOpenChange, compact = false, externalLauncher, assetPath = null }) {
   const pathname = usePathname()
   const [desktop, setDesktop] = useState(false)
   const [locale, setLocale] = useState('en')
@@ -140,7 +141,7 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
   const [greetingReady, setGreetingReady] = useState(false)
   const [problemOpen, setProblemOpen] = useState(false)
   const [navigationLabel, setNavigationLabel] = useState('')
-  // Pago abierto desde el chat: null = cerrado; { planId } = flujo de pago de ese plan
+  // Fijamos la ficha al elegir el plan, aunque se navegue con el chat abierto.
   const [plansModal, setPlansModal] = useState(null)
   const router = useRouter()
   const globalLoading = useStore((state) => state.globalLoading)
@@ -156,7 +157,7 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
   const prefix = englishSite ? '/en' : ''
   const destinations = {
     models: englishSite ? '/en/free-3d-models' : '/modelos-3d-gratis',
-    premium: englishSite ? '/en/suscripcion' : '/suscripcion',
+    premium: plansHref(englishSite, assetPath),
     freebies: englishSite ? '/en/freebies' : '/freebies',
   }
 
@@ -328,7 +329,7 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
                     <p className={styles.replyText}>{message.text}</p>
                     <CatalogResults results={message.results} searchHref={searchHref} prefix={prefix} copy={replyCopy.search} onNavigate={navigateToCatalog} />
                     {links.has('premium') && (
-                      <ChatPlans copy={replyCopy.plans} compareLabel={replyCopy.links.premium} locale={message.locale} onPick={(planId) => (planId ? setPlansModal({ planId }) : router.push(destinations.premium))} />
+                      <ChatPlans copy={replyCopy.plans} compareLabel={replyCopy.links.premium} locale={message.locale} onPick={(planId) => (planId ? setPlansModal({ planId, assetPath }) : router.push(destinations.premium))} />
                     )}
                     {Object.keys(destinations).filter((topic) => topic !== 'premium' && links.has(topic) && (topic !== 'models' || !searchHref)).map((topic) => (
                       <Link key={topic} href={destinations[topic]} className={featuredLinks[topic]} onNavigate={onNavigate}>
@@ -419,9 +420,8 @@ export default function SupportChat({ open, onOpenChange, compact = false, exter
         <PricingSection
           key={plansModal.planId}
           paymentOnly
-          showHeader={false}
-          showFinePrint={false}
           autoSelectPlanId={plansModal.planId}
+          assetPath={plansModal.assetPath}
           onFlowClosed={() => setPlansModal(null)}
         />,
         document.body,

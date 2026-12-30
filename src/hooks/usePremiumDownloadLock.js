@@ -7,7 +7,7 @@ import { usePromo } from '@/hooks/usePromo'
 
 const http = new HttpService()
 
-export default function usePremiumDownloadLock(isPremium) {
+export function usePremiumAccess(isPremium) {
   const token = useStore((state) => state.token)
   const roleId = useStore((state) => state.roleId)
   const promo = usePromo()
@@ -25,5 +25,12 @@ export default function usePremiumDownloadLock(isPremium) {
     return () => { cancelled = true }
   }, [requiresPlan, token])
 
-  return requiresPlan && (!token || (access?.token === token && !access.hasPlan))
+  return {
+    locked: requiresPlan && (!token || (access?.token === token && !access.hasPlan)),
+    active: Boolean(requiresPlan && token && access?.token === token && access.hasPlan),
+  }
+}
+
+export default function usePremiumDownloadLock(isPremium) {
+  return usePremiumAccess(isPremium).locked
 }

@@ -5,9 +5,16 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import HttpService from '@/services/HttpService';
 import { readMercadoPagoAttempt, trackPaymentAttemptEvent } from '@/helpers/paymentAttempt';
 import { rememberPurchase } from '@/helpers/purchaseReceipt.mjs';
+import { confirmPaymentAsset } from '@/helpers/paymentReturn.mjs';
+import Button from '@/components/layout/Buttons/Button';
+import useResolvedLanguage from '@/hooks/useResolvedLanguage';
 import { sendGTMEvent } from '@next/third-parties/google';
 
 const STATUS_TEXT = {
+  loading: {
+    es: 'Consultando el estado del pago…',
+    en: 'Checking payment status…',
+  },
   success: {
     es: 'Pago aprobado. Estamos activando tu suscripción...',
     en: 'Payment approved. We are activating your subscription...',
@@ -34,21 +41,16 @@ export default function MercadoPagoCallbackPage() {
 function MercadoPagoCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const language = useResolvedLanguage(searchParams.get('lang'));
+  const isEn = language === 'en';
+  const paymentId = searchParams.get('payment_id') || searchParams.get('collection_id') || searchParams.get('id');
 
   const [state, setState] = React.useState('loading');
-  const [message, setMessage] = React.useState('Procesando tu pago...');
+  const [retry, setRetry] = React.useState(0);
   const returnTrackedRef = React.useRef(false);
 
   React.useEffect(() => {
     let cancelled = false;
-
-    const locale = String(searchParams.get('lang') || 'es').toLowerCase();
-    const isEn = locale.startsWith('en');
-
-    const paymentId =
-      searchParams.get('payment_id') ||
-      searchParams.get('collection_id') ||
-      searchParams.get('id');
 
     // Seguimiento: el usuario volvió de MercadoPago (con o sin pago).
     const stored = readMercadoPagoAttempt();
@@ -71,7 +73,6 @@ function MercadoPagoCallbackContent() {
 
     if (!paymentId || paymentId === 'null') {
       setState('error');
-      setMessage(isEn ? STATUS_TEXT.error.en : STATUS_TEXT.error.es);
       return () => {
         cancelled = true;
       };
@@ -79,6 +80,7 @@ function MercadoPagoCallbackContent() {
 
     const run = async () => {
       try {
+        setState('loading');
         const httpService = new HttpService();
         const response = await httpService.postData('payments/mercadopago/capture', {
           paymentId,
@@ -88,43 +90,31 @@ function MercadoPagoCallbackContent() {
         if (cancelled) return;
 
         const status = String(response?.data?.status || '').toUpperCase();
-        if (status === 'COMPLETED') {
+        if (status === 'COMPLETED' && response.data.success === true && String(response.data.paymentId) === paymentId) {
+          confirmPaymentAsset('mercadopago', preferenceId, response.data);
           rememberPurchase(response.data, sendGTMEvent);
           setState('success');
-          setMessage(isEn ? STATUS_TEXT.success.en : STATUS_TEXT.success.es);
           const amt = response?.data?.amount || 0;
           const cur = response?.data?.currency || 'USD';
-          setTimeout(() => {
-            router.replace(`/payment-success?value=${amt}&currency=${cur}`);
-          }, 2200);
+          router.replace(`/payment-success?value=${amt}&currency=${cur}`);
           return;
         }
 
-        if (status === 'PENDING') {
-          setState('pending');
-          setMessage(isEn ? STATUS_TEXT.pending.en : STATUS_TEXT.pending.es);
-          setTimeout(() => {
-            router.replace('/account');
-          }, 3200);
-          return;
-        }
-
-        setState('error');
-        setMessage(isEn ? STATUS_TEXT.error.en : STATUS_TEXT.error.es);
+        setState(status === 'PENDING' ? 'pending' : 'error');
       } catch (error) {
         if (cancelled) return;
         console.error('Error confirmando callback de MercadoPago:', error);
         setState('error');
-        setMessage(isEn ? STATUS_TEXT.error.en : STATUS_TEXT.error.es);
       }
     };
 
-    run();
+    // React puede desmontar el efecto al hidratar. No duplicar la captura.
+    queueMicrotask(() => { if (!cancelled) run(); });
 
     return () => {
       cancelled = true;
     };
-  }, [searchParams, router]);
+  }, [searchParams, router, paymentId, retry]);
 
   const accent =
     state === 'success' ? '#16a34a' : state === 'pending' ? '#f59e0b' : state === 'error' ? '#ef4444' : '#4f46e5';
@@ -161,7 +151,19 @@ function MercadoPagoCallbackContent() {
           }}
         />
         <h1 style={{ margin: '0 0 10px', fontSize: 24, fontWeight: 900 }}>Mercado Pago</h1>
-        <p style={{ margin: 0, lineHeight: 1.45 }}>{message}</p>
+        <p role="status" style={{ margin: 0, lineHeight: 1.45 }}>{STATUS_TEXT[state][language]}</p>
+        {(state === 'pending' || state === 'error') && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 20 }}>
+            {paymentId && paymentId !== 'null' && (
+              <Button variant="purple" onClick={() => setRetry(value => value + 1)}>
+                {isEn ? 'Check status' : 'Consultar estado'}
+              </Button>
+            )}
+            <Button variant="cyan" href={isEn ? '/en/account' : '/account'}>
+              {isEn ? 'My account' : 'Mi cuenta'}
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );
