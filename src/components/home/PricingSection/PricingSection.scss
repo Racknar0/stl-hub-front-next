@@ -124,7 +124,14 @@
     span { color: #b6a3ff; }
   }
 
-  .plan-includes { margin: 17px 0 8px; color: var(--plan-muted); font-size: .9rem; font-weight: 550; }
+  .plan-includes {
+    margin: 8px 0 12px;
+    color: var(--plan-muted);
+    font-size: 1rem;
+    font-weight: 550;
+    line-height: 1.25;
+    strong { font: 700 1.3em/1.15 Outfit, sans-serif; color: var(--plan-mint); }
+  }
   .plan-benefits {
     display: grid;
     grid-template-columns: auto auto;
@@ -323,7 +330,7 @@
 @media (max-width: 540px) {
   .plan-options {
     :is(h1,h2) { font-size: clamp(1.48rem, 7.5vw, 2rem); }
-    .plan-includes { margin: 12px 0 6px; font-size: .8rem; }
+    .plan-includes { margin: 6px 0 9px; font-size: .875rem; }
     .plan-benefits {
       font-size: clamp(.69rem, 3.1vw, .8rem);
       gap: 6px;

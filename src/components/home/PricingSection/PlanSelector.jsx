@@ -72,9 +72,11 @@ export default function PlanSelector({
         <div className={`plans-shell ${embedded ? 'plans-shell--embedded' : ''}`}>
             <ModelPreview {...preview} isEn={isEn} />
             <div className="plan-options">
-                <Heading>{isEn ? 'Choose your ' : 'Elige tu plan '}<span>{isEn ? 'Premium plan' : 'Premium'}</span></Heading>
-                <p className="plan-includes">{isEn ? 'Every plan includes' : 'Todos los planes incluyen'}</p>
-                <ul className="plan-benefits">
+                <Heading>{isEn ? <><span>Premium</span> access</> : <>Acceso <span>Premium</span></>}</Heading>
+                <p className="plan-includes">
+                    <strong>{isEn ? '1,000,000+' : '+1.000.000'}</strong> {isEn ? 'files' : 'de archivos'}
+                </p>
+                <ul className="plan-benefits" aria-label={isEn ? 'Included in every plan' : 'Incluido en todos los planes'}>
                     {benefits.map(text => <li key={text}><CheckRounded aria-hidden="true" />{text}</li>)}
                 </ul>
                 {priceError ? priceStatus : <>
