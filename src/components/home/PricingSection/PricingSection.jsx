@@ -10,6 +10,7 @@ import useStore from '@/store/useStore';
 import HttpService from '@/services/HttpService';
 import useResolvedLanguage from '@/hooks/useResolvedLanguage';
 import usePublicPlans from '@/hooks/usePublicPlans';
+import { resolvePlanId } from '@/helpers/publicPlans.mjs';
 import usePlanPreview from '@/hooks/usePlanPreview';
 import { authHref, plansHref } from '@/helpers/authReturn.mjs';
 import { rememberPaymentAsset } from '@/helpers/paymentReturn.mjs';
@@ -24,7 +25,7 @@ import './PricingSection.scss';
 const http = new HttpService();
 
 export default function PricingSection({
-    assetPath = null, initialPlanId = '1m', embedded = false,
+    assetPath = null, initialPlanId, embedded = false,
     // El chat puede abrir directamente el pago de un plan, sin otra tabla.
     autoSelectPlanId = null, paymentOnly = false, onFlowClosed,
 }) {
@@ -33,8 +34,8 @@ export default function PricingSection({
     const hydrated = useStore(s => s.hydrated);
     const { plans, failed, retry } = usePublicPlans();
     const preview = usePlanPreview(assetPath, isEn, !paymentOnly || !!assetPath);
-    const [planId, setPlanId] = useState(autoSelectPlanId || initialPlanId);
-    const selected = plans?.find(p => p.id === planId) || (!paymentOnly && plans?.[0]) || null;
+    const [planId, setPlanId] = useState(() => paymentOnly ? autoSelectPlanId : resolvePlanId(initialPlanId));
+    const selected = plans?.find(p => p.id === planId) || null;
     const priceError = failed || (paymentOnly && plans && !selected);
     const [step, setStep] = useState(null);
     const [busy, setBusy] = useState(false);

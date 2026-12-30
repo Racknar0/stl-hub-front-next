@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PLAN_TERMS, readPublicPlans } from '../src/helpers/publicPlans.mjs';
+import { bestAnnualPlanId, PLAN_TERMS, readPublicPlans, resolvePlanId } from '../src/helpers/publicPlans.mjs';
 
 function catalog() {
     return {
@@ -13,6 +13,22 @@ function catalog() {
         ],
     };
 }
+
+test('preselecciona 90 días solo cuando no hay un plan válido elegido', () => {
+    for (const value of [undefined, null, '', 'otro', ['1m','6m']]) assert.equal(resolvePlanId(value), '3m');
+    for (const { id } of PLAN_TERMS) assert.equal(resolvePlanId(id), id);
+});
+
+test('destaca el anual solo cuando ofrece el menor precio por 30 días', () => {
+    const { plans } = catalog();
+    assert.equal(bestAnnualPlanId(null), null);
+    assert.equal(bestAnnualPlanId(plans.slice(1)), null);
+    assert.equal(bestAnnualPlanId(plans), '12m');
+    plans[0].monthly = 4.03;
+    assert.equal(bestAnnualPlanId(plans), null);
+    plans[0].monthly = 4;
+    assert.equal(bestAnnualPlanId(plans), null);
+});
 
 test('el primer render solo dispone de plazos, sin precios ni ahorros provisionales', () => {
     assert.equal(PLAN_TERMS.length, 4);

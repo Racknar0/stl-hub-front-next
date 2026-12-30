@@ -165,6 +165,7 @@
     }
   }
   .term-option {
+    position: relative;
     min-height: clamp(59px, 8.1vh, 73px);
     width: 100%;
     border: 1px solid var(--plan-border);
@@ -178,6 +179,7 @@
     font-variant-numeric: tabular-nums;
     transition: background-color .16s, border-color .16s;
     + .term-option { margin-top: 9px; }
+    + .term-option:last-child { margin-top: 16px; }
     &:hover { border-color: #9080c7; }
     &.is-selected {
       background: #292247;
@@ -204,6 +206,24 @@
       cursor: pointer;
       &:checked { border: 2px solid #c9b7ff; background: #c9b7ff; box-shadow: inset 0 0 0 3px #352657; }
     }
+  }
+
+  .term-best-price {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 11px 3px 8px;
+    border-radius: 999px;
+    background: linear-gradient(110deg, #ffe697, #ffbd53);
+    color: #372003;
+    box-shadow: 0 2px 12px #ffa21c30;
+    white-space: nowrap;
+    font: 750 .8rem/1.15 Outfit, sans-serif;
+    svg { font-size: 1rem; }
   }
 
   .plan-terms {
@@ -350,6 +370,11 @@
       > span:nth-child(2) { font-size: clamp(.72rem, 3.35vw, .9rem); }
       > strong { font-size: clamp(.95rem, 4.4vw, 1.12rem); }
       input { width: 17px; height: 17px; }
+    }
+    .term-best-price {
+      padding: 2px 9px 2px 6px;
+      font-size: .72rem;
+      svg { font-size: .84rem; }
     }
     .plan-terms { font-size: clamp(.715rem, 3.2vw, .84rem); margin: 15px 0 11px; }
   }

@@ -51,6 +51,6 @@ export async function generateMetadata() {
 export default async function Page({ searchParams }) {
   const params = await searchParams;
   const assetPath = assetReturnTo(params?.returnTo);
-  const plan = typeof params?.plan === 'string' ? params.plan : '1m';
+  const plan = typeof params?.plan === 'string' ? params.plan : undefined;
   return <Suscripcion key={JSON.stringify([assetPath, plan])} assetPath={assetPath} initialPlanId={plan} />;
 }

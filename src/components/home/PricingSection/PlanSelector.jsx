@@ -7,9 +7,10 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import OpenInFullRounded from '@mui/icons-material/OpenInFullRounded';
+import StarRounded from '@mui/icons-material/StarRounded';
 import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import ViewInArRounded from '@mui/icons-material/ViewInArRounded';
-import { PLAN_TERMS } from '@/helpers/publicPlans.mjs';
+import { bestAnnualPlanId, PLAN_TERMS } from '@/helpers/publicPlans.mjs';
 
 export const priceText = (value, isEn) => 'US$' + value.toLocaleString(isEn ? 'en-US' : 'es-CO', {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
@@ -64,6 +65,7 @@ export default function PlanSelector({
 }) {
     const group = useId();
     const Heading = embedded ? 'h2' : 'h1';
+    const bestPriceId = bestAnnualPlanId(plans);
     const benefits = isEn
         ? ['Premium catalog', 'MEGA downloads', 'AI search', 'New models']
         : ['Catálogo Premium', 'Descargas por MEGA', 'Búsqueda con IA', 'Nuevos modelos'];
@@ -94,7 +96,16 @@ export default function PlanSelector({
                                         value={plan.id} onChange={() => onChoose(plan.id)} disabled={!plans} />
                                     {plan.name} {isEn ? 'days' : 'días'}
                                 </span>
-                                <span>{plans ? <>{priceText(plan.monthly, isEn)}<span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span></> : '—'}</span>
+                                <span>
+                                    {plan.id === bestPriceId && (
+                                        <span className="term-best-price">
+                                            <StarRounded aria-hidden="true" />
+                                            {isEn ? 'Best price' : 'Mejor precio'}
+                                            <span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span>
+                                        </span>
+                                    )}
+                                    {plans ? <>{priceText(plan.monthly, isEn)}<span className="visually-hidden">{isEn ? ' per 30 days' : ' por 30 días'}</span></> : '—'}
+                                </span>
                                 <strong><span className="visually-hidden">{isEn ? 'Total price ' : 'Pago total '}</span>{plans ? priceText(plan.total, isEn) : '—'}</strong>
                             </label>
                         ))}
