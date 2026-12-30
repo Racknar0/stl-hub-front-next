@@ -11,6 +11,57 @@ import useStore from '@/store/useStore';
 import { successAlert, errorAlert, confirmAlert, fireAlert } from '@/helpers/alerts';
 import './TelegramDownloader.scss';
 
+function DownloadLimitHeading({ maxGB }) {
+  const en = useStore(s => s.language === 'en');
+  const [freeGB, setFreeGB] = useState(null);
+
+  useEffect(() => {
+    const http = new HttpService();
+    const controller = new AbortController();
+    let pending = false;
+
+    const refresh = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const { data } = await http.getRaw('/metrics/vps-memory', {
+          signal: controller.signal, timeout: 8000, silent: true,
+        });
+        const bytes = data?.availableBytes;
+        const valid = data?.supported && Number.isFinite(bytes) && bytes >= 0;
+        if (!controller.signal.aborted) setFreeGB(valid ? bytes / 1024 ** 3 : undefined);
+      } catch {
+        if (!controller.signal.aborted) setFreeGB(undefined);
+      } finally {
+        pending = false;
+      }
+    };
+
+    refresh();
+    const timer = setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      controller.abort();
+    };
+  }, []);
+
+  const available = Number.isFinite(freeGB);
+  const status = freeGB === null
+    ? (en ? 'Checking…' : 'Consultando…')
+    : (en ? 'Unavailable' : 'No disponible');
+
+  return (
+    <div className="download-limit-heading">
+      <label htmlFor="telegram-max-gb">{en ? 'Maximum download size (GB)' : 'Límite máximo de descarga (GB)'}</label>
+      <span id="telegram-free-space" className={available && freeGB < maxGB ? 'low-space' : ''}>
+        {en ? 'Free on VPS' : 'Libre en el VPS'} · <strong>{available ? `${freeGB.toFixed(1)} GB` : status}</strong>
+      </span>
+    </div>
+  );
+}
+
 function ChannelAvatar({ channel, size = '70px' }) {
   const [hasError, setHasError] = useState(false);
   const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
@@ -1248,8 +1299,8 @@ export default function TelegramDownloader() {
           </div>
 
           <div className="form-group">
-            <label>Límite máximo de descarga (GB)</label>
-            <input type="number" value={maxGB} onChange={e => setMaxGB(Number(e.target.value) || 150)} disabled={isDownloading} min={1} max={500} />
+            <DownloadLimitHeading maxGB={maxGB} />
+            <input id="telegram-max-gb" aria-describedby="telegram-free-space" type="number" value={maxGB} onChange={e => setMaxGB(Number(e.target.value) || 150)} disabled={isDownloading} min={1} max={500} />
           </div>
 
           <button className="btn btn-secondary" onClick={handleGetInfo} style={{ width: '100%', marginBottom: '1.5rem', position: 'relative', overflow: 'hidden' }} disabled={isDownloading || !selectedChannel || scanning || channelInfo?.loading}>
