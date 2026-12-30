@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Tooltip from '@mui/material/Tooltip'
 import ChatOutlined from '@mui/icons-material/ChatOutlined'
 import { OPEN_SUPPORT_IMAGE_SEARCH } from '../SupportChat/supportChatLinks'
+import MobileMenu from './MobileMenu'
 import './Header.scss'
 import Button from '../Buttons/Button'
 import axiosInstance from '../../../services/AxiosInterceptor';
@@ -63,13 +64,14 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
     async function loadProfile() {
       try {
         if (token) {
+          setProfile(null);
           const res = await axiosInstance.get('/me/profile');
           if (mounted) setProfile(res.data);
         } else {
           setProfile(null);
         }
       } catch (e) {
-        setProfile(null);
+        if (mounted) setProfile(null);
       }
     }
     loadProfile();
@@ -194,13 +196,19 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
   useEffect(() => {
     // Mismo corte que d-lg-none y d-lg-flex.
     const desktop = window.matchMedia('(min-width: 992px)')
+    const wideMenu = window.matchMedia('(min-width: 993px)')
+    const closeOnDesktop = () => { if (wideMenu.matches) setMobileMenuOpen(false) }
     const sync = () => {
       setMobileSearch(!desktop.matches)
       setMobileDropzoneOpen(false)
     }
     sync()
     desktop.addEventListener('change', sync)
-    return () => desktop.removeEventListener('change', sync)
+    wideMenu.addEventListener('change', closeOnDesktop)
+    return () => {
+      desktop.removeEventListener('change', sync)
+      wideMenu.removeEventListener('change', closeOnDesktop)
+    }
   }, [])
 
   useEffect(() => {
@@ -384,15 +392,14 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
     setMobileMenuOpen(false)
   }, [pathname])
 
-  // Lock body scroll when mobile menu is open
-  useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
-    }
-    return () => { document.body.style.overflow = '' }
-  }, [mobileMenuOpen])
+  const focusAiSearch = () => {
+    setSearchMode('ai')
+    setAiDropzoneOpen(true)
+    // A 992 px Bootstrap ya muestra el buscador de escritorio.
+    const panel = mobileSearch ? mobileSearchRef.current : headerRef.current
+    panel?.querySelector('input[type="text"]')?.focus()
+  }
+
   // Cerrar dropdown idioma al hacer click fuera
   useEffect(() => {
     const onDocClick = (e) => {
@@ -1277,7 +1284,9 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
             type="button"
             className={`mobile-hamburger ${mobileMenuOpen ? 'active' : ''}`}
             onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Menu"
+            aria-label={isEn ? 'Menu' : 'Menú'}
+            aria-expanded={mobileMenuOpen}
+            aria-haspopup="dialog"
           >
             <span /><span /><span />
           </button>
@@ -1357,180 +1366,17 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
       </div>
     </header>
 
-    {/* Mobile drawer overlay */}
-    <div className={`mobile-drawer-overlay ${mobileMenuOpen ? 'open' : ''}`} onClick={() => setMobileMenuOpen(false)} />
-    <aside className={`mobile-drawer ${mobileMenuOpen ? 'open' : ''}`}>
-      <div className="mobile-drawer-header">
-        <img src="/nuevo_horizontal.png" alt="STL HUB" style={{ height: 38, width: 'auto', objectFit: 'contain' }} />
-        <button type="button" className="mobile-drawer-close" onClick={() => setMobileMenuOpen(false)} aria-label="Close">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
-        </button>
-      </div>
-
-      <div className="mobile-drawer-body">
-        {/* Stats ribbon */}
-        <div className="mega-stats-bar" style={{ marginBottom: 12 }}>
-          <div className="mega-stat">
-            <span className="mega-stat-icon">✨</span>
-            <span className="mega-stat-value">+1.000.000</span>
-            <span className="mega-stat-label">Assets</span>
-          </div>
-          <div className="mega-stat-divider" />
-          <div className="mega-stat">
-            <span className="mega-stat-icon">📦</span>
-            <span className="mega-stat-value">+80 TB</span>
-            <span className="mega-stat-label">3D</span>
-          </div>
-          <div className="mega-stat-divider" />
-          <div className="mega-stat">
-            <span className="mega-stat-icon">🎯</span>
-            <span className="mega-stat-value">{categories.length > 0 ? categories.length : 50}+</span>
-            <span className="mega-stat-label">{isEn ? 'Categories' : 'Categorías'}</span>
-          </div>
-          <div className="mega-stat-divider" />
-          <div className="mega-stat">
-            <span className="mega-stat-icon mega-stat-arrow">↑</span>
-            <span className="mega-stat-value mega-stat-green">+1.000</span>
-            <span className="mega-stat-label">{isEn ? 'New This Week' : 'Nuevos'}</span>
-          </div>
-        </div>
-        {/* AI Spotlight Card */}
-        <div className="drawer-section">
-          <div className="mega-spotlight-card" style={{ margin: '0 0 8px' }}>
-            <div className="spotlight-glow" />
-            <div className="spotlight-content">
-              <span className="spotlight-badge">🤖 {isEn ? 'NEW' : 'NUEVO'}</span>
-              <h4>{isEn ? 'AI-Powered Search' : 'Búsqueda con IA'}</h4>
-              <p>{isEn
-                ? 'Describe what you need or drop an image. Our AI finds the perfect model.'
-                : 'Describe lo que necesitas o sube una imagen. Nuestra IA encuentra el modelo perfecto.'
-              }</p>
-              <button
-                type="button"
-                className="spotlight-cta"
-                onClick={() => { setMobileMenuOpen(false); setSearchMode('ai'); }}
-              >
-                {isEn ? 'Try it now' : 'Pruébalo ahora'} →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Explorar — categories */}
-        <div className="drawer-section">
-          <div className="drawer-section-title">{t('header.categories')}</div>
-          {!token && (
-            <a href={loginHref} className="nsfw-catalog-notice">
-              <span className="nsfw-notice-icon">🔒</span>
-              <span>{isEn ? 'Log in to see the full catalog' : 'Inicia sesión para ver el catálogo completo'}</span>
-            </a>
-          )}
-          <div className="drawer-links-grid">
-            {categories.map((c) => {
-              const name = isEn && c.nameEn ? c.nameEn : c.name;
-              return (
-                <a key={c.id} href={`/search?categories=${encodeURIComponent(name)}`} onClick={() => setMobileMenuOpen(false)}>
-                  {name}
-                </a>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="drawer-section">
-          <div className="drawer-section-title">{t('header.tops')}</div>
-          <div className="drawer-links">
-            <a href={(isEn ? '/en/search' : '/search') + '?order=downloads'} onClick={() => setMobileMenuOpen(false)}>{isEn ? 'Most downloaded' : 'Más descargados'}</a>
-            <a href={isEn ? '/en/search' : '/search'} onClick={() => setMobileMenuOpen(false)}>{isEn ? 'Latest 3D models' : 'Últimos modelos 3D'}</a>
-            <a href={`${isEn ? '/en/search' : '/search'}?q=${encodeURIComponent('anime')}&is_ai_search=true`} onClick={() => setMobileMenuOpen(false)}>Anime</a>
-            <a href={`${isEn ? '/en/search' : '/search'}?randomizer=true`} onClick={() => setMobileMenuOpen(false)}>Randomizer</a>
-            <a href={isEn ? '/en/freebies' : '/freebies'} onClick={() => setMobileMenuOpen(false)}>{isEn ? 'Daily Gifts' : 'Regalos del Día'}</a>
-            <a href={isEn ? '/en/free-3d-models' : '/modelos-3d-gratis'} onClick={() => setMobileMenuOpen(false)}>{isEn ? 'Free STL Models' : 'Modelos STL Gratis'}</a>
-          </div>
-        </div>
-
-        {seasonalCollections.length > 0 && (
-          <div className="drawer-section">
-            <div className="drawer-section-title">{t('header.collectionsNow')}</div>
-            <div className="drawer-links">
-              {seasonalCollections.slice(0, 6).map((it, idx) => {
-                const label = isEn ? (it?.labelEn || it?.labelEs || it?.slug || '') : (it?.labelEs || it?.labelEn || it?.slug || '');
-                return (
-                  <a key={idx} href={`${isEn ? '/en/search' : '/search'}?q=${encodeURIComponent(label)}&is_ai_search=true`} onClick={() => setMobileMenuOpen(false)}>{label}</a>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* User actions */}
-        <div className="drawer-section drawer-actions">
-          {token ? (
-            <>
-              <a href={accountHref} className="drawer-btn" onClick={() => setMobileMenuOpen(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="2"/><path d="M4 20c0-2.5 3.5-4.5 8-4.5s8 2 8 4.5" stroke="currentColor" strokeWidth="2"/></svg>
-                {isEn ? 'My profile' : 'Mi perfil'}
-              </a>
-              <a href={accountHref} className="drawer-btn" onClick={() => setMobileMenuOpen(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9ZM13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
-                {isEn ? 'Notifications' : 'Notificaciones'}
-                {unreadNotifCount > 0 && (
-                  <span className="notif-count-badge-mobile" style={{
-                    background: '#ff4b4b',
-                    color: '#fff',
-                    borderRadius: '99px',
-                    padding: '2px 6px',
-                    fontSize: '0.7rem',
-                    fontWeight: '800',
-                    marginLeft: 'auto',
-                    boxShadow: '0 0 4px #ff4b4b'
-                  }}>{unreadNotifCount}</span>
-                )}
-              </a>
-              {isAdmin && (
-                <a href="/dashboard" className="drawer-btn" onClick={() => setMobileMenuOpen(false)}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 13h8V3H3v10Zm10 8h8V3h-8v18ZM3 21h8v-6H3v6Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/></svg>
-                  Dashboard
-                </a>
-              )}
-              <button type="button" className="drawer-btn drawer-btn-danger" onClick={() => { setMobileMenuOpen(false); handleLogout(); }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M10 17l-5-5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M20 12H5" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
-                {t('header.logout')}
-              </button>
-            </>
-          ) : (
-            <a href={loginHref} className="drawer-btn drawer-btn-primary" onClick={() => setMobileMenuOpen(false)}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M17 11V8a5 5 0 10-10 0v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="2"/></svg>
-              {t('header.login')}
-            </a>
-          )}
-        </div>
-
-        {/* Language and support chat */}
-        <div className="drawer-section drawer-footer">
-          <div className="drawer-lang-row">
-            <button type="button" className={`drawer-lang ${language === 'es' ? 'active' : ''}`} onClick={() => { selectLang('es'); setMobileMenuOpen(false); }}>
-              <img src={FLAG_ES_32} alt="ES" width={20} height={20} /> ES
-            </button>
-            <button type="button" className={`drawer-lang ${language === 'en' ? 'active' : ''}`} onClick={() => { selectLang('en'); setMobileMenuOpen(false); }}>
-              <img src={FLAG_EN_32} alt="EN" width={20} height={20} /> EN
-            </button>
-          </div>
-          {onOpenSupport && (
-            <button
-              type="button"
-              className="drawer-btn drawer-btn-support-chat"
-              onClick={() => { setMobileMenuOpen(false); onOpenSupport(); }}
-            >
-              <ChatOutlined fontSize="small" />
-              {isEn ? 'Support chat' : 'Chat de ayuda'}
-            </button>
-          )}
-        </div>
-      </div>
-    </aside>
+    {mobileMenuOpen && (
+      <MobileMenu
+        isEn={isEn} token={token} roleId={roleId} profile={profile}
+        accountHref={accountHref} loginHref={loginHref} assetPath={assetPath}
+        unreadCount={unreadNotifCount} onLogout={handleLogout}
+        categories={categories} collections={seasonalCollections} loaded={megaMenuLoaded}
+        flagEs={FLAG_ES_32} flagEn={FLAG_EN_32} onLanguage={selectLang}
+        onSupport={onOpenSupport} onSearch={focusAiSearch}
+        onClose={() => setMobileMenuOpen(false)}
+      />
+    )}
     </>
   )
 }
