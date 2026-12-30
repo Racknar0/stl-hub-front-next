@@ -4,7 +4,6 @@ import './PricingSection.scss';
 import SimplyModal from '../../common/SimplyModal/SimplyModal';
 import PaymentMethodModal from './PaymentMethodModal';
 import PayButton from '../../common/PaypalButton/PayButton';
-import SocialProofPopup from '../../common/SocialProofPopup/SocialProofPopup';
 import { useI18n } from '../../../i18n';
 import useStore from '../../../store/useStore';
 import Button from '@/components/layout/Buttons/Button';
@@ -12,10 +11,12 @@ import HttpService from '@/services/HttpService';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import ArrowOutwardRoundedIcon from '@mui/icons-material/ArrowOutwardRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
+import Skeleton from '@mui/material/Skeleton';
 import useResolvedLanguage from '@/hooks/useResolvedLanguage';
+import usePublicPlans from '@/hooks/usePublicPlans';
+import { PLAN_TERMS } from '@/helpers/publicPlans.mjs';
 import { trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
-import { usePromo } from '@/hooks/usePromo';
 import {
     paymentContext,
     rememberMercadoPagoAttempt,
@@ -24,14 +25,6 @@ import {
     withTimeout,
 } from '@/helpers/paymentAttempt';
 
-
-// Fallback plans in case API is unreachable
-const FALLBACK_PLANS = [
-    { id: '1m', name: '30', monthly: 5.0, total: 5.0, save: null },
-    { id: '3m', name: '90', monthly: 3.33, total: 10.0, save: { amount: '$5' } },
-    { id: '6m', name: '180', monthly: 2.83, total: 17.0, save: { amount: '$13' }, tag: 'recommended', highlight: true },
-    { id: '12m', name: '365', monthly: 2.08, total: 25.0, save: { amount: '$35' }, tag: 'bestValue' },
-];
 
 const currency = (n, locale) =>
     n
@@ -54,7 +47,6 @@ const PricingSection = ({
 }) => {
     const { t } = useI18n?.() || { t: () => undefined };
     const resolvedLanguage = useResolvedLanguage();
-    const promo = usePromo();
     const isEn = resolvedLanguage === 'en';
     const locale = isEn ? 'en-US' : 'es-CO';
 
@@ -68,10 +60,13 @@ const PricingSection = ({
     const httpService = React.useMemo(() => new HttpService(), []);
     const gridRef = React.useRef(null);
     const viewedRef = React.useRef(false);
+    const { plans, failed, retry } = usePublicPlans();
+    const requestedPlan = plans?.find(plan => plan.id === autoSelectPlanId);
+    const priceError = failed || (paymentOnly && plans && !requestedPlan);
 
     // La página de inicio también monta esta sección, a menudo fuera de pantalla.
     React.useEffect(() => {
-        if (!gridRef.current || paymentOnly || viewedRef.current) return;
+        if (!plans || !gridRef.current || paymentOnly || viewedRef.current) return;
         const onView = () => {
             if (viewedRef.current) return;
             viewedRef.current = true;
@@ -88,7 +83,7 @@ const PricingSection = ({
         });
         observer.observe(gridRef.current);
         return () => observer.disconnect();
-    }, [paymentOnly]);
+    }, [paymentOnly, plans]);
 
     const recordPlan = React.useCallback((plan, surface) => {
         trackCommerce('plan_selected', { planId: plan.id, surface, amount: Number(plan.total), currency: 'USD' });
@@ -119,42 +114,16 @@ const PricingSection = ({
         if (pending) pending.then((id) => trackPaymentAttemptEvent(id, 'modal_closed'));
     }, []);
 
-    // Dynamic plans from API
-    const [plans, setPlans] = React.useState(FALLBACK_PLANS);
-    // true cuando ya llegaron los precios reales (o falló la petición y quedan los de respaldo)
-    const [plansReady, setPlansReady] = React.useState(false);
-
-    React.useEffect(() => {
-        let cancelled = false;
-        const fetchPlans = async () => {
-            try {
-                const res = await httpService.getData('/admin/settings/public/plans');
-                if (!cancelled && res?.data?.plans?.length > 0) {
-                    setPlans(res.data.plans);
-                }
-            } catch (err) {
-                console.warn('[PricingSection] Could not fetch dynamic plans, using fallback:', err?.message);
-            } finally {
-                if (!cancelled) setPlansReady(true);
-            }
-        };
-        fetchPlans();
-        return () => { cancelled = true; };
-    }, [httpService]);
-
     // Plan elegido desde fuera (chat): mismo camino que pulsar "Elegir" en su tarjeta, una sola vez
     const autoSelectedRef = React.useRef(false);
     React.useEffect(() => {
-        // Espera a los precios reales: con los de respaldo el pago mostraba otro total
-        if (!autoSelectPlanId || !plansReady || autoSelectedRef.current) return;
-        const plan = plans.find(p => p.id === autoSelectPlanId);
-        if (!plan) return;
+        if (!requestedPlan || autoSelectedRef.current) return;
         autoSelectedRef.current = true;
-        recordPlan(plan, 'chat');
+        recordPlan(requestedPlan, 'chat');
         if (!userId) { setNotLoggedInModal(true); return; }
-        setSelectedPlan(plan);
+        setSelectedPlan(requestedPlan);
         setShowModal(true);
-    }, [autoSelectPlanId, plans, plansReady, userId, recordPlan]);
+    }, [requestedPlan, userId, recordPlan]);
 
     const title =
         (typeof t === 'function' && t('pricing.title')) ||
@@ -270,6 +239,29 @@ const PricingSection = ({
         if (flowStartedRef.current) onFlowClosed?.();
     }, [paymentOnly, anyModalOpen, onFlowClosed]);
 
+    const loadingText = isEn ? 'Checking prices…' : 'Consultando precios…';
+    const priceStatus = priceError ? (
+        <div className="pricing-retry" role="alert">
+            <p>{isEn ? 'We couldn’t confirm the current prices.' : 'No pudimos confirmar los precios actuales.'}</p>
+            <button type="button" className="btn-pill fill" onClick={retry}>
+                {isEn ? 'Try again' : 'Reintentar'}
+            </button>
+        </div>
+    ) : <p role="status" className="text-center">{loadingText}</p>;
+
+    if (paymentOnly && (!plans || priceError)) {
+        return (
+            <SimplyModal
+                open
+                onClose={onFlowClosed}
+                title={isEn ? 'Plan price' : 'Precio del plan'}
+                closeLabel={isEn ? 'Close' : 'Cerrar'}
+            >
+                {priceStatus}
+            </SimplyModal>
+        );
+    }
+
     return (
         <section className={paymentOnly ? 'pricing-payment-only' : `pricing ${containerClass} px-4 p-xl-0`}>
             {showHeader && (
@@ -279,8 +271,9 @@ const PricingSection = ({
                 </header>
             )}
 
-            {!paymentOnly && <div ref={gridRef} className="plan-grid">
-                {plans.map((p) => (
+            {!paymentOnly && priceError && priceStatus}
+            {!paymentOnly && !priceError && <div ref={gridRef} className="plan-grid" aria-busy={!plans}>
+                {(plans ?? PLAN_TERMS).map((p) => (
                     <article
                         key={p.id}
                         className={`plan-card ${
@@ -293,7 +286,13 @@ const PricingSection = ({
                         </div>
                         <h3 className="plan-name">{dayWord(p.name)}</h3>
 
-                        <div className="price-row">
+                        {!plans ? (
+                            <div className="price-row">
+                                <Skeleton variant="rounded" width="68%" height={48} />
+                                <p className="bill-note mt-2">{loadingText}</p>
+                                <Skeleton variant="rounded" width="42%" height={24} />
+                            </div>
+                        ) : <div className="price-row">
                             <div className="price">
                                 <span className="price-currency">US$</span>
                                 <span className="amount">
@@ -317,7 +316,7 @@ const PricingSection = ({
                             <div className={`save ${p.save ? '' : 'save-neutral'}`}>
                                 {p.save ? saveTpl.replace('{amount}', p.save.amount) : (isEn ? 'No annual commitment' : 'Sin compromiso anual')}
                             </div>
-                        </div>
+                        </div>}
 
                         <div className="features-heading">{isEn ? 'Includes' : 'Incluye'}</div>
                         <ul className="features">
@@ -326,7 +325,7 @@ const PricingSection = ({
 
                         <div className="plan-footer">
                         <p className="plan-note"><AutoAwesomeRoundedIcon aria-hidden="true" /><span>{planNote(p)}</span></p>
-                        <button
+                        {!plans ? <Skeleton variant="rounded" height={48} /> : <button
                             type="button"
                             className="btn-pill fill"
                             onClick={(e) => {
@@ -365,29 +364,28 @@ const PricingSection = ({
                         >
                             <span>{chooseTpl.replace('{name}', dayWord(p.name))}</span>
                             <ArrowOutwardRoundedIcon aria-hidden="true" />
-                        </button>
+                        </button>}
                         </div>
                     </article>
                 ))}
             </div>}
 
-            {showFinePrint && !paymentOnly && <p className="fine-print">{finePrint}</p>}
+            {showFinePrint && !paymentOnly && !priceError && <p className="fine-print">{finePrint}</p>}
 
             <PaymentMethodModal
                 open={showModal}
                 onClose={() => setShowModal(false)}
                 selectedPlan={selectedPlan}
                 isEn={isEn}
-                plans={plansReady ? plans : []}
+                plans={plans ?? []}
                 onUpgrade={(plan) => {
                     // Aceptó la oferta del plan siguiente: cuenta como clic en ese plan
                     recordPlan(plan, 'upgrade');
                     setSelectedPlan(plan);
                 }}
                 onSelect={(method) => {
-                    const plan = selectedPlan || plans[0];
-                    if (!selectedPlan) setSelectedPlan(plan);
-                    beginPaymentAttempt(method === 'paypal' ? 'PAYPAL' : 'MERCADOPAGO', plan);
+                    if (!selectedPlan || !plans?.includes(selectedPlan)) return;
+                    beginPaymentAttempt(method === 'paypal' ? 'PAYPAL' : 'MERCADOPAGO', selectedPlan);
                     setShowModal(false);
                     setPaymentMethod(method);
                     setPaymentModalOpen(true);
@@ -516,8 +514,6 @@ const PricingSection = ({
                         </SimplyModal>
                 )
             }
-
-            {!promo.active && !paymentOnly && <SocialProofPopup />}
         </section>
     );
 };

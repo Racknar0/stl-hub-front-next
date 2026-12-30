@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay } from 'swiper/modules';
+import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { Swiper, SwiperSlide, useSwiper } from 'swiper/react';
+import { A11y, Autoplay, Navigation } from 'swiper/modules';
 import 'swiper/css';
+import 'swiper/css/a11y';
 import './Testimonials.scss';
 import { useI18n } from '../../../i18n';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
@@ -11,6 +13,15 @@ import { getPublicReviews } from '../../../services/ReviewService';
 
 // Opiniones reales aprobadas necesarias para reemplazar las de ejemplo (sin mezclarlas)
 const MIN_REAL_REVIEWS = 6;
+
+// Cada columna se desplaza como una unidad para mantener juntas sus dos opiniones.
+const columnBreakpoints = {
+	548: { slidesPerView: 2 },
+	828: { slidesPerView: 3 },
+	1108: { slidesPerView: 4 },
+	1388: { slidesPerView: 5 },
+	1668: { slidesPerView: 6 },
+};
 
 const defaultItems = [
 	{
@@ -80,6 +91,36 @@ const getInitials = (name = '') => {
 	return parts.map((p) => p[0]?.toUpperCase()).join('');
 };
 
+const ReviewQuote = ({ text = '', name, isEn }) => {
+	const dialog = useRef(null);
+	const swiper = useSwiper();
+	const chars = Array.from(text);
+	if (chars.length <= 110) return <p className="quote">“{text}”</p>;
+
+	const readMore = () => {
+		swiper.autoplay.stop();
+		dialog.current.showModal();
+	};
+
+	return (
+		<>
+			<p className="quote">
+				“{chars.slice(0, 110).join('').trimEnd()}…”{' '}
+				<button type="button" aria-haspopup="dialog" onClick={readMore}>
+					{isEn ? 'Read more' : 'Leer más'}
+				</button>
+			</p>
+			<dialog className="review-detail" aria-label={name} ref={dialog}>
+				<strong>{name}</strong>
+				<p>“{text}”</p>
+				<form method="dialog">
+					<button type="submit">{isEn ? 'Close' : 'Cerrar'}</button>
+				</form>
+			</dialog>
+		</>
+	);
+};
+
 const Testimonials = ({ items = defaultItems }) => {
 	const resolvedLanguage = useResolvedLanguage();
 	const isEn = resolvedLanguage === 'en';
@@ -91,6 +132,7 @@ const Testimonials = ({ items = defaultItems }) => {
 			.then((res) => {
 				const rows = res?.data?.items || [];
 				if (mounted) setRealItems(rows.map((r) => ({
+					id: r.id,
 					es: r.text,
 					en: r.text,
 					name: r.displayName,
@@ -104,9 +146,9 @@ const Testimonials = ({ items = defaultItems }) => {
 
 	const fallback = Array.isArray(items) && items.length ? items : defaultItems;
 	const list = realItems.length >= MIN_REAL_REVIEWS ? realItems : fallback;
-	const verifiedRole = (it) => it.role || (isEn
-		? `${'★'.repeat(it.rating || 5)} · Verified maker`
-		: `${'★'.repeat(it.rating || 5)} · Maker verificado`);
+	const columns = [];
+	for (let i = 0; i < list.length; i += 2) columns.push(list.slice(i, i + 2));
+	const verifiedRole = isEn ? 'Verified maker' : 'Maker verificado';
 	const { t } = useI18n?.() || { t: () => undefined };
 	
 	const title = (typeof t === 'function' && t('testimonials.title')) || 
@@ -115,47 +157,49 @@ const Testimonials = ({ items = defaultItems }) => {
 		(isEn ? 'Real opinions from our community' : 'Opiniones reales de nuestra comunidad');
 
 	return (
-		<section className="testimonials">
-			
+		<section className="testimonials" aria-label={title}>
 			<div className="container-narrow">
-				<header className="p-header mb-4">
-				<h3 className='text-center'>{title}</h3>
-				<p className='text-center'>{subtitle}</p>
-			</header>
+				<header className="p-header mb-4 text-center">
+					<h3>{title}</h3>
+					<p>{subtitle}</p>
+				</header>
 				<Swiper
-					modules={[Autoplay]}
-					autoplay={{ delay: 3500, disableOnInteraction: false }}
-					loop
-					slidesPerView={3}
-					spaceBetween={16}
-					breakpoints={{
-						0: { slidesPerView: 1 },
-						640: { slidesPerView: 2 },
-						1024: { slidesPerView: 3 },
+					modules={[A11y, Autoplay, Navigation]}
+					navigation
+					a11y={{
+						prevSlideMessage: isEn ? 'Previous reviews' : 'Opiniones anteriores',
+						nextSlideMessage: isEn ? 'Next reviews' : 'Opiniones siguientes',
 					}}
+					autoplay={{ delay: 6000, pauseOnMouseEnter: true, disableOnInteraction: true }}
+					rewind
+					watchOverflow
+					centerInsufficientSlides
+					slidesPerView={1}
+					spaceBetween={12}
+					breakpointsBase="container"
+					breakpoints={columnBreakpoints}
 					touchStartPreventDefault={false}
 					touchReleaseOnEdges={true}
 				>
-					{list.map((it, idx) => (
-						<SwiperSlide key={idx}>
-							<article className="tcard">
-								<p className="quote">
-									“{isEn ? it.en || it.es : it.es || it.en}”
-								</p>
-								<div className="meta">
-									<div className="avatar" aria-hidden>
-										{it.avatar ? (
-											<img src={it.avatar} alt={it.name} />
-										) : (
-											<span>{getInitials(it.name)}</span>
-										)}
+					{columns.map((pair, idx) => (
+						<SwiperSlide key={pair[0].id ?? idx}>
+							{pair.map((it, row) => (
+								<article className="review-card" key={it.id ?? row}>
+									<div className="meta">
+										<div className="avatar" aria-hidden="true">
+											{it.avatar ? <Image src={it.avatar} width={36} height={36} unoptimized alt="" /> : getInitials(it.name)}
+										</div>
+										<div className="id">
+											<div className="name">{it.name}</div>
+											<div className="role">
+												{it.rating && <span className="stars" aria-label={`${it.rating}/5`}>{'★'.repeat(it.rating)}</span>}
+												{it.role || verifiedRole}
+											</div>
+										</div>
 									</div>
-									<div className="id">
-										<div className="name">{it.name}</div>
-										<div className="role">{verifiedRole(it)}</div>
-									</div>
-								</div>
-							</article>
+									<ReviewQuote text={isEn ? it.en || it.es : it.es || it.en} name={it.name} isEn={isEn} />
+								</article>
+							))}
 						</SwiperSlide>
 					))}
 				</Swiper>

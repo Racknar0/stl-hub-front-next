@@ -9,6 +9,7 @@ import { Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, B
 import FolderIcon from '@mui/icons-material/Folder';
 import FileExplorer from '@/components/dashboard/FileExplorer/FileExplorer';
 import useStore from '@/store/useStore';
+import AIReview from './AIReview';
 import OrganizerCard from './OrganizerCard';
 import ArchivePreviewDialog from './ArchivePreviewDialog';
 import './TelegramOrganizer.scss';
@@ -22,6 +23,8 @@ const GRID_GAP = 15;
 const MAX_UNDO = 50;
 
 export default function TelegramOrganizer() {
+  const [reviewAI, setReviewAI] = useState(false);
+  const en = useStore(s => s.language === 'en');
   const [files, setFiles] = useState([]);
   const [serverTotal, setServerTotal] = useState(0);
   const [showExplorer, setShowExplorer] = useState(false);
@@ -187,6 +190,37 @@ export default function TelegramOrganizer() {
       setSelectedFiles(newSelected);
     } else {
       notify('Primero selecciona un asset (tarjeta naranja)', 'warning');
+    }
+  };
+
+  const applyAI = async (target, names) => {
+    const trash = target === 'trash';
+    const batch = trash ? names : [target, ...names];
+    const items = files.filter(f => batch.includes(f.name));
+    if (items.length !== batch.length || packingRef.current) throw new Error(en ? 'Refresh files' : 'Recarga los archivos');
+    packingRef.current = true;
+    try {
+      const response = trash
+        ? await http.postData('/organizer/delete-files', { fileNames: names })
+        : await http.postData('/organizer/package', { anchorName: target, filesToMove: batch });
+      const d = response.data || response;
+      const moved = new Set(trash ? d.deleted : d.mappings?.map(m => m.original));
+      const label = trash ? (en ? 'Trash' : 'Papelera') : d.folder;
+      if (moved.size) {
+        const action = trash ? { type: 'delete', files: d.deleted }
+          : { type: 'package', destFolder: d.destFolder, mappings: d.mappings };
+        const changed = items.filter(f => moved.has(f.name));
+        setUndoStack(prev => [...prev.slice(-(MAX_UNDO - 1)), { ...action, label, items: changed }]);
+        setFiles(prev => prev.filter(f => !moved.has(f.name)));
+        adjustTotals(changed, -1);
+        setSelectedAnchor(null);
+        setSelectedFiles(new Set());
+        setFilesToDelete(new Set());
+      }
+      if (moved.size !== batch.length) throw new Error(en ? 'Incomplete operation. Refresh files.' : 'Operación incompleta. Recarga los archivos.');
+      return label + ' · ' + moved.size + (en ? ' files moved' : ' archivos movidos');
+    } finally {
+      packingRef.current = false;
     }
   };
 
@@ -500,7 +534,7 @@ export default function TelegramOrganizer() {
   keyHandlerRef.current = (e) => {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
-    if (purgeOpen || previewImage || archivePreview || showExplorer) return; // con un diálogo abierto, los atajos no actúan
+    if (reviewAI || purgeOpen || previewImage || archivePreview || showExplorer) return; // con un diálogo abierto, los atajos no actúan
     const key = e.key.toLowerCase();
 
     if (e.code === 'Space' && selectedAnchor) {
@@ -586,6 +620,12 @@ export default function TelegramOrganizer() {
             <p>Organiza los archivos descargados en carpetas para el Batch Upload.</p>
           </div>
           <div className="header-actions">
+            <button className="btn btn-undo" disabled={loading || isFiltering} onClick={() => setReviewAI(true)}>
+              ✦ {en ? 'Organize with AI' : 'Organizar con IA'}
+            </button>
+            {reviewAI && <AIReview files={files} imageUrl={imageUrl} apply={applyAI} undo={undoLast}
+              history={undoStack.slice().reverse().map((item, i) => ({ ...item, latest: i === 0 })).filter(item => item.label)}
+              close={() => setReviewAI(false)} />}
             <button className="btn btn-secondary" onClick={() => setIsReviewMode(true)}>
               <FullscreenIcon fontSize="small" /> Modo revisión
             </button>

@@ -177,6 +177,19 @@
   }
 }
 
+.pricing-retry {
+  max-width: 32rem;
+  margin: 1.5rem auto;
+  padding: 1.5rem;
+  text-align: center;
+  background: #171923;
+  color: #f7f7fb;
+  border-radius: 16px;
+
+  p { margin: 0 0 1rem; }
+  .btn-pill { max-width: 14rem; }
+}
+
 // Checkout buttons inside the portal keep their existing class contract.
 .btn-pill {
   width: 100%;

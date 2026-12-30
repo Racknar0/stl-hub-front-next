@@ -1,30 +1,24 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
 import ArrowOutward from '@mui/icons-material/ArrowOutward'
-import HttpService from '@/services/HttpService'
+import usePublicPlans from '@/hooks/usePublicPlans'
 import styles from './SupportChat.module.scss'
 
 // Planes en miniatura dentro del chat: tocar uno abre directamente su pago (onPick(id));
 // el enlace de abajo abre la comparación completa (onPick(null)).
 export default function ChatPlans({ copy, compareLabel, locale, onPick }) {
-  const http = useMemo(() => new HttpService(), [])
-  const [plans, setPlans] = useState(null)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    http.getData('/admin/settings/public/plans')
-      .then((res) => { if (!cancelled) setPlans(res?.data?.plans || []) })
-      .catch(() => { if (!cancelled) setFailed(true) })
-    return () => { cancelled = true }
-  }, [http])
-
-  const money = (n) => Number(n || 0).toLocaleString(locale === 'en' ? 'en-US' : 'es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const { plans, failed, retry } = usePublicPlans()
+  const money = (n) => n.toLocaleString(locale === 'en' ? 'en-US' : 'es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   return (
     <div className={styles.chatPlans}>
-      {!plans && !failed && <p className={styles.chatPlansHint}>{copy.loading}</p>}
+      {!plans && !failed && <p className={styles.chatPlansHint} role="status">{copy.loading}</p>}
+      {failed && (
+        <>
+          <p className={styles.chatPlansHint} role="alert">{copy.unavailable}</p>
+          <button type="button" className={styles.chatPlansCompare} onClick={retry}>{copy.retry}</button>
+        </>
+      )}
       {plans?.length > 0 && <p className={styles.chatPlansHint}>{copy.choose}</p>}
       {plans?.map((p) => (
         <button key={p.id} type="button" className={`${styles.chatPlan} ${p.highlight ? styles.chatPlanHighlight : ''}`} onClick={() => onPick(p.id)}>
