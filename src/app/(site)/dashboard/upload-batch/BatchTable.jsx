@@ -28,6 +28,7 @@ import CodexReview from './components/CodexReview'
 import QrReviewDialog from './components/QrReviewDialog'
 import QrReviewNavigation, { getQrReviewGroup } from './components/QrReviewNavigation'
 import BrushPanel from './components/BrushPanel'
+import { createBatchGate, isDoubt, isEditable, needsPhotos, planBatch } from './batchReadiness.mjs'
 import { brushKey, rowHasBrush } from './brush'
 
 const PHOTO_RESCAN_STORAGE_KEY = 'uploadBatch.photoRescan'
@@ -159,11 +160,18 @@ function withoutExcludedImages(images, excludedPaths) {
 
 export default function BatchTable() {
   const { get } = useI18n()
+  const uploadText = get('batchUpload')
+  const [pendingWrites, setPendingWrites] = useState(0)
+  const gate = useMemo(() => createBatchGate(setPendingWrites), [])
+  const [isDistributing, setIsDistributing] = useState(false)
+  const distributionLock = useRef(false)
+  const summaryRef = useRef(null)
   const qrText = get('batchQr')
   const [rows, setRows] = useState([])
   const [qrReviewRow, setQrReviewRow] = useState(null)
   const [isRequestingPhotoRescan, setIsRequestingPhotoRescan] = useState(false)
   const [isApprovingPendingBatch, setIsApprovingPendingBatch] = useState(false)
+  const approvalLock = useRef(false)
   const [photoRescan, setPhotoRescan] = useState(null)
   useEffect(() => {
     try {
@@ -220,11 +228,10 @@ export default function BatchTable() {
     setQrReviewRow(next ?? null)
     if (!next && rejectedQrReview.length > 0) setQrBlockedDialogOpen(true)
     if (!next && rejectedQrReview.length === 0) {
-      setToast({ open: true, msg: qrText.uploadReady, type: 'success' })
+      setToast({ open: true, msg: uploadText.continuePhotos, type: 'success' })
     }
-  }, [qrBlockedReviewId, qrReviewRow?.id, rejectedQrReview, rows, qrText])
+  }, [qrBlockedReviewId, qrReviewRow?.id, rejectedQrReview, rows, uploadText])
   const [cuentas, setCuentas] = useState([]) // Fetch MEGA accounts logic needed
-  const [isRefreshingAccounts, setIsRefreshingAccounts] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [scanStatus, setScanStatus] = useState(null)
   const [isApplyingAiMetadata, setIsApplyingAiMetadata] = useState(false)
@@ -251,8 +258,7 @@ export default function BatchTable() {
   })
   const scpPickerRef = React.useRef(null)
   const scpProbeRef = React.useRef({ sizeB: 0, ts: 0 })
-  const cuentasRef = React.useRef([])
-  const isRefreshingAccountsRef = React.useRef(false)
+  const accountsRequest = useRef(null)
   const distributionAccountIdsRef = React.useRef([])
   const distributionSelectionDirtyRef = React.useRef(false)
   const scanTerminalToastRef = React.useRef('')
@@ -311,7 +317,7 @@ export default function BatchTable() {
 
   // ── Always-fresh ref to rows for use in async/callback functions ──
   const rowsRef = useRef(rows)
-  React.useEffect(() => { rowsRef.current = rows }, [rows])
+  React.useLayoutEffect(() => { rowsRef.current = rows }, [rows])
 
   // ── Always-fresh refs for similarity selection and visible entries to prevent race conditions ──
   const similaritySelectedIdRef = useRef(similaritySelectedId)
@@ -505,28 +511,7 @@ export default function BatchTable() {
     whiteSpace: 'nowrap',
   }
 
-  const hasRowCategories = useCallback((row) => {
-    return Array.isArray(row?.categorias) && row.categorias.some((c) => {
-      const id = Number(c?.id || 0)
-      const key = String(c?.slug || c?.name || '').trim()
-      return (Number.isFinite(id) && id > 0) || !!key
-    })
-  }, [])
-
-  const hasRowTags = useCallback((row) => {
-    return Array.isArray(row?.tags) && row.tags.some((t) => {
-      if (typeof t === 'string') return !!String(t).trim()
-      const id = Number(t?.id || 0)
-      const key = String(t?.slug || t?.name || t?.es || t?.nameEn || t?.en || '').trim()
-      return (Number.isFinite(id) && id > 0) || !!key
-    })
-  }, [])
-
-  const isRowReadyForQueue = useCallback((row) => {
-    if (['review', 'discard'].includes(row.codex?.state)) return false
-    const accountId = Number(row?.cuenta || 0)
-    return Number.isFinite(accountId) && accountId > 0 && hasRowCategories(row) && hasRowTags(row)
-  }, [hasRowCategories, hasRowTags])
+  const batchPlan = useMemo(() => planBatch(rows), [rows])
 
   const matchesSummaryFilter = useCallback((row, filter) => {
     const currentFilter = String(filter || 'all').toLowerCase()
@@ -534,8 +519,8 @@ export default function BatchTable() {
     const retryable = st === 'borrador' || st === 'error'
 
     if (currentFilter === 'all') return true
-    if (currentFilter === 'ready') return retryable && isRowReadyForQueue(row)
-    if (currentFilter === 'pending') return retryable && !isRowReadyForQueue(row)
+    if (currentFilter === 'ready') return retryable && batchPlan.readyIds.has(row.id)
+    if (currentFilter === 'pending') return retryable && !batchPlan.readyIds.has(row.id)
     if (currentFilter === 'processing') return st === 'procesando'
     if (currentFilter === 'active') {
       const main = String(row?.mainStatus || '').toUpperCase()
@@ -549,7 +534,7 @@ export default function BatchTable() {
       return Number(row?.pesoMB || 0) >= minSizeMb
     }
     return true
-  }, [isRowReadyForQueue, sizeFilterGb])
+  }, [batchPlan, sizeFilterGb])
 
   const handleSummaryFilterChange = useCallback((nextFilter) => {
     setOnlyDoubts(false)
@@ -560,12 +545,19 @@ export default function BatchTable() {
 
   const reviewRows = useMemo(() => {
     return rows.filter((r) => {
-      if (onlyDoubts) return r.estado === 'borrador' && r.codex?.state === 'review'
-      if (onlyPhotos) return r.estado === 'borrador' && r.qrReview?.codexPhoto && r.qrReview.pending > 0
+      if (onlyDoubts) return isDoubt(r)
+      if (onlyPhotos) return isEditable(r) && needsPhotos(r)
       const st = String(r?.estado || '').toLowerCase()
       return st === 'borrador' || st === 'error'
     })
   }, [rows, onlyDoubts, onlyPhotos])
+
+  useEffect(() => {
+    if (!reviewRows.length) {
+      if (onlyDoubts) setOnlyDoubts(false)
+      if (onlyPhotos) setOnlyPhotos(false)
+    }
+  }, [onlyDoubts, onlyPhotos, reviewRows.length])
 
   const pendingBatchIds = useMemo(() => reviewRows
     .filter((row) => row.qrReview?.status === 'review' && row.qrReview.pending > 0)
@@ -982,10 +974,6 @@ export default function BatchTable() {
   const [createModalRowId, setCreateModalRowId] = useState(null)
 
   useEffect(() => {
-    cuentasRef.current = Array.isArray(cuentas) ? cuentas : []
-  }, [cuentas])
-
-  useEffect(() => {
     distributionAccountIdsRef.current = Array.isArray(distributionAccountIds) ? distributionAccountIds : []
   }, [distributionAccountIds])
 
@@ -1043,10 +1031,7 @@ export default function BatchTable() {
     try { e.target.value = '' } catch {}
   }, [pickScpFile])
 
-  const refreshBatchAccounts = useCallback(async ({ silent = false } = {}) => {
-    if (isRefreshingAccountsRef.current) return cuentasRef.current
-    isRefreshingAccountsRef.current = true
-    setIsRefreshingAccounts(true)
+  const loadAccounts = useCallback(async ({ silent = false } = {}) => {
     try {
       const accs = await http.getData('/accounts?batchUpload=1')
       const list = Array.isArray(accs?.data) ? accs.data : []
@@ -1098,12 +1083,16 @@ export default function BatchTable() {
       if (!silent) {
         setToast({ open: true, msg: 'No se pudo refrescar cuentas ahora.', type: 'warning' })
       }
-      return cuentasRef.current
-    } finally {
-      isRefreshingAccountsRef.current = false
-      setIsRefreshingAccounts(false)
+      return null
     }
   }, [http])
+
+  const refreshBatchAccounts = useCallback((options) => {
+    if (!accountsRequest.current) {
+      accountsRequest.current = loadAccounts(options).finally(() => { accountsRequest.current = null })
+    }
+    return accountsRequest.current
+  }, [loadAccounts])
 
   useEffect(() => {
     async function fetchCatalogs() {
@@ -1249,13 +1238,17 @@ export default function BatchTable() {
     }
   }
 
+  const queueRequest = useRef(0)
+  const appliedQueueRequest = useRef(0)
   const fetchQueue = async ({ forceBackendDraft = false } = {}) => {
      try {
+       const request = ++queueRequest.current
        const qrSequenceAtRequest = qrUpdateSequenceRef.current
        const revision = codexRevision.current
        const res = await http.getData('/batch-imports')
-       if (revision !== codexRevision.current) return
+       if (revision !== codexRevision.current || request < appliedQueueRequest.current) return
        if (res.data?.success && res.data?.items) {
+          appliedQueueRequest.current = request
           setCodexHistory(res.data.codexHistory || [])
           setCodexTrash(res.data.items.filter(item => item.codex?.state === 'discard').map(mapBackendItemToRow))
           // Filter out any items that were optimistically deleted or successfully confirmed deleted to prevent lag/cache reinsertions
@@ -1279,7 +1272,7 @@ export default function BatchTable() {
                }
                
                // Preservar ediciones locales si sigue en borrador
-               if (!forceBackendDraft && existing && existing.estado === 'borrador' && estadoDB === 'borrador') {
+               if (!forceBackendDraft && existing && isEditable(existing) && existing.estado === estadoDB) {
                  const backendCats = Array.isArray(item.categories) ? item.categories : []
                  const backendTags = Array.isArray(item.tags) ? item.tags : []
                  const localCats = Array.isArray(existing.categorias) ? existing.categorias : []
@@ -1370,8 +1363,9 @@ export default function BatchTable() {
     }
   }
 
-  const approveAllBatchPending = async () => {
-    if (!pendingBatchIds.length || isApprovingPendingBatch || isProcessing || isStoppingAll) return
+  const approvePendingPhotos = async () => {
+    if (!pendingBatchIds.length || approvalLock.current || isProcessing || isStoppingAll) return
+    approvalLock.current = true
     setIsApprovingPendingBatch(true)
     try {
       const { data } = await http.postData('/batch-imports/photos/approve-pending', { itemIds: pendingBatchIds })
@@ -1382,7 +1376,9 @@ export default function BatchTable() {
       setToast({ open: true, msg: [summary, skipped].filter(Boolean).join(' '), type: skipped ? 'warning' : 'success' })
     } catch (error) {
       setToast({ open: true, msg: error.response?.data?.message || error.message || qrText.quickActionError, type: 'error' })
+      return false
     } finally {
+      approvalLock.current = false
       setIsApprovingPendingBatch(false)
       void fetchQueueRef.current()
     }
@@ -1401,7 +1397,7 @@ export default function BatchTable() {
           loading={isApprovingPendingBatch}
           loadingPosition={reviewMode ? 'center' : 'start'}
           disabled={!pendingBatchIds.length || isProcessing || isStoppingAll}
-          onClick={approveAllBatchPending}
+          onClick={() => gate.track(approvePendingPhotos())}
           sx={{ whiteSpace: 'nowrap', textTransform: 'none', fontWeight: 700, ...(reviewMode && { minWidth: 24, width: 24, height: 24, p: 0 }) }}
         >
           {reviewMode ? <TaskAltIcon sx={{ fontSize: 16 }} /> : qrText.batchApprovePending}
@@ -1435,7 +1431,7 @@ export default function BatchTable() {
         setPrecalcStatus((prev) => {
           // Si acaba de terminar de correr, refrescamos la tabla con fetchQueue
           if (prev.running && !st.running) {
-            void fetchQueue({ forceBackendDraft: true })
+            void fetchQueueRef.current()
           }
           return {
             running: Boolean(st.running),
@@ -1486,7 +1482,7 @@ export default function BatchTable() {
       const res = await http.postData('/batch-imports/precalculate-similars/stop', {})
       if (res?.data?.success) {
         setPrecalcStatus((prev) => ({ ...prev, running: false }))
-        void fetchQueue({ forceBackendDraft: true })
+        void fetchQueueRef.current()
       }
     } catch (e) {
       console.error('Error deteniendo pre-cálculo de similares:', e)
@@ -1875,30 +1871,36 @@ export default function BatchTable() {
     setCreateModalType('')
   }
 
+  const patchItem = useCallback((id, changes) =>
+    gate.track(http.patchData('/batch-imports/items', id, changes)), [gate, http])
+
   const handleCuentaChange = useCallback(async (rowId, value) => {
+    if (distributionLock.current) {
+      setToast({ open: true, msg: uploadText.distributing, type: 'info' })
+      return
+    }
     setRows(prev => prev.map(r => Number(r?.id || 0) === Number(rowId) ? { ...r, cuenta: value } : r))
 
     if (rowId) {
       try {
-        await http.patchData('/batch-imports/items', rowId, {
+        await patchItem(rowId, {
           targetAccount: value ? Number(value) : null
         })
       } catch (e) {
         console.error('Error saving account to DB:', e)
       }
     }
-  }, [http])
+  }, [patchItem, uploadText])
 
-  const handleClearAccounts = async () => {
+  const clearAccounts = async () => {
     const currentRows = rowsRef.current
-    const updated = currentRows.map((r) => {
+    setRows(current => current.map((r) => {
       const st = String(r?.estado || '').toLowerCase()
       if (st === 'borrador' || st === 'error') {
         return { ...r, cuenta: '' }
       }
       return r
-    })
-    setRows(updated)
+    }))
     setDistributionAccountIds([])
     distributionAccountIdsRef.current = []
     distributionSelectionDirtyRef.current = false
@@ -1914,11 +1916,13 @@ export default function BatchTable() {
           id: row.id,
           targetAccount: null
         }))
-        await http.postData('/batch-imports/items-bulk', { items: payloadItems })
+        const { data } = await http.postData('/batch-imports/items-bulk', { items: payloadItems })
+        if (!data?.success) throw new Error(data?.message || qrText.batchSaveFailed)
         setToast({ open: true, msg: 'Cuentas desasignadas de todos los assets y guardado en la BD.', type: 'success' })
       } catch (e) {
         console.error('Error al guardar desasignación en BD:', e)
         setToast({ open: true, msg: 'Cuentas desasignadas localmente, pero falló al guardar en la BD.', type: 'error' })
+        return false
       }
     } else {
       setToast({ open: true, msg: 'No hay cuentas que desasignar.', type: 'info' })
@@ -1945,7 +1949,7 @@ export default function BatchTable() {
     const row = rowsRef.current.find(r => Number(r?.id || 0) === Number(rowId))
     if (!row || !row.id) return
     try {
-      await http.patchData('/batch-imports/items', row.id, {
+      await patchItem(row.id, {
         title: row.nombre,
         titleEn: row.nombreEn,
         description: row.description,
@@ -1960,7 +1964,7 @@ export default function BatchTable() {
       console.error('Error saving row:', e)
       setToast({ open: true, msg: 'Error al guardar los cambios de la fila.', type: 'error' })
     }
-  }, [http])
+  }, [patchItem])
 
   const handleQuickAdultos = useCallback(async (rowId) => {
     const currentRow = rowsRef.current.find(r => Number(r?.id || 0) === Number(rowId))
@@ -1979,7 +1983,7 @@ export default function BatchTable() {
       setRows(prev => prev.map(r => Number(r?.id || 0) === Number(rowId) ? { ...r, tags: nextTags } : r))
 
       try {
-        await http.patchData('/batch-imports/items', currentRow.id, {
+        await patchItem(currentRow.id, {
           tags: nextTags
         })
         setToast({ open: true, msg: 'Marcado como Adultos exitosamente.', type: 'success' })
@@ -1988,7 +1992,7 @@ export default function BatchTable() {
         setToast({ open: true, msg: 'Error al marcar como Adultos en la BD.', type: 'error' })
       }
     }
-  }, [http])
+  }, [patchItem])
 
   const handleGenerateSingleDescription = useCallback(async (rowId) => {
     const row = rowsRef.current.find(r => Number(r?.id || 0) === Number(rowId))
@@ -2018,28 +2022,28 @@ export default function BatchTable() {
 
     if (rowId) {
       try {
-        await http.patchData('/batch-imports/items', rowId, {
+        await patchItem(rowId, {
           categories: value
         })
       } catch (e) {
         console.error('Error saving categories:', e)
       }
     }
-  }, [http])
+  }, [patchItem])
 
   const handleTagsChange = useCallback(async (rowId, value) => {
     setRows(prev => prev.map(r => Number(r?.id || 0) === Number(rowId) ? { ...r, tags: value } : r))
 
     if (rowId) {
       try {
-        await http.patchData('/batch-imports/items', rowId, {
+        await patchItem(rowId, {
           tags: value
         })
       } catch (e) {
         console.error('Error saving tags:', e)
       }
     }
-  }, [http])
+  }, [patchItem])
 
   // ── Pincel: categorías/tags extra que se suman a lo que puso la IA ──
   const [brushCategories, setBrushCategories] = useState([])
@@ -2098,15 +2102,15 @@ export default function BatchTable() {
     setRows(prev => prev.map(r => Number(r?.id || 0) === Number(rowId) ? { ...r, categorias: nextCats, tags: nextTags } : r))
 
     try {
-      await http.patchData('/batch-imports/items', row.id, { categories: nextCats, tags: nextTags })
+      await patchItem(row.id, { categories: nextCats, tags: nextTags })
     } catch (e) {
       console.error('Error applying brush:', e)
       setToast({ open: true, msg: 'Error al guardar el pincel en la BD.', type: 'error' })
     }
-  }, [http, brushCategories, brushTags, brushCatKeys, brushTagKeys])
+  }, [patchItem, brushCategories, brushTags, brushCatKeys, brushTagKeys])
 
   const coverSaving = useRef(new Set())
-  const handleSetPrimaryImage = useCallback(async (rowId, imageIdx) => {
+  const savePrimaryImage = useCallback(async (rowId, imageIdx) => {
     const row = rowsRef.current.find(r => r.id === rowId)
     const path = row?.imagenes?.[imageIdx]
     if (!path || !imageIdx || coverSaving.current.has(rowId)) return
@@ -2121,12 +2125,16 @@ export default function BatchTable() {
       setToast({ open: true, msg: 'Portada guardada', type: 'success' })
     } catch (e) {
       setToast({ open: true, msg: e.response?.data?.message || e.message, type: 'error' })
+      return false
     } finally {
       coverSaving.current.delete(rowId)
     }
   }, [http, applyQrReviewChanges])
 
-  const excludeGalleryImage = useCallback(async (rowId, path) => {
+  const handleSetPrimaryImage = useCallback((rowId, index) =>
+    gate.track(savePrimaryImage(rowId, index)), [gate, savePrimaryImage])
+
+  const saveGalleryExclusion = useCallback(async (rowId, path) => {
     const response = await http.postData('/batch-imports/items/' + rowId + '/gallery-exclusions', { path })
     if (!response?.data?.success || !response.data.review) {
       throw new Error(response?.data?.message || qrText.removeError)
@@ -2134,6 +2142,9 @@ export default function BatchTable() {
     handleQrReviewChange(rowId, response.data.review)
     return response.data.review
   }, [http, handleQrReviewChange, qrText])
+
+  const excludeGalleryImage = useCallback((rowId, path) =>
+    gate.track(saveGalleryExclusion(rowId, path)), [gate, saveGalleryExclusion])
 
   const handleDeleteImage = useCallback(async (rowId, imageIdx) => {
     const row = rowsRef.current.find(entry => entry.id === rowId)
@@ -2147,7 +2158,7 @@ export default function BatchTable() {
     }
   }, [excludeGalleryImage, qrText])
 
-  const saveCodex = useCallback(async (row, action) => {
+  const updateCodex = useCallback(async (row, action) => {
     const { data } = await http.postData('/batch-imports/items/' + row.id + '/codex', { action, version: row.codex.version })
     if (!data?.codex) throw Error(data?.message || 'No se pudo guardar la decisión')
     codexRevision.current++
@@ -2157,6 +2168,9 @@ export default function BatchTable() {
     setCodexTrash(prev => action === 'discard' ? [updated, ...prev] : prev.filter(r => r.id !== row.id))
     return updated
   }, [http])
+
+  const saveCodex = useCallback((row, action) =>
+    gate.track(updateCodex(row, action)), [gate, updateCodex])
 
   const decideDoubt = useCallback(async (rowId, action = 'keep', undo = false) => {
     const row = undo ? undoDecision?.row : rowsRef.current.find(r => r.id === rowId)
@@ -2472,11 +2486,25 @@ export default function BatchTable() {
 
   // --- LOGICA DE AUTO DISTRIBUCION ---
   // selectUsedAccounts: al terminar, marca en "Cuentas destino" las cuentas que se usaron (botón Auto distribuir).
-  const handleAutoDistribute = async ({ preferredAccountIds = [], selectUsedAccounts = false } = {}) => {
+  const changeDistribution = async (operation) => {
+    if (isProcessing || distributionLock.current) return
+    distributionLock.current = true
+    setIsDistributing(true)
+    try {
+      await gate.track(operation())
+    } catch (error) {
+      setToast({ open: true, msg: error.response?.data?.message || uploadText.distributionFailed, type: 'error' })
+    } finally {
+      distributionLock.current = false
+      setIsDistributing(false)
+    }
+  }
+
+  const distributeAccounts = async ({ preferredAccountIds = [], selectUsedAccounts = false } = {}) => {
     const freshAccounts = await refreshBatchAccounts({ silent: true })
     if (!Array.isArray(freshAccounts) || freshAccounts.length === 0) {
-      setToast({ open: true, msg: 'No hay cuentas disponibles para distribuir.', type: 'warning' })
-      return
+      setToast({ open: true, msg: uploadText.noAccounts, type: 'warning' })
+      return false
     }
 
     const preferredSet = new Set(
@@ -2486,14 +2514,11 @@ export default function BatchTable() {
     )
 
     const currentRows = rowsRef.current
-    const pendingRows = currentRows.filter((r) => {
-      const st = String(r?.estado || '').toLowerCase()
-      return st !== 'completado' && st !== 'procesando'
-    })
+    const pendingRows = currentRows.filter(isEditable)
 
     if (!pendingRows.length) {
       setToast({ open: true, msg: 'No hay items en borrador/error para redistribuir.', type: 'info' })
-      return
+      return false
     }
 
     const minPendingMb = pendingRows
@@ -2535,24 +2560,19 @@ export default function BatchTable() {
           : `No hay cuentas con espacio suficiente. Mínimo requerido: ${(minRequiredFreeMb / 1024).toFixed(2)} GB libres.`,
         type: 'warning',
       })
-      return
+      return false
     }
 
-    const updatedRows = currentRows.map(r => ({ ...r }))
-    const candidatesBySize = updatedRows
-      .map((row, index) => ({ row, index, pesoMb: Math.max(0, Number(row?.pesoMB || 0)) }))
-      .filter(({ row }) => {
-        const st = String(row?.estado || '').toLowerCase()
-        return st !== 'completado' && st !== 'procesando'
-      })
+    const candidatesBySize = pendingRows
+      .map(row => ({ id: row.id, pesoMb: Math.max(0, Number(row.pesoMB || 0)) }))
       .sort((a, b) => b.pesoMb - a.pesoMb)
 
     let unassignedCount = 0
     let unassignedMb = 0
     const usedAccountIds = new Set()
 
-    for (const { index, pesoMb } of candidatesBySize) {
-      const row = updatedRows[index]
+    const assignments = new Map()
+    for (const { id, pesoMb } of candidatesBySize) {
       // Entre las cuentas donde cabe, la que quede más justa (se llenan primero las más ocupadas)
       const fitCandidates = accountsStatus
         .map((a) => ({ a, remaining: remainingOf(a) }))
@@ -2562,19 +2582,25 @@ export default function BatchTable() {
       const bestAccount = fitCandidates[0]?.a
 
       if (bestAccount) {
-        row.cuenta = bestAccount.id
+        assignments.set(id, bestAccount.id)
         usedAccountIds.add(Number(bestAccount.id))
         for (const r of bestAccount.resources) {
           resourceFreeMb.set(r.id, Math.max(0, (resourceFreeMb.get(r.id) ?? 0) - pesoMb))
         }
       } else {
-        row.cuenta = ''
+        assignments.set(id, '')
         unassignedCount++
         unassignedMb += pesoMb
       }
     }
 
-    setRows(updatedRows)
+    const items = Array.from(assignments, ([id, account]) => ({ id, targetAccount: Number(account) || null }))
+    const { data } = await http.postData('/batch-imports/items-bulk', { items })
+    if (!data?.success) throw new Error(data?.message || qrText.batchSaveFailed)
+    // El reparto solo modifica la cuenta. Conserva las fotos y decisiones recibidas mientras se guardaba.
+    setRows(current => current.map(row => isEditable(row) && assignments.has(row.id)
+      ? { ...row, cuenta: assignments.get(row.id) }
+      : row))
 
     if (selectUsedAccounts) {
       const usedIds = Array.from(usedAccountIds)
@@ -2588,24 +2614,13 @@ export default function BatchTable() {
         ? ` · Faltaron ${unassignedCount} assets (${(unassignedMb / 1024).toFixed(2)} GB) por falta de espacio: quedaron sin asignar.`
         : '.')
 
-    const itemsToSave = updatedRows.filter(r => {
-      const st = String(r?.estado || '').toLowerCase()
-      return st === 'borrador' || st === 'error'
-    })
-
-    try {
-      const payloadItems = itemsToSave.map(row => ({
-        id: row.id,
-        targetAccount: row.cuenta ? Number(row.cuenta) : null
-      }))
-      await http.postData('/batch-imports/items-bulk', { items: payloadItems })
-      
-      setToast({ open: true, msg: summaryMsg, type: unassignedCount > 0 ? 'warning' : 'success' })
-    } catch (e) {
-      console.error('Error al guardar auto-distribución en la BD:', e)
-      setToast({ open: true, msg: 'Distribución realizada localmente, pero falló al guardar en la BD.', type: 'error' })
-    }
+    const doubts = rowsRef.current.filter(isDoubt).length
+    const hint = doubts ? ' · ' + uploadText.doubts.replace('{count}', doubts) : ''
+    setToast({ open: true, msg: summaryMsg + hint, type: unassignedCount || doubts ? 'warning' : 'success' })
   }
+
+  const handleAutoDistribute = options => changeDistribution(() => distributeAccounts(options))
+  const handleClearAccounts = () => changeDistribution(clearAccounts)
 
   const handleDistributionAccountsChange = (event) => {
     const rawValue = event?.target?.value
@@ -2676,23 +2691,65 @@ export default function BatchTable() {
     setSelectedRowIdPerfil(null)
   }
 
-  const handleProcessBatch = async () => {
-    if (onlyDoubts || onlyPhotos) {
-      setToast({ open: true, type: 'info', msg: 'Quita el filtro de revisión para subir el lote.' })
+  const doubts = batchPlan.doubts.length
+  const photoCount = batchPlan.photoCount
+
+  // Mantener el diálogo al día cuando el escáner termina por su cuenta.
+  useEffect(() => {
+    if (!rejectedQrReview.length || qrBlockedReviewId != null) return
+    const previous = new Set(rejectedQrReview.map(item => Number(item.itemId)))
+    const current = batchPlan.blockedPhotos.filter(item => previous.has(item.itemId))
+    if (current.length === rejectedQrReview.length && current.every((item, index) =>
+      item.itemId === rejectedQrReview[index].itemId && item.status === rejectedQrReview[index].status &&
+      item.pending === rejectedQrReview[index].pending)) return
+    setRejectedQrReview(current)
+    if (!current.length) setQrBlockedDialogOpen(false)
+  }, [batchPlan, qrBlockedReviewId, rejectedQrReview])
+
+
+  const missingText = Object.entries(batchPlan.missing)
+    .filter(([, count]) => count)
+    .map(([key, count]) => uploadText[key].replace('{count}', count))
+    .join(' · ')
+  const doubtText = doubts ? uploadText.doubts.replace('{count}', doubts) : ''
+  const blockedText = photoCount ? uploadText.photos.replace('{count}', photoCount) : ''
+  const pendingText = [doubtText, blockedText, missingText].filter(Boolean).join(' · ')
+
+  const showDoubts = () => {
+    setQrFocus(null)
+    setSummaryFilter('all')
+    nextDoubt.current = 0
+    setOnlyPhotos(false)
+    setOnlyDoubts(true)
+    summaryRef.current?.scrollIntoView({ block: 'center' })
+  }
+
+  const showBlockedPhotos = (blocked) => {
+    setRejectedQrReview(blocked)
+    setQrBlockedDialogOpen(true)
+    void fetchQueueRef.current()
+  }
+
+  const handleProcessBatch = () => {
+    if (isStoppingAll || isProcessing || onlyDoubts || onlyPhotos || !gate.request(rows)) return
+    setIsProcessing(true)
+  }
+
+  const sendToWorker = async ({ ids, failed }) => {
+    if (failed || isStoppingAll) {
+      setToast({ open: true, msg: uploadText.saveFailed, type: 'error' })
       return
     }
-    if (isProcessing || isStoppingAll || isApprovingPendingBatch) return
-    const retryableRows = rows.filter(r => r.estado === 'borrador' || r.estado === 'error')
-    if (retryableRows.length === 0) return
-
-    const readyRows = retryableRows.filter(isRowReadyForQueue)
-    const pendingRows = retryableRows.filter((r) => !isRowReadyForQueue(r))
-    if (readyRows.length === 0) {
-      setToast({
-        open: true,
-        msg: 'No hay assets listos. Completa cuenta, categoría y tags para al menos un item.',
-        type: 'warning'
-      })
+    const plan = planBatch(rows, ids)
+    if (plan.blockedPhotos.length) {
+      showBlockedPhotos(plan.blockedPhotos)
+      return
+    }
+    const readyRows = plan.ready
+    const pendingCount = plan.total - readyRows.length
+    if (!readyRows.length) {
+      if (plan.doubts.length) showDoubts()
+      setToast({ open: true, msg: pendingText || uploadText.noDrafts, type: 'warning' })
       return
     }
 
@@ -2734,7 +2791,6 @@ export default function BatchTable() {
       return
     }
 
-    setIsProcessing(true)
     setToast({ open: true, msg: qrText.checkingBatchUpload, type: 'info' })
 
     try {
@@ -2766,11 +2822,17 @@ export default function BatchTable() {
       const itemIds = readyRowsSorted.map(r => r.id)
       const res = await http.postData('/batch-imports/confirm', { itemIds })
       const blockedQr = Array.isArray(res.data?.rejectedQrReview) ? res.data.rejectedQrReview : []
+      if (blockedQr.length) {
+        applyQrReviewChanges(blockedQr.map(item => {
+          const prior = readyRows.find(row => row.id === Number(item.itemId))?.qrReview
+          return { itemId: item.itemId, review: { ...prior, status: item.status, pending: item.pending } }
+        }))
+      }
       setRejectedQrReview(blockedQr)
       setQrBlockedDialogOpen(blockedQr.length > 0)
       if (blockedQr.length > 0) {
         setToast({ open: true, msg: qrText.batchUploadBlocked, type: 'warning' })
-        void fetchQueue()
+        await fetchQueueRef.current()
         return
       }
 
@@ -2782,8 +2844,8 @@ export default function BatchTable() {
         const renamedCount = Array.isArray(res.data?.renamed) ? res.data.renamed.length : 0
         const renameMsg = renamedCount > 0 ? ` · renombrados por duplicado: ${renamedCount}` : ''
         const confirmedCount = Number(res.data?.confirmed || 0)
-        const pendingMsg = pendingRows.length > 0
-          ? ` · pendientes por completar: ${pendingRows.length}`
+        const pendingMsg = pendingCount > 0
+          ? ` · pendientes por completar: ${pendingCount}`
           : ''
         const confirmedMsg = confirmedCount > 0
           ? `¡${confirmedCount} assets enviados a la cola de subida!${renameMsg}${pendingMsg}`
@@ -2793,21 +2855,34 @@ export default function BatchTable() {
           const confirmedIds = Array.isArray(res.data?.confirmedIds)
             ? res.data.confirmedIds.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0)
             : []
+          // No reofrecer lo confirmado aunque un GET antiguo llegue tarde o falle la recarga.
+          codexRevision.current++
+          const queued = new Set(confirmedIds)
+          setRows(current => current.map(row => queued.has(row.id) ? { ...row, estado: 'procesando' } : row))
           setWatchBatchRun({ active: true, trackedIds: confirmedIds, sawInFlight: false })
         }
-        void fetchQueue()
+        await fetchQueueRef.current()
       } else {
         setToast({ open: true, msg: res.data?.message || qrText.batchConfirmFailed, type: 'error' })
-        void fetchQueue()
+        await fetchQueueRef.current()
       }
     } catch (error) {
       console.error(error)
       setToast({ open: true, msg: error.response?.data?.message || qrText.batchConfirmFailed, type: 'error' })
-      void fetchQueue()
-    } finally {
-      setIsProcessing(false)
+      await fetchQueueRef.current()
     }
   }
+
+  // Consumir después del render que incorpora las últimas cuentas, decisiones y fotos.
+  useEffect(() => {
+    if (!isProcessing || pendingWrites) return
+    const request = gate.take()
+    if (!request) return
+    void sendToWorker(request).finally(() => {
+      gate.finish()
+      setIsProcessing(false)
+    })
+  })
 
   const handleStopAndResetToDraft = async () => {
     const hasResettable = rows.some((r) => String(r?.estado || '').toLowerCase() !== 'borrador')
@@ -2839,11 +2914,7 @@ export default function BatchTable() {
 
   const tableSummary = useMemo(() => {
     const total = rows.length
-    const retryableRows = rows.filter((r) => r.estado === 'borrador' || r.estado === 'error')
-    const retryable = retryableRows.length
-
-    const readyRows = retryableRows.filter(isRowReadyForQueue)
-
+    const { total: retryable, ready: readyRows } = batchPlan
     const ready = readyRows.length
     const missing = Math.max(0, retryable - ready)
     const processing = rows.filter((r) => r.estado === 'procesando').length
@@ -2875,7 +2946,7 @@ export default function BatchTable() {
       readyGb,
       heavyCount,
     }
-  }, [rows, isRowReadyForQueue, sizeFilterGb])
+  }, [rows, batchPlan, sizeFilterGb])
 
   const distributionSelectionSummary = useMemo(() => {
     const selectedIds = Array.from(new Set(
@@ -2917,9 +2988,6 @@ export default function BatchTable() {
 
 
 
-  const doubts = rows.filter(r => r.estado === 'borrador' && r.codex?.state === 'review').length
-  const checkedPhotos = rows.filter(r => r.estado === 'borrador' && r.qrReview?.codexPhoto)
-  const photoCount = checkedPhotos.filter(r => r.qrReview.pending > 0).length
   const codexButton = (
     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
       <Tooltip title={onlyDoubts ? 'Quitar filtro · Espacio conserva · F descarta · A/D navegan' : 'Mostrar solo los dudosos en la lista'}>
@@ -2934,8 +3002,8 @@ export default function BatchTable() {
             setOnlyDoubts(v => !v)
           }}>Dudosos {doubts}{onlyDoubts ? ' ×' : ''}</Button>
       </Tooltip>
-      {(checkedPhotos.length > 0 || onlyPhotos) && (
-        <Tooltip title={photoCount ? 'Fotos que Codex dejó para tu decisión. Pulsa el aviso QR de la fila.' : 'Fotos revisadas por Codex sin pendientes'}>
+      {(batchPlan.total > 0 || onlyPhotos) && (
+        <Tooltip title={photoCount ? uploadText.photosHint : uploadText.photosDone}>
           <Button size="small" aria-pressed={onlyPhotos} variant={onlyPhotos ? 'contained' : 'outlined'} color={photoCount ? 'warning' : 'success'}
             sx={{ px: 0.5, minWidth: 0, height: 24, fontSize: 11, fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap' }}
             onClick={e => {
@@ -2964,6 +3032,7 @@ export default function BatchTable() {
         transition: 'padding 180ms ease'
       }}
     >
+      <div inert={isProcessing} style={{ display: 'contents' }}>
       {!reviewMode && <Box sx={{ mb: 1 }}>{codexButton}
         <Button size="small" sx={{ textTransform: 'none' }} onClick={() => { setUndoDecision(null); setCodexOpen(true) }}>Papelera ({codexTrash.length + codexHistory.length})</Button>
       </Box>}
@@ -3017,6 +3086,8 @@ export default function BatchTable() {
           isApplyingAiMetadata={isApplyingAiMetadata}
           isRetryingAi={isRetryingAi}
           isProcessing={isProcessing}
+          isDistributing={isDistributing}
+          uploadText={uploadText}
           isStoppingAll={isStoppingAll}
           aiRetryCandidateIds={aiRetryCandidateIds}
           handleScanLocal={handleScanLocal}
@@ -3083,6 +3154,22 @@ export default function BatchTable() {
         />
       )}
 
+      {!reviewMode && (
+        <Box ref={summaryRef} aria-live="polite">
+          {(pendingText || onlyDoubts || onlyPhotos) && (
+            <Alert severity={doubts || blockedText ? 'warning' : 'info'} sx={{ mb: 1.5, py: 0, alignItems: 'center' }}
+              action={onlyDoubts || onlyPhotos
+                ? <Button color="inherit" size="small" onClick={() => handleSummaryFilterChange('all')}>{uploadText.back}</Button>
+                : doubts > 0
+                  ? <Button color="inherit" size="small" onClick={showDoubts}>{uploadText.review}</Button>
+                  : null}>
+              <strong>{pendingText}</strong>
+              {doubts > 0 && <Typography variant="body2">{uploadText.reviewHint}</Typography>}
+            </Alert>
+          )}
+        </Box>
+      )}
+
       {/* ═══════════ TABLA DE DATOS VIRTUALIZADA ═══════════ */}
       {rejectedQrReview.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => setQrBlockedDialogOpen(true)}>Ver modelos</Button>}>
@@ -3129,13 +3216,26 @@ export default function BatchTable() {
         onReviewCodex={decideDoubt}
       />
 
+      </div>
       {/* ═══════════ PIE: TOTAL GB + BOTÓN SUBIR ═══════════ */}
       {!reviewMode && (
         <BatchFooter
           rows={rows}
           isProcessing={isProcessing}
-          isStoppingAll={isStoppingAll}
-          isApprovingPendingBatch={isApprovingPendingBatch}
+          isStoppingAll={isStoppingAll || isRequestingPhotoRescan}
+          plan={batchPlan}
+          waiting={pendingWrites > 0}
+          preparing={isApprovingPendingBatch || isDistributing}
+          filtered={onlyDoubts || onlyPhotos}
+          pendingText={pendingText}
+          text={uploadText}
+          onShowAll={() => handleSummaryFilterChange('all')}
+          onShowDoubts={showDoubts}
+          onShowPhotos={() => showBlockedPhotos(batchPlan.blockedPhotos)}
+          onShowMissing={() => {
+            setSummaryFilter('pending')
+            summaryRef.current?.scrollIntoView({ block: 'center' })
+          }}
           handleProcessBatch={handleProcessBatch}
         />
       )}

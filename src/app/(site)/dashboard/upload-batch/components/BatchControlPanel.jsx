@@ -42,6 +42,8 @@ export default function BatchControlPanel({
   isApplyingAiMetadata,
   isRetryingAi,
   isProcessing,
+  isDistributing,
+  uploadText,
   isStoppingAll,
   aiRetryCandidateIds,
   handleScanLocal,
@@ -281,6 +283,7 @@ export default function BatchControlPanel({
               <Select
                 multiple
                 displayEmpty
+                disabled={isProcessing || isDistributing}
                 value={distributionAccountIds || []}
                 onChange={handleDistributionAccountsChange}
                 onOpen={handleDistributionSelectorOpen}
@@ -343,7 +346,8 @@ export default function BatchControlPanel({
                   variant="outlined"
                   size="small"
                   startIcon={<AutoAwesomeIcon />}
-                  disabled={isProcessing}
+                  loading={isDistributing}
+                  disabled={isProcessing || isDistributing}
                   onClick={async () => {
                     if (await confirmAlert('¿Auto distribuir?', 'Se reasignará la cuenta de todos los assets pendientes usando todas las cuentas disponibles, empezando por las que tienen menos espacio libre. Los que no quepan quedarán sin asignar.')) {
                       handleAutoDistribute({ selectUsedAccounts: true })
@@ -356,7 +360,7 @@ export default function BatchControlPanel({
                     '&:hover': { borderColor: '#38bdf8', bgcolor: 'rgba(56,189,248,0.1)' }
                   }}
                 >
-                  Auto distribuir
+                  {isDistributing ? uploadText.distributing : uploadText.distribute}
                 </Button>
               </span>
             </Tooltip>
@@ -365,6 +369,7 @@ export default function BatchControlPanel({
               <Button
                 variant="outlined"
                 size="small"
+                disabled={isProcessing || isDistributing}
                 onClick={async () => {
                   if (await confirmAlert('¿Deseleccionar cuentas?', '¿Quitar todas las cuentas asignadas a los assets y desmarcar las cuentas de destino?')) {
                     handleClearAccounts()
