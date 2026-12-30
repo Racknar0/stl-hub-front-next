@@ -65,7 +65,7 @@ export default function PricingSection({
         const onView = () => {
             if (viewedRef.current) return;
             viewedRef.current = true;
-            trackCommerce('pricing_view', { surface: 'pricing' });
+            trackCommerce('pricing_view', { surface: 'pricing', returnTo: assetPath, assetId: preview.assetId });
         };
         if (typeof IntersectionObserver === 'undefined') {
             onView();
@@ -78,12 +78,14 @@ export default function PricingSection({
         });
         observer.observe(gridRef.current);
         return () => observer.disconnect();
-    }, [paymentOnly, plans]);
+    }, [paymentOnly, plans, assetPath, preview.assetId]);
 
     const continueWith = useCallback(plan => {
         if (!plan || !hydrated) return;
         const surface = paymentOnly ? 'chat' : 'pricing';
-        trackCommerce('plan_selected', { planId: plan.id, surface, amount: plan.total, currency: 'USD' });
+        trackCommerce('plan_selected', {
+            planId: plan.id, surface, amount: plan.total, currency: 'USD', returnTo: assetPath, assetId: preview.assetId,
+        });
         http.postData('metrics/plan-click', { planId: plan.id }).catch(() => {});
         if (!userId) {
             setStep('access');
@@ -98,7 +100,7 @@ export default function PricingSection({
                 items: [{ item_id: plan.id, item_name: `Plan ${plan.name} days`, price: plan.total, quantity: 1 }],
             },
         });
-    }, [hydrated, paymentOnly, userId]);
+    }, [hydrated, paymentOnly, userId, assetPath, preview.assetId]);
 
     useEffect(() => {
         if (!paymentOnly || !selected || !hydrated || autoSelectedRef.current) return;
@@ -121,10 +123,11 @@ export default function PricingSection({
         const provider = method === 'paypal' ? 'PAYPAL' : 'MERCADOPAGO';
         setPaymentError('');
         trackCommerce('checkout_started', {
-            planId: selected.id, surface: 'pricing', reason: provider.toLowerCase(),
+            planId: selected.id, surface: paymentOnly ? 'chat' : 'pricing', reason: provider.toLowerCase(),
+            returnTo: assetPath, assetId: preview.assetId,
             amount: selected.total, currency: 'USD',
         });
-        const pending = startPaymentAttempt(provider, selected.id);
+        const pending = startPaymentAttempt(provider, selected.id, assetPath);
         attemptRef.current = pending;
         if (method === 'paypal') {
             setAttemptId(null);
@@ -137,7 +140,7 @@ export default function PricingSection({
         try {
             const attempt = await withTimeout(pending, 2000);
             const { data } = await http.postData('payments/mercadopago/preference', {
-                planId: selected.id, userId, ...paymentContext(), attemptId: attempt,
+                planId: selected.id, userId, ...paymentContext(assetPath), attemptId: attempt,
             }, { timeout: 18000 });
             if (!data?.initPoint) throw new Error('Missing checkout URL');
             const tracked = data.attemptId || attempt;

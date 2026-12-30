@@ -1,24 +1,24 @@
 // Seguimiento de intentos de pago (PayPal / MercadoPago).
 // Todo es "fire and forget": si falla, el flujo de pago sigue igual.
 import HttpService from '@/services/HttpService';
-import { getCommerceContext } from '@/helpers/commerce';
+import { getConversionContext } from '@/helpers/commerce';
 import { getTrackingFromMiddlewareCookie } from '@/helpers/attributionCookie';
 
 const http = new HttpService();
 const MP_ATTEMPT_KEY = 'stlhub_mp_attempt';
 
-export function paymentContext() {
+export function paymentContext(assetPath = null) {
   try {
-    return { ...getCommerceContext(), tracking: getTrackingFromMiddlewareCookie('last') };
+    return { ...getConversionContext(assetPath), tracking: getTrackingFromMiddlewareCookie('last') };
   } catch {
     return {};
   }
 }
 
 // Crea el intento cuando el usuario elige el método. Devuelve el id o null.
-export async function startPaymentAttempt(provider, planId) {
+export async function startPaymentAttempt(provider, planId, assetPath = null) {
   try {
-    const res = await http.postData('payments/attempts', { provider, planId, ...paymentContext() });
+    const res = await http.postData('payments/attempts', { provider, planId, ...paymentContext(assetPath) });
     return res?.data?.attemptId || null;
   } catch {
     return null;

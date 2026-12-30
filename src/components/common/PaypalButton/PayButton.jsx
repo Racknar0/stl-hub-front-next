@@ -42,7 +42,7 @@ const PayButton = ({
                     const response = await httpService.postData('payments/paypal/order', {
                         planId : plan.id,
                         userId,
-                        ...paymentContext(),
+                        ...paymentContext(assetPath),
                         attemptId: attemptIdRef.current,
                     });
                     const { id, attemptId: serverAttemptId } = await response.data; // Aca se extrae el id
@@ -58,7 +58,7 @@ const PayButton = ({
                         orderID: data.orderID,
                         planId: plan.id,
                         userId: userId,
-                        ...paymentContext(),
+                        ...paymentContext(assetPath),
                     });
                     if (response.data?.success) {
                         confirmPaymentAsset('paypal', data.orderID, response.data);

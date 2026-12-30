@@ -27,7 +27,7 @@ export default function usePlanPreview(assetPath, isEn, enabled = true) {
     }).then(({ data }) => {
       if (signal.aborted) return;
       const model = slug ? readPlanModel(data, decodeURIComponent(slug), isEn, Boolean(viewer)) : null;
-      setPreview({ slug, viewer, isEn, model, covers: slug ? [] : readPlanCovers(data) });
+      setPreview({ slug, viewer, isEn, model, assetId: model ? data.id : null, covers: slug ? [] : readPlanCovers(data) });
     }).catch(() => {
       if (!signal.aborted) setPreview({ slug, viewer, isEn, model: null, covers: [] });
     });
@@ -37,6 +37,6 @@ export default function usePlanPreview(assetPath, isEn, enabled = true) {
   // Evita mostrar la ficha anterior al cambiar de modelo o salir de la cuenta.
   const current = enabled && preview && preview.slug === slug && preview.viewer === viewer && preview.isEn === isEn;
   return current
-    ? { model: preview.model, covers: preview.covers, loading: false }
+    ? { model: preview.model, assetId: preview.assetId, covers: preview.covers, loading: false }
     : { model: null, covers: [], loading: enabled };
 }

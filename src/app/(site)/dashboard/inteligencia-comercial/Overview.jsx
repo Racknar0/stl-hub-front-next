@@ -174,8 +174,8 @@ const stageHelp = {
     en: 'After the restriction, the visitor clicked the option to subscribe or renew for that model. Viewing the offer alone appears in the interactions section.',
   },
   pricing_view: {
-    es: 'Los planes aparecieron en pantalla. Un acceso directo al pago desde el chat puede saltarse este paso y aparecer solo en Pasarelas.',
-    en: 'The pricing options appeared on screen. A direct checkout from chat can skip this step and still appear under Payment providers.',
+    es: 'Los planes aparecieron en pantalla. Una compra desde el chat puede saltarse este paso y seguir apareciendo en Rutas de compra.',
+    en: 'The pricing options appeared on screen. A purchase from chat can skip this step and still appear under Purchase paths.',
   },
   plan_selected: {
     es: 'El visitante eligió un plan. Si se detiene aquí, revisa si pudo iniciar sesión y elegir cómo pagar.',
@@ -191,12 +191,53 @@ const stageHelp = {
   },
 }
 
+function PurchasePaths({routes, sales, en}) {
+  const {t, num} = formats(en)
+  const title = t('Rutas de compra','Purchase paths')
+  const labels = {
+    chat:t('Desde el chat','From chat'), registration:t('Con registro','With sign-up'),
+    login:t('Con inicio de sesión','With sign-in'), model:t('Desde una ficha','From a model'),
+    direct:t('Desde planes','From plans'), unknown:t('Sin ruta identificada','Unidentified path'),
+  }
+  const columns = [
+    ['journeys', t('Recorridos','Journeys'), 'Pestañas con una selección de plan o un intento de pago durante el período. Cada recorrido se cuenta una vez.', 'Journeys with a plan choice or payment attempt in the period. Each journey is counted once.'],
+    ['checkouts', t('Con intento','With attempt'), 'Recorridos con al menos un intento registrado en el servidor. Los reintentos en el mismo recorrido cuentan una sola vez.', 'Journeys with one or more payment attempts on the server. Retries in a journey count once.'],
+    ['sales', t('Compras','Purchases'), 'Pagos completados en estas fechas. Un recorrido puede generar varias compras. Las compras sin vínculo claro también se incluyen en el total.', 'Completed payments within these dates. A journey can generate multiple purchases. The total also includes payments without a clear link.'],
+  ]
+  return <section className="ci-panel ci-stack">
+    <div className="ci-head">
+      <h2>{title} <Help label={title}
+        es="Si se observan varias señales, se elige una sola ruta en este orden de prioridad. Primero chat, luego registro, inicio de sesión, ficha y planes. Se consideran las acciones hasta el primer intento de pago o, si aún no lo hay, hasta la última selección de plan."
+        en="Each journey is assigned to one path. Chat takes priority, followed by sign-up, sign-in, a model view and plans. Actions are considered up to the first payment attempt or, if none, the last plan selection." /></h2>
+      <span className="ci-pill">{t('Compras totales','Total purchases')} · {num(sales)}</span>
+    </div>
+    <p className="ci-muted">{t('Aquí también entran las compras que se saltaron pasos del embudo. Cada compra aparece en una sola fila.',
+      'Includes purchases that skipped funnel steps. Each purchase appears in one row.')}</p>
+    <table className="ci-table ci-paths">
+      <thead><tr><th scope="col">{t('Ruta','Path')}</th>
+        {columns.map(([key,label,es,english]) => <th scope="col" key={key}>{label} <Help label={label} es={es} en={english} /></th>)}
+      </tr></thead>
+      <tbody>{routes.map(row => <tr key={row.key}>
+        <th scope="row">{labels[row.key]} {row.key === 'unknown' && <Help label={labels.unknown}
+          es="Puede faltar el recorrido, haber datos contradictorios o haberse iniciado el pago antes del período. Por eso puede haber compras sin un intento visible en estas fechas."
+          en="A journey can be missing or ambiguous, or payment may have started earlier. A sale can therefore appear without an attempt during the selected dates." />}</th>
+        {columns.map(([key]) => <td className={key === 'sales' && row.sales ? 'ci-plus' : ''} key={key}>{num(row[key])}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </section>
+}
+
 export function Funnel({data, en, href}) {
   const {t, num, pct} = formats(en)
-  const [direct, setDirect] = useState(false)
-  const rows = direct ? data.directStages : data.stages
+  const [mode, setMode] = useState(data.flexibleStages ? 'flexibleStages' : 'stages')
+  const views = [
+    ['flexibleStages', t('Desde la ficha','From model'), t('Desde cualquier ficha hasta elegir un plan en el mismo recorrido. El desglose por modelo está en Modelos.', 'From any model to choosing a plan in the same journey. See Models for per-model attribution.')],
+    ['directStages', t('Desde planes','From plans'), t('Incluye todos los orígenes que llegaron a precios.','Includes every source that reached pricing.')],
+    ['stages', t('Con bloqueo Premium','With Premium restriction'), t('Los primeros cuatro pasos deben ocurrir en la misma ficha y en orden.','The first four steps must happen on the same model in order.')],
+  ].filter(([key]) => data[key])
+  const rows = data[mode] || data.stages
   const [step, selectStep] = useState(0)
-  const selected = rows[step]
+  const selected = rows[step] || rows[0]
   const names = {
     model_view:t('Ficha abierta','Model opened'),download_click:t('Clic en descargar','Download click'),
     premium_blocked:t('Bloqueo Premium','Premium restriction'),premium_offer_click:t('Clic en la oferta','Offer click'),
@@ -207,6 +248,7 @@ export function Funnel({data, en, href}) {
     ['loginRequired','Acceso requerido','Login required'], ['premiumBlocked','Bloqueos Premium','Premium restrictions'],
     ['offerViews','Ofertas vistas','Offers seen'], ['offerClicks','Ofertas pulsadas','Offers clicked'],
     ['registrationStarts','Registros iniciados','Sign-ups started'], ['registrations','Registros completados','Sign-ups completed'],
+    ['logins','Sesiones iniciadas','Sign-ins'], ['opened','Enlaces abiertos','Links opened'],
     ['errors','Errores de descarga','Download errors'],
   ]
   const payments = [['approved','Aprobados','Approved'],['cancelled','Cancelados','Cancelled'],['failed','Fallidos','Failed'],['pending','Pendientes','Pending']]
@@ -218,12 +260,11 @@ export function Funnel({data, en, href}) {
           <h2>{t('Embudo de compra','Purchase funnel')} <Help label={t('Embudo de compra','Purchase funnel')}
             es="Cada barra muestra cuántos recorridos siguieron los pasos en orden. El porcentaje indica cuántos avanzaron desde el paso anterior. Pulsa una fila para ver cuántos se quedaron atrás."
             en="Each bar shows how many journeys followed the steps in order. The percentage is the share that advanced from the previous step. Select a row to see how many stopped progressing." /></h2>
-          <div className="ci-switch">{[false,true].map(flag => <button key={String(flag)} aria-pressed={flag===direct} onClick={()=>{setDirect(flag);selectStep(0)}}>
-            {flag ? t('Desde precios','From pricing') : t('Desde el modelo','From a model')}
+          <div className="ci-switch">{views.map(([key,label]) => <button key={key} type="button" aria-pressed={key===mode} onClick={()=>{setMode(key);selectStep(0)}}>
+            {label}
           </button>)}</div>
         </div>
-        <p className="ci-muted">{direct ? t('Incluye todos los orígenes que llegaron a precios.','Includes every source that reached pricing.') :
-          t('Los primeros cuatro pasos deben ocurrir en la misma ficha y en orden.','The first four steps must happen on the same model in order.')}</p>
+        <p className="ci-muted">{views.find(([key]) => key === mode)?.[2]}</p>
         {rows.map((row,i) => <button key={row.key} className="ci-stage" aria-pressed={step===i} onClick={()=>selectStep(i)}>
           <span>{names[row.key]}</span>
           <span className="ci-rail"><i style={{width:100*row.count/(rows[0].count||1)+'%'}}/></span>
@@ -247,11 +288,19 @@ export function Funnel({data, en, href}) {
         <p className="ci-muted">{t('Ventas del período, con o sin recorrido','All sales, including unlinked journeys')} · {num(data.sales)}</p>
       </section>
     </div>
+    {data.routes && <PurchasePaths routes={data.routes} sales={data.sales} en={en} />}
     <section className="ci-panel ci-stack">
       <h2>{t('Recorridos con cada interacción, sin exigir un orden','Journeys by interaction, in any order')} <Help label={t('Recorridos con cada interacción','Journeys by interaction')}
         es="Un recorrido agrupa acciones en una pestaña y cuenta una vez por interacción. Si la misma persona ve y pulsa una oferta, aparece en ambas filas. Sumar las filas contaría esa visita dos veces."
         en="A journey groups actions in a browser tab and counts once per interaction type. A visitor who views and clicks an offer appears in both rows. Adding those rows would count the visit twice." /></h2>
-      <div className="ci-grid">{signals.map(([key,es,english])=><div className="ci-line" key={key}><span>{t(es,english)} {key === 'errors' && <Help label={t(es,english)}
+      <div className="ci-grid">{signals.map(([key,es,english])=><div className="ci-line" key={key}><span>{t(es,english)}
+        {key === 'opened' && <Help label={t(es,english)}
+          es="El navegador aceptó abrir el enlace entregado. Se mide desde esta actualización. MEGA no comunica si se completó la transferencia."
+          en="The browser accepted navigation to the issued link. Tracking starts with this update. MEGA does not report transfer completion." />}
+        {key === 'logins' && <Help label={t(es,english)}
+          es="Recorridos donde una cuenta existente inició sesión con correo o Google. Se mide desde esta actualización."
+          en="Journeys where an existing account signed in with email or Google. Tracking starts with this update." />}
+        {key === 'errors' && <Help label={t(es,english)}
         es="Incluye límites de descarga, ventanas bloqueadas y fallos al pedir el enlace. La web no puede comprobar si el archivo terminó de descargarse desde MEGA."
         en="Includes download limits, blocked windows and link request errors. The site cannot verify whether the file finished downloading from MEGA." />}</span><b>{num(data.signals[key])}</b></div>)}</div>
     </section>

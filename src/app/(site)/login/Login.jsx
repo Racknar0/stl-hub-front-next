@@ -10,7 +10,7 @@ import RegistrationWelcome from '@/components/common/RegistrationWelcome/Registr
 import Button from '@/components/layout/Buttons/Button';
 import { useGoogleLogin } from '@react-oauth/google';
 import { getTrackingFromMiddlewareCookie } from '@/helpers/attributionCookie';
-import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
+import { getConversionContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 import { authHref, safeReturnTo } from '@/helpers/authReturn.mjs';
@@ -62,6 +62,9 @@ const Login = ({ returnTo }) => {
                 const token = response.data.token;
                 // Esperar a que el store procese el login (guarda token y decodifica payload)
                 await login(token);
+                if (token && useStore.getState().token === token) {
+                    trackCommerce('login_completed', { surface: 'login', reason: 'email', returnTo });
+                }
 
                 // Intentar obtener el perfil del usuario y setear idioma
                 try {
@@ -112,7 +115,7 @@ const Login = ({ returnTo }) => {
             try {
                 const eventId = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
                 const response = await httpService.postData('/auth/google', {
-                    ...getCommerceContext(),
+                    ...getConversionContext(returnTo),
                     tracking: getTrackingFromMiddlewareCookie('first'),
                     eventId,
                     token: tokenResponse.access_token,
@@ -121,6 +124,11 @@ const Login = ({ returnTo }) => {
                 if (response.status === 200) {
                     const jwtToken = response.data.token;
                     await login(jwtToken);
+                    if (jwtToken && useStore.getState().token === jwtToken) {
+                        trackCommerce(response.data.isNewUser ? 'registration_completed' : 'login_completed', {
+                            surface: 'login', reason: 'google', returnTo,
+                        });
+                    }
                     try {
                         const profileRes = await httpService.getData('/me/profile');
                         const userLang = profileRes?.data?.language || 'es';
@@ -128,7 +136,6 @@ const Login = ({ returnTo }) => {
                     } catch (e) {}
 
                     if (response.data.isNewUser) {
-                        trackCommerce('registration_completed', { surface: 'login', reason: 'google' });
                         try {
                             sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
                             sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });

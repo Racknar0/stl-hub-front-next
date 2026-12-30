@@ -7,6 +7,7 @@ import useStore from '../../../../store/useStore';
 import HttpService from '../../../../services/HttpService';
 import styles from './AssetSeoBackground.module.css';
 import { sendGTMEvent } from '@next/third-parties/google';
+import { startAssetDownload } from '@/helpers/assetDownload.mjs';
 import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import useModelView from '@/hooks/useModelView';
 import { useNSFW } from '@/hooks/useNSFW';
@@ -16,7 +17,7 @@ import DownloadLimitModal from '../../../../components/common/DownloadLimitModal
 import ReviewPromptModal from '../../../../components/common/ReviewPromptModal/ReviewPromptModal';
 import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '../../../../services/ReviewService';
 
-// Espera tras una descarga correcta antes de pedir la opinión (el usuario suele estar en la pestaña de MEGA)
+// Espera tras abrir el enlace antes de pedir la opinión (el usuario suele estar en la pestaña de MEGA)
 const REVIEW_PROMPT_DELAY_MS = 4000;
 
 export default function AssetDownloadCtaClient({ assetId, isPremium = false, isEn = false, isAdult = false }) {
@@ -70,60 +71,30 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         : (isEn ? 'Premium content requires login and an active plan.' : 'El contenido premium requiere login y plan activo.'))
     : (isEn ? 'Free download available now.' : 'Descarga gratuita disponible ahora.');
 
-  const openWindowSafely = () => {
-    const win = window.open('about:blank', '_blank');
-    return win || null;
-  };
-
   const handleDownload = async () => {
     if (!assetId || downloading) return;
     const access = isPremium && !promo.active ? 'premium' : 'free';
-    signal('download_click', access);
-
-    sendGTMEvent({ event: 'download_started',
-      asset_id: assetId,
-      is_premium: isPremium
-    });
-
-    if (!token) {
-      signal('login_required', access);
-      setModalKind('not-auth');
-      setModalNextReset(null);
-      setModalOpen(true);
-      return;
-    }
-
-    setDownloading(true);
-    const tmpWin = openWindowSafely();
+    if (token) setDownloading(true);
 
     try {
-      const r = await http.postData(`/assets/${assetId}/request-download`, getCommerceContext());
-      const link = r?.data?.link;
-
-      if (link) {
-        if (tmpWin) {
-          tmpWin.location = link;
-        } else if (!window.open(link, '_blank')) {
-          signal('download_error', 'window_blocked');
-          setModalKind('error');
-          setModalOpen(true);
-          return;
-        }
+      const result = await startAssetDownload({
+        assetId, isPremium, access, hasSession: Boolean(token), signal, sendGTMEvent,
+        request: () => http.postData(`/assets/${assetId}/request-download`, getCommerceContext()),
+      });
+      if (result === 'opened') {
         scheduleReviewPrompt();
         return;
       }
-
-      if (tmpWin) {
-        try { tmpWin.close(); } catch {}
+      if (result === 'login_required') {
+        signal('login_required', access);
+        setModalKind('not-auth');
+        setModalNextReset(null);
+      } else {
+        signal('download_error', result);
+        setModalKind('error');
       }
-      signal('download_error', 'missing_link');
-      setModalKind('error');
       setModalOpen(true);
     } catch (err) {
-      if (tmpWin) {
-        try { tmpWin.close(); } catch {}
-      }
-
       const status = err?.response?.status;
       const code = err?.response?.data?.code;
 

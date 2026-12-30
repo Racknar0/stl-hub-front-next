@@ -10,7 +10,7 @@ import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
 import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
 import { getTrackingFromMiddlewareCookie } from '../../../helpers/attributionCookie';
-import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
+import { getConversionContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { useGoogleLogin } from '@react-oauth/google';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
@@ -38,7 +38,7 @@ const Register = ({ returnTo, urlCode }) => {
     const startRegistration = (reason) => {
         if (startedMethods.current.has(reason)) return;
         startedMethods.current.add(reason);
-        trackCommerce('registration_started', { surface: 'register', reason });
+        trackCommerce('registration_started', { surface: 'register', reason, returnTo });
     };
 
     // Gift code
@@ -220,7 +220,7 @@ const Register = ({ returnTo, urlCode }) => {
             const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
             const tracking = getTrackingFromMiddlewareCookie('first');
             const data = {
-                ...getCommerceContext(),
+                ...getConversionContext(returnTo),
                 email,
                 password,
                 language: isEn ? 'en' : 'es',
@@ -240,7 +240,7 @@ const Register = ({ returnTo, urlCode }) => {
                 const setLanguage = useStore.getState().setLanguage;
                 await loginFn(token);
                 rememberActivationAsset(useStore.getState().userId, returnTo, giftRedeemed);
-                trackCommerce('registration_completed', { surface: 'register', reason: 'email' });
+                trackCommerce('registration_completed', { surface: 'register', reason: 'email', returnTo });
 
                 try {
                     const profileRes = await httpService.getData('/me/profile');
@@ -279,7 +279,7 @@ const Register = ({ returnTo, urlCode }) => {
                 // Generar eventId para deduplicación de TikTok
                 const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
                 const response = await httpService.postData('/auth/google', {
-                    ...getCommerceContext(),
+                    ...getConversionContext(returnTo),
                     tracking: getTrackingFromMiddlewareCookie('first'),
                     token: tokenResponse.access_token,
                     language: isEn ? 'en' : 'es',
@@ -291,6 +291,11 @@ const Register = ({ returnTo, urlCode }) => {
                     const jwtToken = response.data.token;
                     
                     await loginFn(jwtToken);
+                    if (jwtToken && useStore.getState().token === jwtToken) {
+                        trackCommerce(response.data.isNewUser ? 'registration_completed' : 'login_completed', {
+                            surface: 'register', reason: 'google', returnTo,
+                        });
+                    }
                     try {
                         const profileRes = await httpService.getData('/me/profile');
                         const userLang = profileRes?.data?.language || 'es';
@@ -299,7 +304,6 @@ const Register = ({ returnTo, urlCode }) => {
 
                     // Disparar evento de GTM solo si es un usuario nuevo
                     if (response.data.isNewUser) {
-                        trackCommerce('registration_completed', { surface: 'register', reason: 'google' });
                         try {
                             sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
                             sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });

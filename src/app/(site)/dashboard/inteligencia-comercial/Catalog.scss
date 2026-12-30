@@ -146,3 +146,70 @@
     background: linear-gradient(to right, var(--ci-blue) var(--volume), var(--ci-line) var(--volume)) bottom / 100% 2px no-repeat;
   }
 }
+
+.ci .ci-kpi {
+  &[data-metric] > span { display: flex; align-items: center; justify-content: space-between; }
+  &[data-metric='registrations'] strong { color: var(--ci-blue); }
+  &[data-metric='direct'] strong, &[data-metric='usd'] strong { color: var(--ci-accent); }
+}
+
+.ci .ci-catalog.ci-models {
+  .ci-input { width: 222px; }
+  .ci-switch button { cursor: pointer; }
+  .ci-btn:disabled { opacity: .55; cursor: default; }
+  .ci-catalog-registered { color: var(--ci-blue); font-weight: 650; }
+  .ci-mobile-metric { display: none; }
+
+  .ci-models-totals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 16px;
+    padding: 12px 0;
+    border-block: 1px solid var(--ci-line);
+    gap: 6px 18px;
+    font-size: 12px;
+    color: var(--ci-muted);
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    strong { color: var(--ci-ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+  }
+
+  @media (max-width: 720px) {
+    .ci-input, .ci-catalog-link, .ci-models-totals > span:first-child { width: 100%; }
+    .ci-switch {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      button { overflow-wrap: anywhere; padding-inline: 4px; }
+    }
+
+    .ci-mobile-metric { display: block; color: var(--ci-muted); font-size: 12px; margin-bottom: 3px; }
+    .ci-table {
+      display: block;
+      thead, tbody { display: block; }
+      thead tr { display: flex; gap: 4px 12px; flex-wrap: wrap; padding-bottom: 12px; }
+      tbody tr {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(102px, 100%), 1fr));
+        gap: 12px;
+        padding: 16px 0;
+        border-block-start: 1px solid var(--ci-line);
+      }
+      th, td {
+        padding: 0;
+        border: 0;
+        text-align: left;
+        &:first-child { position: static; box-shadow: none; background: transparent; }
+      }
+      td { white-space: normal; overflow-wrap: anywhere; }
+      td:first-child { grid-column: 1 / -1; }
+      .ci-catalog-volume { min-width: min(64px, 100%); }
+    }
+  }
+}
