@@ -1,0 +1,118 @@
+.paypal-recovery.MuiDialog-root {
+  z-index: 10012;
+  .MuiBackdrop-root {
+    background: rgb(4 6 19 / 79%);
+    backdrop-filter: blur(6px);
+  }
+  .MuiDialog-paper {
+    width: 460px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: 12px;
+    padding: clamp(17px, 5vw, 28px) clamp(17px, 5vw, 28px) 12px;
+    border: 1px solid #3a435f;
+    border-radius: 23px;
+    background: #13192c;
+    color: #f6f8ff;
+    box-shadow: 0 25px 88px #0009;
+    font-family: var(--font-montserrat), sans-serif;
+    overscroll-behavior: contain;
+    > * { flex-shrink: 0; }
+  }
+  h2 {
+    font: 750 clamp(22px, 5.7vw, 27px)/1.14 var(--font-montserrat), sans-serif;
+    margin: 17px 0 10px;
+    letter-spacing: -.04em;
+    text-wrap: balance;
+    color: inherit;
+  }
+  p { color: #c2cee2; font-size: 14px; margin: 0; line-height: 1.5; }
+  button, a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: inherit;
+    min-height: 44px;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+    text-decoration: none;
+    &:focus-visible { outline: 3px solid #64ead7; outline-offset: 2px; }
+    &:disabled { opacity: .72; cursor: wait; }
+    svg { flex-shrink: 0; font-size: 21px; }
+  }
+  .paypal-recovery__top, .paypal-recovery__provider, .paypal-recovery__total, .paypal-recovery__model {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .paypal-recovery__top {
+    margin: -6px -8px 0 0;
+    justify-content: space-between;
+    button { background: transparent; border-radius: 50%; width: 44px; color: #cad4eb; }
+    button:hover { background: #262f47; }
+  }
+  .paypal-recovery__provider {
+    flex-wrap: wrap;
+    font-weight: 750;
+    font-size: 16px;
+    letter-spacing: -.03em;
+    img { background: white; border-radius: 9px; object-fit: contain; }
+    span { background: #293451; color: #d2dff9; border-radius: 14px; padding: 4px 9px; font-size: 11px; letter-spacing: 0; }
+    .is-checking { background: #473725; color: #ffda94; }
+    .is-declined { background: #462538; color: #ffb5c4; }
+  }
+  .paypal-recovery__summary {
+    padding: 14px 16px;
+    margin: 20px 0;
+    border: 1px solid #333d5a;
+    background: #0e1323;
+    border-radius: 16px;
+  }
+  .paypal-recovery__model {
+    border-bottom: 1px solid #303b53;
+    padding-bottom: 13px;
+    margin-bottom: 12px;
+    img { flex: 0 0 auto; object-fit: cover; border-radius: 10px; }
+    small { display: block; color: #70e2d0; font-size: 12px; margin-bottom: 3px; }
+    strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; font-size: 15px; overflow: hidden; overflow-wrap: anywhere; }
+  }
+  .paypal-recovery__total {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 14px;
+    font-weight: 600;
+    strong { color: #cdbdff; font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+  }
+  .paypal-recovery__actions {
+    display: grid;
+    gap: 10px;
+    button {
+      padding: 10px;
+      min-height: 49px;
+      background: #20293f;
+      border: 1px solid #485373;
+      border-radius: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      font-size: 14px;
+      &:first-child { background: linear-gradient(110deg,#6844de,#7934d8); border-color: #916cff; }
+      &:hover:enabled { filter: brightness(1.14); }
+    }
+  }
+  .paypal-recovery__support { margin-top: 7px; color: #c8cde7; font-size: 13px; font-weight: 600; }
+  .paypal-recovery__support:hover { color: #fff; text-decoration: underline; }
+  .paypal-recovery__feedback { margin-top: 12px; font-size: 13px; color: #ffda94; }
+  @media (max-width: 360px), (max-height: 615px) {
+    h2 { margin-top: 8px; }
+    p, .paypal-recovery__actions button, .paypal-recovery__total { font-size: 13px; }
+    .paypal-recovery__provider { font-size: 14px; gap: 6px; }
+    .paypal-recovery__provider span { padding: 4px 6px; font-size: 10px; }
+    .paypal-recovery__summary { padding: 10px; margin: 14px 0; }
+    .paypal-recovery__total strong { font-size: 17px; }
+    .paypal-recovery__actions button { min-height: 44px; padding: 7px; }
+    .paypal-recovery__model { padding-bottom: 9px; margin-bottom: 9px; }
+  }
+}

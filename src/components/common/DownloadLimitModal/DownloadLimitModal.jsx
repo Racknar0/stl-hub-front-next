@@ -5,11 +5,14 @@ import { useRouter } from 'next/navigation';
 import Button from '../../layout/Buttons/Button';
 import './DownloadLimitModal.scss';
 import { trackCommerce } from '@/helpers/commerce';
-import { authHref, plansHref } from '@/helpers/authReturn.mjs';
+import { plansHref } from '@/helpers/authReturn.mjs';
+import GuestRegistrationExperiment from './GuestRegistrationExperiment';
 
 export default function DownloadLimitModal({
   assetId,
   assetPath,
+  modelTitle,
+  modelImage,
   isOpen,
   onClose,
   kind = 'limit-free',
@@ -52,18 +55,21 @@ export default function DownloadLimitModal({
     return () => clearInterval(interval);
   }, [isOpen, nextReset, onClose]);
 
-  // Escape key close listener
+  // Oculta el chat y la barra de suscripción también detrás del diálogo de registro.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || document.body.classList.contains('modal-open')) return;
+    document.body.classList.add('modal-open');
+    return () => document.body.classList.remove('modal-open');
+  }, [isOpen]);
+
+  // El diálogo de registro ya gestiona Escape y la restauración del foco con MUI.
+  useEffect(() => {
+    if (!isOpen || kind === 'not-auth') return;
     const handleKey = (e) => {
-      if (e.key === 'Escape' && kind !== 'not-auth') onClose?.();
+      if (e.key === 'Escape') onClose?.();
     };
     document.addEventListener('keydown', handleKey);
-    document.body.classList.add('modal-open');
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-      document.body.classList.remove('modal-open');
-    };
+    return () => document.removeEventListener('keydown', handleKey);
   }, [isOpen, kind, onClose]);
 
   const handleAction = (url) => {
@@ -76,29 +82,26 @@ export default function DownloadLimitModal({
       return;
     }
     const targetUrl = isEn ? `/en${url}` : url;
-    router.push(kind === 'not-auth' ? authHref(targetUrl, assetPath) : targetUrl);
+    router.push(targetUrl);
   };
 
   if (!isOpen) return null;
+  if (kind === 'not-auth') {
+    return (
+      <GuestRegistrationExperiment
+        key={assetId}
+        assetId={assetId}
+        assetPath={assetPath}
+        modelTitle={modelTitle}
+        modelImage={modelImage}
+        isEn={isEn}
+        onClose={onClose}
+      />
+    );
+  }
 
   // Bilingual content matrix
   const content = {
-    'not-auth': {
-      title: isEn ? 'Join the Creator Community!' : '¡Únete a la comunidad de creadores!',
-      description: isEn
-        ? 'You are one step away from downloading this model. Create a free account in 10 seconds to access daily downloads, save your favorites, and manage your collection.'
-        : 'Estás a un paso de descargar este modelo. Crea una cuenta gratuita en 10 segundos para acceder a descargas diarias, guardar tus favoritos y gestionar tu colección.',
-      icon: (
-        <svg className="modal-icon neon-cyan" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      ),
-      primaryBtnText: isEn ? 'Create Free Account' : 'Crear Cuenta Gratis',
-      primaryBtnUrl: '/register',
-      secondaryBtnText: isEn ? 'I have an account, Log In' : 'Ya tengo cuenta, Iniciar Sesión',
-      secondaryBtnUrl: '/login'
-    },
     'limit-free': {
       title: isEn ? 'Daily Download Limit Reached!' : '¡Límite de descargas alcanzado por hoy!',
       description: isEn
@@ -191,21 +194,19 @@ export default function DownloadLimitModal({
         role="dialog"
         aria-modal="true"
         onMouseDown={(e) => {
-          if (e.target === e.currentTarget && kind !== 'not-auth') onClose?.();
+          if (e.target === e.currentTarget) onClose?.();
         }}
       >
         <div className="modal-dialog modal-dialog-centered">
           <div className="modal-content dl-limit-modal__content">
             <div className="topbar">
               <span className="brand">STL Hub</span>
-              {kind !== 'not-auth' && (
-                <button
-                  type="button"
-                  className="btn-close"
-                  aria-label="Cerrar"
-                  onClick={onClose}
-                />
-              )}
+              <button
+                type="button"
+                className="btn-close"
+                aria-label={isEn ? 'Close' : 'Cerrar'}
+                onClick={onClose}
+              />
             </div>
 
             <div className="simple-body">

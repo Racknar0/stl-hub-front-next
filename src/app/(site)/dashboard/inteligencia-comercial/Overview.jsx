@@ -38,6 +38,42 @@ function Kpi({ label, value, change, note, es, en }) {
     <small className={change > 0 ? 'ci-plus' : change < 0 ? 'ci-minus' : 'ci-muted'}>{note}</small></div>
 }
 
+export function PayPalRecovery({ data, en }) {
+  const { t, num, usd, cop } = formats(en)
+  return <section className="ci-stack">
+    <div className="ci-panel ci-stack">
+      <h2>{t('Ventas recuperadas tras salir de PayPal', 'Sales recovered after leaving PayPal')}</h2>
+      <p className="ci-muted">{t(
+        'Se usa la fecha del cobro. Contamos los pagos completados desde la pantalla de recuperación del mismo plan. El nuevo intento debe iniciarse dentro de las 24 horas siguientes al primero.',
+        'Filtered by payment date. Counts completed payments from the recovery screen for the same plan. The new attempt must start within 24 hours of the first one.')}</p>
+      <div className="ci-kpis">
+        <Kpi label={t('Ventas recuperadas', 'Recovered sales')} value={num(data.recoveredSales)}
+          note={t('Pagos confirmados', 'Confirmed payments')}
+          es="Suma los reintentos en PayPal y los cambios a Mercado Pago con un cobro confirmado. Cada orden cuenta una vez."
+          en="Successful PayPal retries and switches to Mercado Pago. Each order counts once." />
+        <Kpi label={t('Ingreso bruto', 'Gross revenue')} value={usd(data.grossUsd)}
+          note={cop(data.grossCop) + ' COP'}
+          es="El mismo importe recuperado se muestra en dos monedas. La conversión es orientativa y no descuenta comisiones."
+          en="The same recovered amount in two currencies. Currency conversion is indicative and fees are not deducted." />
+        <Kpi label={t('Reintentaron con PayPal', 'Retried with PayPal')} value={num(data.retriedSales)}
+          note={t('Ventas por reintento', 'Sales after retry')}
+          es="Compras completadas con una nueva orden de PayPal vinculada al intento anterior."
+          en="Completed purchases with a new PayPal order linked to the previous attempt." />
+        <Kpi label={t('Cambiaron de método', 'Switched method')} value={num(data.switchedSales)}
+          note="PayPal → Mercado Pago"
+          es="Compras que empezaron en PayPal y terminaron con un pago confirmado por Mercado Pago."
+          en="Purchases that started with PayPal and ended with a confirmed Mercado Pago payment." />
+      </div>
+    </div>
+    <div className="ci-panel ci-note"><Info fontSize="small" />
+      <p>{t('Órdenes confirmadas al consultar el estado', 'Orders confirmed by checking payment status')}
+        {' · '}<strong>{num(data.verifiedOrders)}</strong>. {t(
+          'Son cobros de la orden original que se verificaron más tarde. Se muestran aparte para evitar contarlos como nuevas ventas.',
+          'These original orders were confirmed later. They are shown separately to avoid counting them as new sales.')}</p>
+    </div>
+  </section>
+}
+
 function Trend({ data, en, range, period }) {
   const { days } = range
   const {t, usd, num, when} = formats(en)

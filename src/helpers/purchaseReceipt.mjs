@@ -12,7 +12,7 @@ function purchaseEvent(receipt) {
 }
 
 export function rememberPurchase(data, send) {
-  if (!data?.success || data.alreadyProcessed) return;
+  if (!data?.success || data.alreadyProcessed || data.sandbox === true) return;
   const id = data.capture?.status === 'COMPLETED' ? data.capture.id
     : data.status === 'COMPLETED' ? data.paymentId : null;
   const receipt = {

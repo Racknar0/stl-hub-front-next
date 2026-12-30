@@ -12,7 +12,8 @@ import Button from '@/components/layout/Buttons/Button';
 import { getTrackingFromMiddlewareCookie } from '../../../helpers/attributionCookie';
 import { getConversionContext, trackCommerce } from '@/helpers/commerce';
 import { sendGTMEvent } from '@next/third-parties/google';
-import { useGoogleLogin } from '@react-oauth/google';
+import useGoogleRegistration from '@/hooks/useGoogleRegistration';
+import GoogleMark from '@/components/common/GoogleMark';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 import { authHref, plansReturnTo, registrationReturnTo, rememberActivationAsset, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
 
@@ -33,13 +34,23 @@ const Register = ({ returnTo, urlCode }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [welcome, setWelcome] = useState(null);
-    const [showGoogleLogin, setShowGoogleLogin] = useState(true);
-    const startedMethods = useRef(new Set());
-    const startRegistration = (reason) => {
-        if (startedMethods.current.has(reason)) return;
-        startedMethods.current.add(reason);
-        trackCommerce('registration_started', { surface: 'register', reason, returnTo });
+    const emailStarted = useRef(false);
+    const startEmailRegistration = () => {
+        if (emailStarted.current) return;
+        emailStarted.current = true;
+        trackCommerce('registration_started', { surface: 'register', reason: 'email', returnTo });
     };
+    const { startGoogle, showGoogle, busy: googleBusy, error: googleError, webView } = useGoogleRegistration({
+        returnTo, isEn, surface: 'register',
+        onAuthenticated: ({ isNewUser, message }) => {
+            if (isNewUser) {
+                setWelcome({ verifyEmail: false });
+                return;
+            }
+            timerAlert('success', message);
+            router.replace(targetRedirect);
+        },
+    });
 
     // Gift code
     const [giftCode, setGiftCode] = useState('');
@@ -82,22 +93,6 @@ const Register = ({ returnTo, urlCode }) => {
     useEffect(() => {
         if (urlCode) setGiftCode(current => current || urlCode.toUpperCase());
     }, [urlCode]);
-
-    // Detección de navegadores internos de redes sociales (WebViews)
-    useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const ua = window.navigator.userAgent || window.navigator.vendor || window.opera || '';
-            const isWebView = /TikTok/i.test(ua) || 
-                              /musical_ly/i.test(ua) || 
-                              /FBAN/i.test(ua) || 
-                              /FBAV/i.test(ua) || 
-                              /Instagram/i.test(ua) || 
-                              /Messenger/i.test(ua);
-            if (isWebView) {
-                setShowGoogleLogin(false);
-            }
-        }
-    }, []);
 
     // Validate gift code with debounce
     useEffect(() => {
@@ -193,7 +188,8 @@ const Register = ({ returnTo, urlCode }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        startRegistration('email');
+        if (loading || googleBusy) return;
+        startEmailRegistration();
         setError('');
         if (!email || !password) {
             setError(
@@ -272,63 +268,6 @@ const Register = ({ returnTo, urlCode }) => {
         }
     };
 
-    const handleGoogleLogin = useGoogleLogin({
-        onSuccess: async (tokenResponse) => {
-            setLoading(true);
-            try {
-                // Generar eventId para deduplicación de TikTok
-                const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-                const response = await httpService.postData('/auth/google', {
-                    ...getConversionContext(returnTo),
-                    tracking: getTrackingFromMiddlewareCookie('first'),
-                    token: tokenResponse.access_token,
-                    language: isEn ? 'en' : 'es',
-                    eventId,
-                });
-                if (response.status === 200) {
-                    const loginFn = useStore.getState().login;
-                    const setLangFn = useStore.getState().setLanguage;
-                    const jwtToken = response.data.token;
-                    
-                    await loginFn(jwtToken);
-                    if (jwtToken && useStore.getState().token === jwtToken) {
-                        trackCommerce(response.data.isNewUser ? 'registration_completed' : 'login_completed', {
-                            surface: 'register', reason: 'google', returnTo,
-                        });
-                    }
-                    try {
-                        const profileRes = await httpService.getData('/me/profile');
-                        const userLang = profileRes?.data?.language || 'es';
-                        setLangFn(userLang);
-                    } catch (e) {}
-
-                    // Disparar evento de GTM solo si es un usuario nuevo
-                    if (response.data.isNewUser) {
-                        try {
-                            sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
-                            sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });
-                        } catch (e) {
-                            console.error('GTM sign_up error', e);
-                        }
-                        setWelcome({ verifyEmail: false });
-                        return;
-                    }
-
-                    timerAlert('success', response.data.message);
-                    router.replace(targetRedirect);
-                }
-            } catch (error) {
-                console.error('Google register error', error);
-                timerAlert('error', error.response?.data?.message || (isEn ? 'Google register failed' : 'Error al registrarse con Google'));
-            } finally {
-                setLoading(false);
-            }
-        },
-        onError: () => {
-            timerAlert('error', isEn ? 'Google register failed' : 'Error al registrarse con Google');
-        }
-    });
-
     return (
         <>
             <section className="login-page">
@@ -341,29 +280,26 @@ const Register = ({ returnTo, urlCode }) => {
                                     : 'Crea tu cuenta'}
                             </h2>
 
-                            {showGoogleLogin && (
+                            {showGoogle && (
                                 <>
                                     <button
                                         type="button"
                                         className="login-social-btn"
-                                        onClick={() => { startRegistration('google'); handleGoogleLogin(); }}
+                                        disabled={loading || googleBusy}
+                                        onClick={startGoogle}
                                     >
-                                        <svg viewBox="0 0 48 48">
-                                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.7 17.74 9.5 24 9.5z"></path>
-                                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
-                                            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
-                                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
-                                            <path fill="none" d="M0 0h48v48H0z"></path>
-                                        </svg>
-                                        {isEn ? 'Sign up with Google' : 'Regístrate con Google'}
+                                        <GoogleMark />
+                                        {googleBusy ? (isEn ? 'Connecting…' : 'Conectando…')
+                                            : (isEn ? 'Sign up with Google' : 'Regístrate con Google')}
                                     </button>
+                                    {googleError && <p role="alert" className="form-error">{googleError}</p>}
                                     
                                     <div className="login-divider">
                                         {isEn ? 'or' : 'o'}
                                     </div>
                                 </>
                             )}
-                            {!showGoogleLogin && (
+                            {webView && (
                                 <div className="form-info" style={{
                                     fontSize: '0.88rem',
                                     color: 'rgba(255, 255, 255, 0.7)',
@@ -382,7 +318,7 @@ const Register = ({ returnTo, urlCode }) => {
 
                             <form
                                 onSubmit={handleSubmit}
-                                onInput={() => startRegistration('email')}
+                                onInput={startEmailRegistration}
                                 className="login-form"
                                 aria-label={
                                     isEn
@@ -568,7 +504,7 @@ const Register = ({ returnTo, urlCode }) => {
                                 <button
                                     type="submit"
                                     className="login-submit"
-                                    disabled={loading}
+                                    disabled={loading || googleBusy}
                                 >
                                     {loading
                                         ? isEn

@@ -41,7 +41,7 @@ test('sin compra para retornos pendientes, rechazados, duplicados o incompletos'
   const events = [];
   const send = e => events.push(e);
   for (const data of [{ ...mp, success: false }, { ...mp, status: 'PENDING' }, { ...paypal, alreadyProcessed: true },
-    { ...paypal, amount: 0 }, { ...mp, paymentId: null }, {}]) {
+    { ...paypal, sandbox: true }, { ...paypal, amount: 0 }, { ...mp, paymentId: null }, {}]) {
     rememberPurchase(data, send);
     sendPendingPurchase(send);
   }

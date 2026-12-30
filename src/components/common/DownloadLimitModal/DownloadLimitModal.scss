@@ -291,6 +291,36 @@
   }
 }
 
+// Control A. El cierre sigue visible incluso cuando el contenido necesita desplazamiento.
+.dl-limit-modal.dl-limit-modal--guest {
+  z-index: 10010;
+  pointer-events: auto;
+
+  .MuiBackdrop-root {
+    background-color: rgb(4 8 20 / 55%);
+  }
+  .modal-dialog {
+    min-height: 0;
+    margin: 1rem;
+  }
+  .dl-limit-modal__content {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+  }
+  .topbar, .icon-container { flex-shrink: 0; }
+  .topbar .btn-close {
+    opacity: 1;
+    color: #e1e8f6;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -6px;
+  }
+  .simple-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 // Background overlay style helper scoped to dl-limit-modal to prevent conflicts
 .dl-limit-modal + .modal-backdrop {
   z-index: 1050 !important;

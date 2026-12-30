@@ -23,7 +23,7 @@ import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '.
 // Espera tras abrir el enlace antes de pedir la opinión (el usuario suele estar en la pestaña de MEGA)
 const REVIEW_PROMPT_DELAY_MS = 4000;
 
-export default function AssetDownloadCtaClient({ assetId, isPremium = false, isEn = false, isAdult = false }) {
+export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage, isPremium = false, isEn = false, isAdult = false }) {
   const token = useStore((s) => s.token);
   const userId = useStore((s) => s.userId);
   const [verification, setVerification] = useState(null);
@@ -189,6 +189,8 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       <DownloadLimitModal
         assetId={assetId}
         assetPath={pathname}
+        modelTitle={!isAdult && modelTitle ? modelTitle : (isEn ? 'STL model' : 'Modelo STL')}
+        modelImage={!isAdult && /^(?:https:\/\/|\/(?!\/))/i.test(modelImage || '') ? modelImage : null}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         kind={modalKind}

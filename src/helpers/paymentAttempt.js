@@ -16,9 +16,12 @@ export function paymentContext(assetPath = null) {
 }
 
 // Crea el intento cuando el usuario elige el método. Devuelve el id o null.
-export async function startPaymentAttempt(provider, planId, assetPath = null) {
+export async function startPaymentAttempt(provider, planId, assetPath = null, recoveryFromAttemptId = null) {
   try {
-    const res = await http.postData('payments/attempts', { provider, planId, ...paymentContext(assetPath) });
+    const res = await http.postData('payments/attempts', {
+      provider, planId, ...paymentContext(assetPath),
+      ...(recoveryFromAttemptId && { recoveryFromAttemptId }),
+    }, { timeout: 8000, silent: true });
     return res?.data?.attemptId || null;
   } catch {
     return null;

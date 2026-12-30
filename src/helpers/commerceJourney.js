@@ -1,3 +1,21 @@
+import { assetReturnTo } from './authReturn.mjs';
+
+// Solo vive en el recorrido de la pestaña. La ruta se usa para comparar aquí
+// y no se incluye en los eventos enviados al servidor.
+export function rememberGuestView(journey, { assetId, returnTo }) {
+  const path = assetReturnTo(returnTo);
+  if (!journey || !path || !Number.isSafeInteger(assetId) || assetId <= 0) return journey;
+  return { ...journey, guestView: { path, assetId } };
+}
+
+export function guestStartAsset(journey, { returnTo, surface, reason }) {
+  const view = journey?.guestView;
+  const fromForm = surface === 'register' && (reason === 'email' || reason === 'google');
+  const fromModel = surface === 'detail' && reason === 'google';
+  if (!view || !(fromForm || fromModel) || view.path !== assetReturnTo(returnTo)) return;
+  if (Number.isSafeInteger(view.assetId) && view.assetId > 0) return view.assetId;
+}
+
 // La sesión de marketing dura dos horas. Cada pestaña conserva su propio recorrido.
 export function nextJourney(previous, sessionId, campaign, makeId, eventName, assetId) {
   const reelId = Number(/^reel[-_](\d+)$/i.exec(campaign || '')?.[1]) || null;

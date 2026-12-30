@@ -7,6 +7,7 @@ import ImageLightbox from './ImageLightbox';
 import CatalogBackLink from './CatalogBackLink';
 import AssetDownloadCtaClient from './AssetDownloadCtaClient';
 import { isAssetNSFW } from '../../../../helpers/nsfwHelper';
+import { readPlanModel } from '../../../../helpers/planPreview.mjs';
 import NsfwPageWrapper from './NsfwPageWrapper';
 import NsfwAssetGate from './NsfwAssetGate';
 import RelatedAssets from './RelatedAssets';
@@ -255,6 +256,7 @@ export default async function AssetPageContent({ slug, isEn }) {
     const premiumLabel = isEn ? 'Premium' : 'Premium';
     const freeLabel = isEn ? 'Free' : 'Gratis';
     const isAdult = isAssetNSFW(asset);
+    const preview = readPlanModel(asset, slug, isEn);
     
     const productLd = buildAssetJsonLd({
         asset,
@@ -326,6 +328,8 @@ export default async function AssetPageContent({ slug, isEn }) {
                         <AssetDownloadCtaClient
                             isAdult={isAdult}
                             assetId={asset.id}
+                            modelTitle={isAdult ? null : preview?.title || cleanTitlePrefix(displayTitle)}
+                            modelImage={preview?.image}
                             isPremium={!!asset.isPremium}
                             isEn={isEn}
                         />

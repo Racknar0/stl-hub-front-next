@@ -1,7 +1,7 @@
 'use client';
 
 import { getVisitIdentityFromMiddlewareCookie } from './attributionCookie';
-import { nextJourney } from './commerceJourney';
+import { guestStartAsset, nextJourney, rememberGuestView } from './commerceJourney';
 import { contextForConversion } from './conversionContext.mjs';
 import HttpService from '@/services/HttpService';
 import useStore from '@/store/useStore';
@@ -89,9 +89,14 @@ export function trackCommerce(eventName, props = {}) {
     if (typeof window === 'undefined' || useStore.getState().roleId === 2 ||
         location.pathname.startsWith('/dashboard') || navigator.globalPrivacyControl === true ||
         navigator.doNotTrack === '1') return;
-    const { assetId, surface, position, durationMs, reason, planId, currency, amount } = props;
-    const ctx = getCommerceContext(eventName === 'login_required' && reason === 'free' ? null : eventName, assetId);
+    const { surface, position, durationMs, reason, planId, currency, amount } = props;
+    const ctx = getCommerceContext(eventName === 'login_required' && reason === 'free' ? null : eventName, props.assetId);
     if (!ctx.sessionId) return;
+    if (eventName === 'guest_registration_view') {
+      current = rememberGuestView(current, props);
+      try { sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch {}
+    }
+    const assetId = eventName === 'registration_started' ? guestStartAsset(current, props) : props.assetId;
     if (Object.hasOwn(props, 'returnTo')) {
       ctx.intentAssetId = Number.isSafeInteger(assetId) && assetId > 0 ? assetId : null;
     }
@@ -104,7 +109,8 @@ export function trackCommerce(eventName, props = {}) {
     queue.push({ eventId: id(), eventName, occurredAt: new Date().toISOString(), ...ctx,
       assetId, surface, position, durationMs, reason, planId, currency, amount });
     if (queue.length >= 32 || document.hidden ||
-        ['premium_offer_click', 'plan_selected', 'checkout_started', 'registration_completed',
+        ['premium_offer_click', 'plan_selected', 'checkout_started', 'guest_registration_view',
+          'registration_started', 'registration_completed',
           'login_completed', 'login_required', 'download_opened'].includes(eventName)) flush();
     else if (!timer) timer = setTimeout(flush, 1200);
   } catch { /* La telemetría nunca interrumpe la navegación o el pago. */ }

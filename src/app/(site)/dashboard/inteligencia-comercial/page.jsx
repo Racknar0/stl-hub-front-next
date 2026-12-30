@@ -12,13 +12,14 @@ import useResolvedLanguage from '@/hooks/useResolvedLanguage'
 import { FIRST_REPORT_DATE, bogotaToday, dateWindow, tabDates, periodKey, loadPeriod, rememberPeriod, reportHref, reportPeriods, validDates } from '@/helpers/reportDates.mjs'
 import useStore from '@/store/useStore'
 import Help from '@/components/dashboard/DashboardHelp'
-import { Summary, Funnel, Profit } from './Overview'
+import { Summary, Funnel, Profit, PayPalRecovery } from './Overview'
 import './Commerce.scss'
 
 const loading = () => <LinearProgress />
 const Catalog = dynamic(() => import('./Catalog'), { loading })
 const Audience = dynamic(() => import('./Audience'), { loading })
 const Reports = dynamic(() => import('./Reports'), { loading })
+const GuestRegistrationReport = dynamic(() => import('./GuestRegistrationReport'), { loading })
 
 const tabs = [
   ['overview','Resumen','Overview'],
@@ -93,8 +94,11 @@ function Commerce() {
   const invalid = !selected
   const dates = selected || dateWindow('30')
   const { period, from, to } = dates
-  const view = active[3] && active[3] === params.get('view') ? active[3] : ''
-  const charts = tab === 'traffic' || !!view
+  const detail = params.get('view')
+  const conversionReport = tab === 'funnel' && ['guest-registration', 'paypal-recovery'].includes(detail)
+  const view = conversionReport || active[3] === detail ? detail : ''
+  const charts = tab === 'traffic' || (!!view && !conversionReport)
+  const report = conversionReport ? view : tab
   const [reload, refresh] = useState(0)
   const [response, setResponse] = useState(null)
   const [error, setError] = useState('')
@@ -110,22 +114,23 @@ function Commerce() {
     if (charts || invalid) { setResponse(null); return }
     const controller = new AbortController()
     setError('')
-    http.getRaw('/metrics/commerce', { params: { tab, period, ...(period === 'custom' && { from, to }) }, signal: controller.signal, timeout: 45000, silent: true })
+    http.getRaw('/metrics/commerce', { params: { tab: report, period, ...(period === 'custom' && { from, to }) }, signal: controller.signal, timeout: 45000, silent: true })
       .then(({data}) => {
-        if (!data?.data || data.tab !== tab) throw new Error('Invalid report')
+        if (!data?.data || data.tab !== report) throw new Error('Invalid report')
         if (!controller.signal.aborted) setResponse({ ...data, key })
       })
       .catch(() => { if (!controller.signal.aborted) setError(key) })
     return () => controller.abort()
-  }, [tab, period, from, to, invalid, charts, key])
+  }, [report, period, from, to, invalid, charts, key])
 
   const ready = response?.key === key
   const data = ready ? response.data : null
   const date = v => new Date(v + 'T12:00:00Z').toLocaleDateString(en ? 'en-US' : 'es-CO', { day: 'numeric', month: 'short', year:'numeric', timeZone:'America/Bogota' })
   const section = {
     overview: Summary, funnel: Funnel, profit: Profit, models: Catalog, demand: Catalog, reels: Audience, buyers: Audience,
+    'guest-registration': GuestRegistrationReport, 'paypal-recovery': PayPalRecovery,
   }
-  const Content = section[tab]
+  const Content = section[report]
   return (
     <div className="ci">
       <header className="ci-head ci-header">
@@ -138,7 +143,13 @@ function Commerce() {
       <div className="ci-head ci-sub">
         {active[3] && <div className="ci-switch">
           <Link scroll={false} href={href(tab)} aria-current={!view ? 'page' : undefined}>{en ? 'Analysis' : 'Análisis'}</Link>
-          <Link scroll={false} href={href(tab, active[3])} aria-current={view ? 'page' : undefined}>{active[en ? 5 : 4]}</Link>
+          {tab === 'funnel' && <Link scroll={false} href={href(tab, 'guest-registration')} aria-current={view === 'guest-registration' ? 'page' : undefined}>
+            {en ? 'Sign-up A/B' : 'Registro A/B'}
+          </Link>}
+          <Link scroll={false} href={href(tab, active[3])} aria-current={view === active[3] ? 'page' : undefined}>{active[en ? 5 : 4]}</Link>
+          {tab === 'funnel' && <Link scroll={false} href={href(tab, 'paypal-recovery')} aria-current={view === 'paypal-recovery' ? 'page' : undefined}>
+            {en ? 'Recovered sales' : 'Ventas recuperadas'}
+          </Link>}
         </div>}
         {!invalid && <small className="ci-muted">
           {date(from)}{from !== to && ' — ' + date(to)} · Bogotá

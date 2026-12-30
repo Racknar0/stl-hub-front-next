@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextJourney } from '../src/helpers/commerceJourney.js';
+import { guestStartAsset, nextJourney, rememberGuestView } from '../src/helpers/commerceJourney.js';
+
+test('vincula el inicio con la ficha del invitado, también al volver a cargar la página de registro', () => {
+  const returnTo = '/en/asset/flexi-3';
+  const view = rememberGuestView(nextJourney(null, 's1', null, () => 'journey1'),
+    { assetId: 89, returnTo: returnTo + '?utm_campaign=ignored' });
+  assert.equal(view.intentAssetId, null);
+  assert.deepEqual(view.guestView, { path: returnTo, assetId: 89 });
+  const restored = nextJourney(JSON.parse(JSON.stringify(view)), 's1', null, () => 'journey2');
+  const email = { returnTo, surface: 'register', reason: 'email' };
+  assert.equal(guestStartAsset(restored, email), 89);
+  assert.equal(guestStartAsset(restored, { ...email, reason: 'google' }), 89);
+  assert.equal(guestStartAsset(restored, { returnTo, surface: 'detail', reason: 'google' }), 89);
+  for (const other of [null, '/en/asset/other', '/en/suscripcion?returnTo=%2Fen%2Fasset%2Fflexi-3', 'https://invalid.example']) {
+    assert.equal(guestStartAsset(restored, { ...email, returnTo: other }), undefined);
+  }
+  assert.equal(guestStartAsset(restored, { ...email, surface: 'login' }), undefined);
+  assert.equal(guestStartAsset(nextJourney(restored, 's2', null, () => 'j2'), email), undefined);
+  assert.equal(guestStartAsset(nextJourney(restored, 's1', 'reel-7', () => 'j3'), email), undefined);
+});
 
 test('atribuye la primera ficha y el último bloqueo sin confundir impresiones con intención', () => {
   let n = 0;

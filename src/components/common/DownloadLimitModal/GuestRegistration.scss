@@ -1,0 +1,170 @@
+.guest-registration.MuiDialog-root {
+  z-index: 10010;
+
+  .MuiBackdrop-root {
+    background: rgb(3 6 17 / 76%);
+    backdrop-filter: blur(5px);
+  }
+
+  .MuiDialog-paper {
+    --edge: rgb(177 197 243 / 15%);
+    --gutter: clamp(16px, 5.5vw, 28px);
+    --highlight: #61ebdf;
+    width: 428px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: 12px;
+    border: 1px solid rgb(165 188 235 / 24%);
+    border-radius: 22px;
+    color: #f6f8ff;
+    background: #101526;
+    box-shadow: 0 20px 64px rgb(0 0 0 / 48%);
+    font-family: var(--font-montserrat), sans-serif;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    > * { flex-shrink: 0; }
+  }
+
+  :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0;
+    font: inherit;
+    text-decoration: none;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    &:focus-visible { outline: 3px solid var(--highlight); outline-offset: 2px; }
+    &:disabled { opacity: .7; cursor: wait; }
+    svg { flex: 0 0 auto; }
+  }
+
+  .guest-registration__model {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: clamp(9px, 3vw, 15px);
+    padding: 16px 10px 16px var(--gutter);
+    background: linear-gradient(115deg, #1d3449, #191d36 88%);
+    border-bottom: 1px solid var(--edge);
+  }
+
+  .guest-registration__cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: clamp(56px, 18vw, 76px);
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0c1625;
+    color: var(--highlight);
+    border: 1px solid rgb(202 231 255 / 26%);
+    img { object-fit: cover; }
+  }
+
+  .guest-registration__selection {
+    span {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--highlight);
+      font-size: 10px;
+      line-height: 1.35;
+      letter-spacing: .09em;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    strong {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+      font-size: clamp(14px, 4vw, 17px);
+      line-height: 1.3;
+    }
+  }
+
+  .guest-registration__close {
+    width: 44px;
+    border-radius: 50%;
+    color: #d3daf3;
+    &:hover { color: white; background: var(--edge); }
+  }
+
+  .guest-registration__body {
+    padding: 26px var(--gutter) 12px;
+    text-align: center;
+    h2 {
+      margin: 0;
+      font-family: var(--font-syne), var(--font-montserrat), sans-serif;
+      font-size: clamp(21px, 6.2vw, 29px);
+      line-height: 1.15;
+      letter-spacing: -.035em;
+      font-weight: 700;
+      text-wrap: balance;
+    }
+    p {
+      color: #bfc9e0;
+      margin: 10px 0 0;
+      font-size: 14px;
+      line-height: 1.55;
+      text-wrap: balance;
+    }
+    .guest-registration__error { color: #ffb8be; font-size: 13px; }
+    .guest-registration__login {
+      font-size: 13px;
+      a { font-weight: 700; color: var(--highlight); }
+      a:hover { text-decoration: underline; }
+    }
+  }
+
+  .guest-registration__actions {
+    display: grid;
+    gap: 10px;
+    margin-top: 22px;
+    > * {
+      min-height: 48px;
+      padding: 10px 8px;
+      border-radius: 12px;
+      font-size: 15px;
+      line-height: 1.3;
+      font-weight: 650;
+    }
+    .guest-registration__google {
+      background: #fff;
+      color: #171d32;
+      &:hover { background: #eff3ff; }
+    }
+    .guest-registration__email {
+      background: linear-gradient(110deg, #6a4ade, #7732d7);
+      color: #fff;
+      &:hover { background: #7142ed; }
+    }
+  }
+
+  .guest-registration__back {
+    border-top: 1px solid var(--edge);
+    min-height: 50px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #bfc9e0;
+    &:hover { color: white; background: rgb(255 255 255 / 4%); }
+    &:focus-visible { outline-offset: -4px; }
+  }
+
+  @media (max-width: 360px), (max-height: 610px) {
+    .guest-registration__model { padding-block: 11px; gap: 8px; }
+    .guest-registration__selection span { font-size: 9px; letter-spacing: .05em; }
+    .guest-registration__body { padding-block: 18px 5px; }
+    .guest-registration__body p { font-size: 13px; }
+    .guest-registration__actions { margin-top: 16px; }
+    .guest-registration__actions > * { min-height: 44px; font-size: 14px; }
+  }
+}
