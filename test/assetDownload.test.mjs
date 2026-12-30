@@ -59,6 +59,18 @@ test('sesión vencida, bloqueo premium, límite y error conservan la respuesta y
   }
 });
 
+test('retomar tras verificar vuelve a pedir permiso sin duplicar la intención de descarga', async () => {
+  const pending = fixture();
+  const error = { response: { status: 403, data: { code: 'VERIFICATION_REQUIRED' } } };
+  pending.options.request = async () => { throw error; };
+  await assert.rejects(startAssetDownload({ ...pending.options, resume: true }), err => err === error);
+  assert.equal(pending.tab.closed, true);
+  assert.deepEqual(pending.events, []);
+  const verified = fixture();
+  assert.equal(await startAssetDownload({ ...verified.options, resume: true }), 'opened');
+  assert.deepEqual(verified.events.map(([name]) => name), ['navigate', 'download_opened', 'download_started']);
+});
+
 test('una respuesta inválida no genera aperturas', async () => {
   for (const data of [null, {}, { ok: false, link }, { link: '  ' }, { link: 'about:blank' }, { link: 99 }]) {
     const { events, options, tab } = fixture();

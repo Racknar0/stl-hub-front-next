@@ -1,0 +1,112 @@
+.download-verification.MuiDialog-root {
+  z-index: 10010;
+
+  .MuiBackdrop-root {
+    background: rgb(3 6 17 / 76%);
+    backdrop-filter: blur(5px);
+  }
+
+  .MuiDialog-paper {
+    width: 420px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: 12px;
+    padding: clamp(20px, 6vw, 32px);
+    border: 1px solid rgb(165 188 235 / 24%);
+    border-radius: 22px;
+    background: #101526;
+    color: #f6f8ff;
+    font-family: var(--font-montserrat, Montserrat), sans-serif;
+    text-align: center;
+    overscroll-behavior: contain;
+
+    > * { flex-shrink: 0; }
+  }
+
+  h2 {
+    color: inherit;
+    font-size: clamp(21px, 5vw, 25px);
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+    margin: 16px 0 12px;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+    color: #c2cbde;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  button, a, .dv-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  button, a {
+    min-height: 46px;
+    padding: 10px;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-decoration: none;
+    color: inherit;
+
+    &:focus-visible { outline: 2px solid #60f3cf; outline-offset: 3px; }
+    &:disabled { opacity: .65; cursor: default; }
+  }
+
+  .dv-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    color: #c2cbde;
+  }
+
+  .dv-icon {
+    align-self: center;
+    width: 62px;
+    height: 62px;
+    color: #62f3ce;
+    background: rgb(98 243 206 / 10%);
+    border-radius: 50%;
+  }
+
+  .dv-feedback {
+    margin-top: 16px;
+    padding: 12px;
+    background: rgb(125 149 195 / 12%);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+    color: #e0e8ff;
+
+    &[data-state='sent'] { color: #7ff3d6; }
+    &[data-state='failed'], &[data-state='unavailable'] { color: #ffbdbd; }
+  }
+
+  .dv-main {
+    margin-top: 22px;
+    background: linear-gradient(110deg, #6543da, #8030ce);
+    color: white;
+
+    &:hover:not(:disabled) { filter: brightness(1.12); }
+  }
+
+  .dv-send {
+    margin-top: 10px;
+    border-color: #3a4461;
+    color: #e0e8ff;
+  }
+
+  .dv-close, .dv-send {
+    &:hover:not(:disabled) { background: #202943; }
+  }
+}

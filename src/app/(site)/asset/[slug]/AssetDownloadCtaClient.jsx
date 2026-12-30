@@ -8,6 +8,9 @@ import HttpService from '../../../../services/HttpService';
 import styles from './AssetSeoBackground.module.css';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { startAssetDownload } from '@/helpers/assetDownload.mjs';
+import { requiresVerification } from '@/helpers/downloadVerification.mjs';
+import { rememberActivationAsset } from '@/helpers/authReturn.mjs';
+import DownloadVerification from '@/components/common/DownloadLimitModal/DownloadVerification';
 import { getCommerceContext, trackCommerce } from '@/helpers/commerce';
 import useModelView from '@/hooks/useModelView';
 import { useNSFW } from '@/hooks/useNSFW';
@@ -22,6 +25,8 @@ const REVIEW_PROMPT_DELAY_MS = 4000;
 
 export default function AssetDownloadCtaClient({ assetId, isPremium = false, isEn = false, isAdult = false }) {
   const token = useStore((s) => s.token);
+  const userId = useStore((s) => s.userId);
+  const [verification, setVerification] = useState(null);
   const { isConfirmed } = useNSFW();
   useModelView(isAdult && (!token || !isConfirmed) ? null : assetId, 'detail');
   const signal = (name, reason) => trackCommerce(name, { assetId: Number(assetId), surface: 'detail', reason });
@@ -71,16 +76,17 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         : (isEn ? 'Premium content requires login and an active plan.' : 'El contenido premium requiere login y plan activo.'))
     : (isEn ? 'Free download available now.' : 'Descarga gratuita disponible ahora.');
 
-  const handleDownload = async () => {
+  const handleDownload = async (resume = false) => {
     if (!assetId || downloading) return;
     const access = isPremium && !promo.active ? 'premium' : 'free';
     if (token) setDownloading(true);
 
     try {
       const result = await startAssetDownload({
-        assetId, isPremium, access, hasSession: Boolean(token), signal, sendGTMEvent,
-        request: () => http.postData(`/assets/${assetId}/request-download`, getCommerceContext()),
+        assetId, isPremium, access, hasSession: Boolean(token), signal, sendGTMEvent, resume,
+        request: () => http.postData(`/assets/${assetId}/request-download`, getCommerceContext(), { timeout: 25000 }),
       });
+      setVerification(null);
       if (result === 'opened') {
         scheduleReviewPrompt();
         return;
@@ -98,6 +104,15 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
       const status = err?.response?.status;
       const code = err?.response?.data?.code;
 
+      if (requiresVerification(err) && userId && userId === useStore.getState().userId) {
+        // El destino guardado al crear la cuenta ya expiró junto con las 24 h de gracia.
+        rememberActivationAsset(userId, pathname);
+        setVerification({ assetId, userId });
+        return 'pending';
+      }
+      if (resume && status === 401) return 'session';
+      if (resume && (!status || status >= 500 || status === 429)) return 'unavailable';
+      setVerification(null);
       if (status === 401 || code === 'ANONYMOUS_BLOCKED') {
         signal('login_required', access);
         setModalKind('not-auth');
@@ -141,7 +156,7 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         <button
           type="button"
           className={`${styles.downloadCta} ${isPremium ? styles.downloadCtaPremium : styles.downloadCtaFree}`}
-          onClick={handleDownload}
+          onClick={() => handleDownload()}
           disabled={downloading}
           aria-label={showPremiumLock ? `${label} · ${isEn ? 'Premium required' : 'Requiere Premium'}` : label}
           title={label}
@@ -159,6 +174,17 @@ export default function AssetDownloadCtaClient({ assetId, isPremium = false, isE
         </button>
         <p className={styles.downloadHint}>{hint}</p>
       </div>
+
+      {verification && verification.assetId === assetId && (verification.userId === userId || !token) && (
+        <DownloadVerification
+          userId={verification.userId}
+          signedOut={!token}
+          assetPath={pathname}
+          isEn={isEn}
+          onCheck={() => handleDownload(true)}
+          onClose={() => setVerification(null)}
+        />
+      )}
 
       <DownloadLimitModal
         assetId={assetId}

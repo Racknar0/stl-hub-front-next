@@ -8,9 +8,11 @@ function validLink(value) {
 
 // Cada intento tiene una única salida. MEGA controla la transferencia posterior.
 export async function startAssetDownload({
-  assetId, isPremium, access, hasSession, request, signal, sendGTMEvent, browser = window,
+  assetId, isPremium, access, hasSession, request, signal, sendGTMEvent, browser = window, resume = false,
 }) {
-  try { signal('download_click', access); } catch { /* telemetría opcional */ }
+  if (!resume) {
+    try { signal('download_click', access); } catch { /* telemetría opcional */ }
+  }
   if (!hasSession) return 'login_required';
 
   // Reservar una pestaña durante la acción del usuario, antes de esperar al servidor.

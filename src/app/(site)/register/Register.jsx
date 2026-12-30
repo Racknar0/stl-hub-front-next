@@ -145,7 +145,7 @@ const Register = ({ returnTo, urlCode }) => {
                 token,
                 language: isEn ? 'en' : 'es',
                 giftCode: pendingCode || undefined,
-            });
+            }, { silent: true }); // Un enlace anterior caducado no invalida la sesión de descarga.
 
             if (response.status === 200) {
                 const giftRedeemed = response.data?.giftRedeemed;
