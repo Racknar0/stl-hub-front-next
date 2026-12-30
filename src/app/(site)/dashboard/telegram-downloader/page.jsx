@@ -11,6 +11,57 @@ import useStore from '@/store/useStore';
 import { successAlert, errorAlert, confirmAlert, fireAlert } from '@/helpers/alerts';
 import './TelegramDownloader.scss';
 
+function ChannelHistory({ channel, downloading }) {
+  const en = useStore(s => s.language === 'en');
+  const [stats, setStats] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const http = new HttpService();
+    setFailed(false);
+    setStats(null);
+    http.getData('/telegram/history?channelName=' + encodeURIComponent(channel))
+      .then(res => {
+        const data = res.data || res;
+        if (!data.success || !data.stats) throw Error();
+        if (active) setStats(data.stats);
+      })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [channel, downloading, refresh]);
+
+  if (failed) return <button type="button" className="history-retry" onClick={() => setRefresh(n => n + 1)}>
+    {en ? 'History unavailable · Retry' : 'Historial no disponible · Reintentar'}
+  </button>;
+  if (!stats) return <small role="status">{en ? 'Loading history…' : 'Consultando historial…'}</small>;
+  const format = n => n.toLocaleString(en ? 'en' : 'es-CO');
+  const saved = Number(stats.skippedBytes) / 1073741824;
+  const units = saved < 1 ? format(Math.round(saved * 1024)) + ' MiB' : format(Math.round(saved * 10) / 10) + ' GiB';
+  const entries = [
+    [en ? 'Files' : 'Archivos', stats.files],
+    [en ? 'Skipped' : 'Omitidos', stats.skips],
+    [en ? 'Published models' : 'Modelos publicados', stats.published],
+    [en ? 'Drafts' : 'Borradores', stats.drafts],
+    [en ? 'Rejected models' : 'Modelos descartados', stats.discarded],
+    [en ? 'Trashed files' : 'Archivos en papelera', stats.trash],
+    [en ? 'Identical files' : 'Copias idénticas', stats.duplicates],
+    [en ? 'Imported records' : 'Registros históricos', stats.historical],
+  ];
+  return (
+    <details className="channel-history">
+      <summary>
+        {en ? 'Channel history' : 'Historial del canal'}
+        <span>{format(stats.skips)} {en ? 'skipped' : 'omitidos'} · {units}</span>
+      </summary>
+      <dl>{entries.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{format(value)}</dd></div>)}</dl>
+      <small>{en ? 'Estimated transfer avoided. Skips count once per file and download job. Models count once per listing.' : 'Transferencia evitada estimada. Cada archivo se cuenta una vez por descarga omitida y cada modelo una vez por ficha.'}</small>
+      <button type="button" className="history-retry" onClick={() => setRefresh(n => n + 1)}>{en ? 'Refresh' : 'Actualizar'}</button>
+    </details>
+  );
+}
+
 function DownloadLimitHeading({ maxGB }) {
   const en = useStore(s => s.language === 'en');
   const [freeGB, setFreeGB] = useState(null);
@@ -156,6 +207,7 @@ export default function TelegramDownloader() {
 
   const [channels, setChannels] = useState([]);
   const [selectedChannel, setSelectedChannel] = useState('');
+  const english = useStore(s => s.language === 'en');
   const [newChannel, setNewChannel] = useState('');
   const [newChannelLabel, setNewChannelLabel] = useState('');
   const [isPrivateChannel, setIsPrivateChannel] = useState(false);
@@ -859,12 +911,17 @@ export default function TelegramDownloader() {
     };
   };
 
-  const handleStartDownload = async () => {
+  const handleStartDownload = async (force = false) => {
     if (!selectedChannel || !startId || !endId) return;
+    if (force && (startId !== endId || !await confirmAlert(
+      english ? 'Download again?' : '¿Volver a descargar?',
+      (english ? 'Keep the original and retrieve a copy of message #' : 'Conservar el original y recuperar una copia del mensaje #') + startId,
+      english ? 'Download copy' : 'Descargar copia', english ? 'Cancel' : 'Cancelar', 'warning'
+    ))) return;
     try {
       setIsDownloading(true); setProgressData(null); setLogs([]);
       setDownloadInfo({ channelName: selectedChannel });
-      await http.postData('/telegram/start', { channelName: selectedChannel, startId, endId });
+      await http.postData('/telegram/start', { channelName: selectedChannel, startId, endId, force });
       addLog('Descarga solicitada...', 'info');
     } catch { setIsDownloading(false); setDownloadInfo(null); alert('Error starting download'); }
   };
@@ -1334,7 +1391,7 @@ export default function TelegramDownloader() {
           </div>
 
           {!isDownloading ? (
-            <button className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }} onClick={handleStartDownload} disabled={!startId || !endId}>
+            <button className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }} onClick={() => handleStartDownload()} disabled={!startId || !endId || !selectedChannel}>
               Comenzar Descarga
             </button>
           ) : (
@@ -1342,6 +1399,12 @@ export default function TelegramDownloader() {
               Cancelar Descarga
             </button>
           )}
+          {!isDownloading && selectedChannel && startId && startId === endId && (
+            <button type="button" className="history-retry" onClick={() => handleStartDownload(true)}>
+              {english ? 'Recover a copy even if downloaded before' : 'Recuperar una copia aunque ya se haya descargado'}
+            </button>
+          )}
+          {selectedChannel && <ChannelHistory key={selectedChannel} channel={selectedChannel} downloading={isDownloading} />}
         </div>
 
         {/* PROGRESS */}

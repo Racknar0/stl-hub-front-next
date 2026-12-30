@@ -2,6 +2,7 @@
 
 import React, { memo } from 'react';
 import VisibilityIcon from '@mui/icons-material/Visibility';
+import useStore from '@/store/useStore';
 
 // Tarjeta de la grilla. Memorizada: al cambiar la selección solo se repintan las tarjetas afectadas.
 // `actions` es un objeto estable (no cambia entre renders) que delega en los handlers actuales de la página.
@@ -16,6 +17,9 @@ const splitTelegramName = (name) => {
 };
 
 function OrganizerCard({ file, isSelectedAnchor, isSelectedFile, isToDelete, imageSrc, canPack, actions }) {
+  const en = useStore(s => s.language === 'en');
+  const same = file.identicalTo;
+  const source = same && [same.channelName + ' #' + same.messageId, same.assetId && 'STL #' + same.assetId].filter(Boolean).join(' · ');
   const isAnchor = file.type === 'anchor';
   const { msgId, displayName } = isAnchor ? splitTelegramName(file.name) : {};
   return (
@@ -51,7 +55,9 @@ function OrganizerCard({ file, isSelectedAnchor, isSelectedFile, isToDelete, ima
               <button className="quick-pack right" title="Pack →" onClick={(e) => actions.onQuickPack(file, 'right', e)}>➡️</button>
             </>
           )}
-          <div className="badge">ASSET</div>
+          <div className="badge" title={same ? (en ? 'Identical file · ' : 'Archivo idéntico · ') + source : undefined}>
+            {same ? (en ? 'COPY' : 'COPIA') : 'ASSET'}
+          </div>
         </>
       )}
 
