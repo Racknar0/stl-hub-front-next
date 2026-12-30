@@ -895,16 +895,6 @@
         .gallery img {
             margin: auto;
         }
-        .brand-logo {
-            width: 72px;
-        }
-
-        .brand-link {
-            width: 84px;
-            min-height: auto;
-            justify-content: center;
-        }
-
         .meta-header {
             grid-template-columns: 1fr;
             justify-items: center;
@@ -1193,11 +1183,112 @@
             flex: 1 1 auto;
             min-height: 0;
             max-height: none;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-bottom: calc(1rem + env(safe-area-inset-bottom));
         }
 
-        /* Hueco al final para que las flechas de navegar no tapen el último texto */
+        .modal-dialog .floating-modal-close {
+            top: calc(8px + env(safe-area-inset-top));
+            width: 44px;
+            height: 44px;
+        }
+
+        .gallery {
+            height: min(96vw, 48dvh);
+            min-height: 220px;
+            max-height: none;
+        }
+
+        .gallery:has(.nsfw-active) {
+            min-height: 480px;
+        }
+
+        .brand-link {
+            display: none;
+        }
+
+        /* La ficha y la descripción se desplazan juntas con la galería. */
         .meta {
-            padding-bottom: 64px;
+            flex: 0 0 auto;
+            overflow: visible;
+        }
+
+        .meta .meta-content {
+            width: 100%;
+            height: auto;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto auto;
+            padding: .3rem .6rem .6rem;
+            row-gap: .5rem;
+            border-left: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .meta-headlines {
+            width: 100%;
+            gap: .6rem;
+        }
+
+        .head-badges {
+            gap: .4rem;
+        }
+
+        .detail-link, .report-btn-inline {
+            display: inline-flex;
+            min-height: 32px;
+            align-items: center;
+            padding-inline: .45rem;
+            letter-spacing: .03em;
+        }
+
+        .actions-top {
+            order: -1;
+        }
+
+        .actions-top .btn-big {
+            min-height: 46px;
+            white-space: normal;
+        }
+
+        .asset-desc, .chips-compact {
+            max-height: none;
+            overflow: visible;
+        }
+
+        .asset-desc {
+            font-size: .9rem;
+            line-height: 1.55;
+        }
+
+        /* Reservar una fila fuera del desplazamiento solo al navegar una lista. */
+        .modal-dialog:has(.asset-nav-prev, .asset-nav-next) .asset-modal__content::after {
+            content: '';
+            flex: 0 0 calc(64px + env(safe-area-inset-bottom));
+            border-top: 1px solid var(--glass-border);
+            background: rgba(10, 12, 22, .94);
+        }
+
+        .asset-nav-prev, .asset-nav-next {
+            bottom: calc(10px + env(safe-area-inset-bottom));
+            width: min(44vw, 170px);
+            border-radius: 14px;
+            background: var(--surface);
+            transition: background-color 150ms ease, color 150ms ease;
+            font-size: .86rem;
+            font-weight: 600;
+            gap: .4rem;
+
+            &:hover { transform: none; }
+            svg { width: 18px; }
+        }
+
+        .asset-nav-prev { left: max(4vw, calc(50% - 180px)); }
+        .asset-nav-next { right: max(4vw, calc(50% - 180px)); }
+
+        .modal-dialog:has(.asset-nav-prev, .asset-nav-next) .dialog-body {
+            padding-bottom: 1rem;
         }
     }
 }

@@ -94,6 +94,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
     const showPremiumLock = usePremiumDownloadLock(open && !!data?.isPremium);
     const loadedDetail = useRef(false);
     const mainSwiperRef = useRef(null);
+    const bodyRef = useRef(null);
 
     const { isConfirmed, confirmAge } = useNSFW();
     const isAdult = useMemo(() => isAssetNSFW(data), [data]);
@@ -103,6 +104,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
     useEffect(() => {
         setData(asset);
         loadedDetail.current = false;
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
     }, [asset?.id]);
 
     // Clear slide animation class after it plays
@@ -503,9 +505,10 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                 e.stopPropagation();
                                 triggerAssetSlide('slide-right', onPrev);
                             }}
-                            aria-label={isEn ? 'Previous asset' : 'Asset anterior'}
+                            aria-label={isEn ? 'Previous model' : 'Modelo anterior'}
                         >
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                            <span className="d-lg-none">{isEn ? 'Previous' : 'Anterior'}</span>
                         </button>
                     )}
                     {onNext && (
@@ -516,8 +519,9 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                 e.stopPropagation();
                                 triggerAssetSlide('slide-left', onNext);
                             }}
-                            aria-label={isEn ? 'Next asset' : 'Siguiente asset'}
+                            aria-label={isEn ? 'Next model' : 'Siguiente modelo'}
                         >
+                            <span className="d-lg-none">{isEn ? 'Next' : 'Siguiente'}</span>
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                         </button>
                     )}
@@ -526,7 +530,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                         <button
                             type="button"
                             className="floating-modal-close"
-                            aria-label="Cerrar"
+                            aria-label={isEn ? 'Close' : 'Cerrar'}
                             onClick={onClose}
                         >
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -534,7 +538,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                             </svg>
                         </button>
                         <div className="modal-content asset-modal__content">
-                            <div className="modal-body dialog-body">
+                            <div className="modal-body dialog-body" ref={bodyRef}>
                                 <div className="gallery">
                                     <div className={`slider-container ${showNsfwGate ? 'nsfw-active' : ''}`} style={{ position: 'relative' }}>
                                         {showNsfwGate && (
