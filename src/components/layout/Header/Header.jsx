@@ -22,7 +22,7 @@ import { sendGTMEvent } from '@next/third-parties/google'
  * Inner component that safely reads useSearchParams inside Suspense.
  * Resets the search loading state when pathname/searchParams change.
  */
-function SearchParamsWatcher({ onReset, setSearchMode }) {
+function SearchParamsWatcher({ onReset, setSearchMode, setSearchText }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -30,8 +30,9 @@ function SearchParamsWatcher({ onReset, setSearchMode }) {
     onReset()
     const isSearchPage = pathname.includes('/search')
     if (isSearchPage) {
-      const hasQ = !!searchParams?.get('q');
-      const isAi = !hasQ || searchParams?.get('is_ai_search') !== 'false';
+      const query = searchParams?.get('q') || ''
+      setSearchText(query)
+      const isAi = !query || searchParams?.get('is_ai_search') !== 'false';
       setSearchMode(isAi ? 'ai' : 'normal')
     } else {
       setSearchMode('ai')
@@ -169,6 +170,7 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
   const exploreRef = useRef(null)
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchMode, setSearchMode] = useState('ai')
+  const [searchText, setSearchText] = useState('')
   const [aiVisualSearching, setAiVisualSearching] = useState(false)
   const aiVisualTimerRef = useRef(null)
   const [imageSearchFile, setImageSearchFile] = useState(null)
@@ -431,8 +433,14 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
     try {
       e.preventDefault()
       if (isSearchBusy) return
-      const input = e.currentTarget.querySelector('input[type="text"]')
-      const val = input?.value?.trim() || ''
+      const val = searchText.trim()
+      const searchPath = isEn ? '/en/search' : '/search'
+      const textUrl = (ai) => {
+        const params = new URLSearchParams()
+        if (val) params.set('q', val)
+        params.set('is_ai_search', String(ai))
+        return `${searchPath}?${params}`
+      }
 
       // Set loading state immediately so UI updates instantly
       if (searchMode === 'ai') {
@@ -460,6 +468,7 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
             // Si hay imagen cargada, hacer búsqueda visual por API
             if (imageSearchFile) {
               try {
+                const userId = useStore.getState().userId
                 const formData = new FormData()
                 formData.append('image', imageSearchFile)
                 if (val) formData.append('text', val)
@@ -477,42 +486,35 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
                   setImageSearchResults({
                     items: data.items,
                     total: data.total || data.items.length,
-                    query: val || imageSearchFile.name,
+                    userId,
+                    query: val,
                   })
                   // 1-second delay for elegance so the user sees the animation and success state
                   await new Promise(r => setTimeout(r, 1000))
                   
                   // Close dropzone without flipping searchMode (avoids re-animation jump)
                   setAiDropzoneOpen(false)
-                  let url = `/search?image_search=true`
+                  let url = `${searchPath}?image_search=true`
                   if (val) url += `&q=${encodeURIComponent(val)}`
                   router.push(url)
                 } else {
                   console.error('Image search error:', data?.message)
                   // Fallback to text AI search
-                  let url = val ? `/search?q=${encodeURIComponent(val)}` : '/search'
-                  url += (url.includes('?') ? '&' : '?') + 'is_ai_search=true'
-                  router.push(url)
+                  router.push(textUrl(true))
                 }
               } catch (fetchErr) {
                 console.error('Image search fetch error:', fetchErr)
-                let url = val ? `/search?q=${encodeURIComponent(val)}` : '/search'
-                url += (url.includes('?') ? '&' : '?') + 'is_ai_search=true'
-                router.push(url)
+                router.push(textUrl(true))
               }
               return
             }
             
             // Navegación para búsqueda IA (solo texto)
             setAiDropzoneOpen(false)
-            let url = val ? `/search?q=${encodeURIComponent(val)}` : '/search';
-            url += (url.includes('?') ? '&' : '?') + 'is_ai_search=true';
-            router.push(url)
+            router.push(textUrl(true))
             return
           }
-          let url = val ? `/search?q=${encodeURIComponent(val)}` : '/search';
-          url += (url.includes('?') ? '&' : '?') + 'is_ai_search=false';
-          router.push(url)
+          router.push(textUrl(false))
         } catch (err) {
           console.error('Navigation error on search submit in deferred task', err)
           setSearchLoading(false)
@@ -771,6 +773,7 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
             setSearchLoading(false)
           }}
           setSearchMode={setSearchMode}
+          setSearchText={setSearchText}
         />
       </Suspense>
       <div className="container-narrow">
@@ -1037,6 +1040,8 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
               </div>
               <input
                 type="text"
+                value={searchText}
+                onChange={e => setSearchText(e.target.value)}
                 placeholder={imageSearchPreview ? (isEn ? 'Add context... (optional)' : 'Agrega contexto... (opcional)') : searchPlaceholder}
                 aria-label={t('header.searchAria')}
               />
@@ -1309,6 +1314,8 @@ const Header = ({ onOpenSupport, compactTools = false, assetPath = null }) => {
             </div>
             <input
               type="text"
+              value={searchText}
+              onChange={e => setSearchText(e.target.value)}
               onFocus={openMobileImageSearch}
               onClick={openMobileImageSearch}
               placeholder={imageSearchPreview ? (isEn ? 'Add context... (optional)' : 'Agrega contexto... (opcional)') : searchPlaceholder}

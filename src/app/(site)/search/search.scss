@@ -219,7 +219,7 @@
         }
     }
 
-    &:hover .finfo .fbottom {
+    &:hover .finfo .fbottom, &:focus-within .finfo .fbottom {
         max-height: 120px;
         opacity: 1;
         margin-top: 0.4rem;
@@ -240,7 +240,7 @@
         pointer-events: none;
     }
 
-    &:hover .chips {
+    &:hover .chips, &:focus-within .chips {
         opacity: 1;
         transform: translateY(0);
         pointer-events: auto;
@@ -294,6 +294,19 @@
             box-shadow: 0 0 8px rgba(124, 107, 255, 0.2);
         }
     }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .search-page .fcard .finfo .fbottom {
+    max-height: 120px;
+    opacity: 1;
+    margin-top: 0.4rem;
+  }
+
+  .search-page .fcard .detail-link-btn {
+    min-height: 36px;
+    padding-inline: 0.7rem;
+  }
 }
 
 /* AI Fallback notice banner */

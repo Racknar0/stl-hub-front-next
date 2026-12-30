@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import CardImageSlider from '../../../components/common/CardImageSlider/CardImageSlider';
@@ -13,6 +13,7 @@ import useStore from '../../../store/useStore';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 import { modelCardProps } from '@/hooks/useModelView';
 import { getCommerceContext } from '@/helpers/commerce';
+import { previousSearch, rememberSearch, restoredTop, searchHref, visualResults } from '@/helpers/searchHistory.mjs';
 const token_selector = (s) => s.token;
 // Importamos el estilo del loader global para reutilizar el mismo spinner inline
 import '../../../components/common/GlobalLoader/GlobalLoader.scss';
@@ -157,8 +158,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const resolvedLanguage = useResolvedLanguage(initialLang);
   const { t } = useI18n(resolvedLanguage);
   const token = useStore(token_selector);
-  const imageSearchResults = useStore((s) => s.imageSearchResults);
-  const clearImageSearchResults = useStore((s) => s.clearImageSearchResults);
+  const userId = useStore(s => s.userId);
+  const isImageSearch = initialParams?.image_search === 'true';
+  const imageItems = useStore(s => isImageSearch && s.imageSearchResults?.userId === s.userId
+    ? s.imageSearchResults?.items : undefined);
   const normalizedInitialLang = String(initialLang || 'es').toLowerCase() === 'en' ? 'en' : 'es';
 
   // Pre-process SSR items into display format
@@ -170,6 +173,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const ssrConsumedRef = useRef(false);  const [items, setItems] = useState(hasSSRData ? ssrItemsRef.current : []);
   const [loading, setLoading] = useState(!hasSSRData);
   const [searchFailed, setSearchFailed] = useState(false);
+  const [failedPage, setFailedPage] = useState(null);
   const isEn = resolvedLanguage === 'en';
   const [q, setQ] = useState(initialParams?.q || '');
   const [categories, setCategories] = useState(initialParams?.categories || '');
@@ -210,9 +214,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const hasMoreRef = useRef(hasSSRData ? !!initialHasMore : true);
   const cacheRef = useRef({});
   const queryRequestRef = useRef(null);
-  const isInitialRender = useRef(true);
+  const scrollTarget = useRef(null);
+  const openedCard = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
     const findScrollParent = (node) => {
       // Ignoramos el window y document para que useVirtualizer interactúe con el body como fallback seguro para ResizeObserver
@@ -228,12 +233,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
       return findScrollParent(node.parentNode);
     };
     
-    // Le damos un parpadeo de vida al DOM
-    const t = setTimeout(() => {
-      const el = findScrollParent(virtualRootRef.current);
-      setScrollElement(el);
-    }, 200);
-    return () => clearTimeout(t);
+    setScrollElement(findScrollParent(virtualRootRef.current));
   }, []);
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -287,6 +287,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     queryRequestRef.current = controller;
     cacheRef.current = {};
     setSearchFailed(false);
+    setFailedPage(null);
     const initPage = Number(initialParams?.pageIndex || 0);
     // Si hay datos SSR sin consumir, restaurarlos en vez de limpiar
     if (hasSSRData && !ssrConsumedRef.current) {
@@ -314,7 +315,8 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     isLoadingRef.current = false;
     searchEventIdRef.current = null;
     return () => controller.abort();
-  }, [params.q, params.categories, params.tags, params.order, params.plan, params.is_ai_search, imageSearchResults]);
+  }, [params.q, params.categories, params.tags, params.order, params.plan, params.is_ai_search, imageItems, userId, resolvedLanguage,
+    hasSSRData, initialAiFallback, initialHasMore, initialParams?.pageIndex, initialTotal]);
 
   const trackSearchIfNeeded = useCallback(async (resultCount) => {
     try {
@@ -352,12 +354,13 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     }
   }, []);
 
-  const buildPageUrl = useCallback((targetPageIndex) => {
-    if (typeof window === 'undefined') return '#';
-    const sp = new URLSearchParams(window.location.search);
-    sp.set('pageIndex', String(targetPageIndex));
-    return `${window.location.pathname}?${sp.toString()}`;
-  }, []);
+  const urlParams = useMemo(() => ({
+    ...params,
+    is_ai_search: initialParams?.is_ai_search || '',
+    image_search: isImageSearch ? 'true' : '',
+  }), [params, initialParams?.is_ai_search, isImageSearch]);
+  const buildPageUrl = useCallback(target => searchHref(urlParams, isEn, target), [urlParams, isEn]);
+  const sortUrl = searchHref({ ...urlParams, order: order === 'downloads' ? '' : 'downloads' }, isEn);
 
   const fetchPageData = useCallback((targetPage) => {
     const cache = cacheRef.current;
@@ -367,13 +370,9 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     }
 
     const promise = (async () => {
-      // Check for image search results in Zustand store
-      const isImageSearch = typeof window !== 'undefined'
-        && new URLSearchParams(window.location.search).get('image_search') === 'true';
-
       if (isImageSearch) {
-        if (targetPage === 0 && imageSearchResults && Array.isArray(imageSearchResults?.items)) {
-          const list = imageSearchResults.items.map(a => toDisplayItem(a, resolvedLanguage));
+        if (targetPage === 0 && Array.isArray(imageItems)) {
+          const list = visualResults(imageItems, params.order).map(a => toDisplayItem(a, resolvedLanguage));
           return {
             items: list,
             total: list.length,
@@ -396,7 +395,8 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
         signal,
         ...(params.is_ai_search === 'true' && { timeout: AI_SEARCH_TIMEOUT_MS }),
       });
-      const list = (res.data?.items || []).map(a => toDisplayItem(a, resolvedLanguage));
+      if (!Array.isArray(res.data?.items)) throw new Error('Invalid search response');
+      const list = res.data.items.map(a => toDisplayItem(a, resolvedLanguage));
       const sugList = (res.data?.suggestions || []).map(a => toDisplayItem(a, resolvedLanguage));
       const computedTotal = Number(res.data?.total ?? 0);
       const pageSize = Number(res.data?.pageSize ?? PAGE_SIZE);
@@ -422,13 +422,56 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     });
 
     return promise;
-  }, [params, resolvedLanguage, imageSearchResults]);
+  }, [params, resolvedLanguage, isImageSearch, imageItems]);
 
-  const loadPageReal = useCallback(async (nextPage) => {
+  const rememberPage = (destination, index = null) => {
+    if (loading || searchFailed || !items.length) return;
+    const top = Math.max(scrollElement?.scrollTop || 0, document.body.scrollTop, window.scrollY);
+    // Reutilizar las páginas resueltas más cercanas. Las pendientes se cancelan al salir.
+    const pages = {};
+    for (const n of [page - 1, page + 1]) {
+      if (cacheRef.current[n]?.items) pages[n] = cacheRef.current[n];
+    }
+    pages[page] = { items, total, suggestions, hasMore, aiFallback };
+    rememberSearch(window, userId, {
+      page, pages, top, columns, index, imageItems, lang: resolvedLanguage, eventId: searchEventIdRef.current,
+    }, destination);
+  };
+
+  // Incluye los dos enlaces de la vista previa y el acceso directo de la tarjeta.
+  const rememberBeforeLink = event => {
+    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || link.origin !== window.location.origin || link.target === '_blank' || link.classList.contains('pag-btn')) return;
+    const card = link.closest('[data-result-index]');
+    rememberPage(link.pathname, card ? Number(card.dataset.resultIndex) : modalOpen ? openedCard.current : null);
+  };
+
+  const loadPageReal = useCallback(async (nextPage, saved = null) => {
     if (isLoadingRef.current) return;
 
     const signal = queryRequestRef.current?.signal;
     const initPageIndex = Number(initialParams?.pageIndex || 0);
+    scrollTarget.current = { page: nextPage, saved };
+    setFailedPage(null);
+    if (saved) {
+      const data = saved.pages[nextPage];
+      cacheRef.current = { ...saved.pages };
+      ssrConsumedRef.current = true;
+      searchEventIdRef.current = saved.eventId;
+      setItems(data.items);
+      setAiFallback(data.aiFallback);
+      setSuggestions(data.suggestions);
+      setTotal(data.total);
+      setHasMore(data.hasMore);
+      hasMoreRef.current = data.hasMore;
+      pageRef.current = nextPage;
+      setPage(nextPage);
+      setLoading(false);
+      setSearchFailed(false);
+      setIsTransitioning(false);
+      return;
+    }
 
     // Si tenemos datos SSR y es la primera carga, no hacer fetch
     if (nextPage === initPageIndex && hasSSRData && !ssrConsumedRef.current) {
@@ -483,7 +526,8 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
       console.error(e);
       setItems([]);
       setHasMore(false);
-      setSearchFailed(isAiSearch);
+      setSearchFailed(true);
+      setFailedPage(nextPage);
       hasMoreRef.current = false;
     } finally {
       if (!signal?.aborted) {
@@ -492,20 +536,24 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
         isLoadingRef.current = false;
       }
     }
-  }, [trackSearchIfNeeded, initialParams?.pageIndex, hasSSRData, initialAiFallback, initialHasMore, initialTotal, fetchPageData, isAiSearch]);
+  }, [trackSearchIfNeeded, initialParams?.pageIndex, hasSSRData, initialAiFallback, initialHasMore, initialTotal, fetchPageData]);
 
-  const handlePageClick = useCallback(async (e, targetPage) => {
+  const handlePageClick = async (e, targetPage) => {
+    if (e && (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey)) return;
     if (e) e.preventDefault();
     if (isTransitioning) return;
     if (targetPage === page) return;
 
     const signal = queryRequestRef.current?.signal;
+    setFailedPage(null);
     setIsTransitioning(true);
     try {
       const dataOrPromise = fetchPageData(targetPage);
       const data = dataOrPromise instanceof Promise ? await dataOrPromise : dataOrPromise;
       if (signal?.aborted) return;
 
+      rememberPage();
+      scrollTarget.current = { page: targetPage };
       setItems(data.items);
       setAiFallback(data.aiFallback);
       setSuggestions(data.suggestions);
@@ -521,11 +569,11 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
       void trackSearchIfNeeded(data.total);
     } catch (err) {
-      if (!signal?.aborted) console.error(err);
+      if (!signal?.aborted) setFailedPage(targetPage);
     } finally {
       if (!signal?.aborted) setIsTransitioning(false);
     }
-  }, [page, isTransitioning, fetchPageData, buildPageUrl, trackSearchIfNeeded]);
+  };
 
   const handlePageHover = useCallback((targetPage) => {
     const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -534,68 +582,44 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     }
   }, [total, fetchPageData]);
 
-  // Carga inicial
+  // Next puede restaurar los props de la primera página tras una paginación con pushState.
+  // Se usa la entrada del historial actual y se evita volver a contar la misma búsqueda.
   useEffect(() => {
-    const initPage = Number(initialParams?.pageIndex || 0);
-    loadPageReal(initPage);
-  }, [params.q, params.categories, params.tags, params.order, params.plan, params.is_ai_search, resolvedLanguage, imageSearchResults, initialParams?.pageIndex, loadPageReal]);
+    const saved = previousSearch(window, userId, resolvedLanguage, imageItems);
+    const requested = Number(new URLSearchParams(window.location.search).get('pageIndex') || 0);
+    const pageIndex = Number.isSafeInteger(requested) && requested >= 0 ? requested : initPageIndex;
+    loadPageReal(saved?.page ?? pageIndex, saved);
+  }, [userId, resolvedLanguage, imageItems, initPageIndex, loadPageReal]);
 
   // Auto-precargar la siguiente página (+1) en segundo plano con un pequeño retardo
   useEffect(() => {
     const totalPages = Math.ceil(total / PAGE_SIZE);
     const nextPage = page + 1;
-    if (nextPage < totalPages) {
+    if (!isImageSearch && nextPage < totalPages) {
       const timer = setTimeout(() => {
         fetchPageData(nextPage);
       }, 400);
       return () => clearTimeout(timer);
     }
-  }, [page, total, fetchPageData]);
+  }, [page, total, fetchPageData, isImageSearch]);
 
   // Escuchar el evento popstate para retroceder/avanzar en el historial del navegador
   useEffect(() => {
     const handlePopState = () => {
+      if (!/^\/(?:en\/)?search\/?$/.test(window.location.pathname)) return;
       const sp = new URLSearchParams(window.location.search);
+      // Para otra consulta, Next remonta la vista con sus propios filtros.
+      if (searchHref(Object.fromEntries(sp), isEn) !== searchHref(urlParams, isEn)) return;
       const newPage = Number(sp.get('pageIndex') || 0);
-      if (newPage !== pageRef.current) {
-        loadPageReal(newPage);
+      if (Number.isSafeInteger(newPage) && newPage >= 0 && newPage !== pageRef.current) {
+        loadPageReal(newPage, previousSearch(window, userId, resolvedLanguage, imageItems));
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [loadPageReal]);
-
-  // Central scroll-to-top handler on page change
-  useEffect(() => {
-    if (isInitialRender.current) {
-      isInitialRender.current = false;
-      return;
-    }
-
-    const triggerScroll = () => {
-      if (typeof window === 'undefined') return;
-
-      // Scroll window, documentElement and body instantly to cover all browsers/layouts
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      document.documentElement.scrollTo({ top: 0, behavior: 'auto' });
-      document.body.scrollTo({ top: 0, behavior: 'auto' });
-
-      // Scroll virtualizer container if it is a custom div
-      if (scrollElement && scrollElement !== document.body) {
-        scrollElement.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    };
-
-    // Trigger instantly
-    triggerScroll();
-
-    // Trigger again after 60ms to override any dynamic rendering layout shifts
-    const timer = setTimeout(triggerScroll, 60);
-
-    return () => clearTimeout(timer);
-  }, [page, scrollElement]);
+  }, [loadPageReal, userId, resolvedLanguage, imageItems, urlParams, isEn]);
 
   const getPageNumbers = () => {
     const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -633,7 +657,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
 
   const renderPaginator = () => {
     const totalPages = Math.ceil(total / PAGE_SIZE);
-    if (totalPages <= 1) return null;
+    if (totalPages <= 1 || isImageSearch) return null;
     
     const pageNumbers = getPageNumbers();
 
@@ -711,7 +735,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
       </nav>
     );
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === 'undefined') return undefined;
 
     const updateMetrics = () => {
@@ -730,8 +754,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
       });
     };
 
-    // Give it a tiny delay to ensure DOM is settled (images, texts, above grid)
-    const tId = setTimeout(updateMetrics, 100);
+    updateMetrics();
 
     window.addEventListener('resize', updateMetrics);
 
@@ -742,7 +765,6 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
     if (ro && node) ro.observe(node);
 
     return () => {
-      clearTimeout(tId);
       window.removeEventListener('resize', updateMetrics);
       if (ro) ro.disconnect();
     };
@@ -773,12 +795,33 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   const hasRenderableVirtualRows = virtualRows.some((row) => (row.index * columns) < items.length);
   const canVirtualize = !!scrollElement && hasRenderableVirtualRows && totalVirtualHeight > 0;
 
+  useLayoutEffect(() => {
+    const target = scrollTarget.current;
+    if (!target || target.page !== page || loading || !scrollElement || !virtualMetrics.width) return;
+    const top = restoredTop(target.saved, columns, rowHeight);
+    const apply = () => {
+      const scroller = scrollElement === document.body && document.body.scrollHeight <= document.body.clientHeight
+        ? window : scrollElement;
+      scroller.scrollTo({ top, behavior: 'instant' });
+    };
+    apply();
+    // Dejar que se complete la restauración nativa antes de fijar la posición final.
+    const frame = requestAnimationFrame(() => {
+      if (scrollTarget.current !== target) return;
+      apply();
+      scrollTarget.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [page, items, loading, scrollElement, virtualMetrics.width, columns, rowHeight]);
+
   const renderResultCard = (it, index, suggestion = false) => (
     <article
       key={it.id}
+      data-result-index={suggestion ? undefined : index}
       {...modelCardProps(it.id, params.q ? 'search' : 'catalog', (suggestion ? 0 : page * PAGE_SIZE) + index + 1, suggestion ? 'suggestion' : undefined)}
       className="fcard"
       onClick={() => {
+        openedCard.current = suggestion ? null : index;
         void trackClick(it.id);
         setModalAsset(it);
         setModalOpen(true);
@@ -851,10 +894,10 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
                   <Link
                     href={isEn ? `/en/asset/${it.slug}` : `/asset/${it.slug}`}
                     onClick={(e)=>{ e.stopPropagation(); void trackClick(it.id); }}
-                    aria-label={`Ver detalle del modelo STL ${it.title || ''} para descargar`}
+                    aria-label={isEn ? `View model details for ${it.title || ''}` : `Ver detalle del modelo STL ${it.title || ''} para descargar`}
                     className="detail-link-btn"
                   >
-                    {isEn ? 'detail' : 'detalle'}
+                    {isEn ? 'View details' : 'Ver ficha'}
                     <span className="sr-only">{`Modelo 3D ${it.title || ''} STL gratis`}</span>
                   </Link>
                 )}
@@ -880,7 +923,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   };
 
   return (
-    <section className="search-page">
+    <section className="search-page" onClickCapture={rememberBeforeLink}>
       <div className="container-narrow" style={{ maxWidth: '100%' }}>
         {/* Breadcrumb + filtros activos */}
         <div className="search-breadcrumb" style={{ maxWidth: '1200px', margin: '0 auto 24px' }}>
@@ -895,13 +938,16 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
             {tagList.map((t_,i)=> (<span key={`t-${i}`} className="chip">#{t_}</span>))}
             {order === 'downloads' ? (<span className="chip">{t('search.chips.mostDownloaded')}</span>) : null}
             {plan === 'free' ? (<span className="chip">{t('search.chips.free')}</span>) : null}
+            {plan === 'premium' && <span className="chip">#premium</span>}
           </div>
           <div style={{flex:1}} />
-          <div className="order-actions">
-            <Button href={isEn ? '/en/search?order=downloads' : '/search?order=downloads'} variant="cyan" styles={{ width: 'auto', padding: '0 .7rem', color:'#fff' }}>
-              {t('search.mostDownloaded')}
+          {(!isImageSearch || imageItems?.length > 0) && <div className="order-actions">
+            <Button href={sortUrl} variant="cyan" styles={{ width: 'auto', padding: '0 .7rem', color:'#fff' }}>
+              {order === 'downloads'
+                ? (isEn ? 'Restore original order' : 'Volver al orden inicial')
+                : (isEn ? 'Sort by downloads' : 'Ordenar por descargas')}
             </Button>
-          </div>
+          </div>}
         </div>
 
         {/* NSFW catalog notice for anonymous users */}
@@ -923,10 +969,12 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   ) : null}
   {searchFailed && !loading && (
     <div className="search-feedback" role="status">
-      <span>{isEn ? 'AI search did not respond. Try again.' : 'La búsqueda con IA no respondió. Intenta de nuevo.'}</span>
+      <span>{isAiSearch
+        ? (isEn ? 'AI search did not respond. Try again.' : 'La búsqueda con IA no respondió. Intenta de nuevo.')
+        : (isEn ? 'Could not load the results.' : 'No pudimos cargar los resultados.')}</span>
       <Button type="button" variant="cyan" onClick={() => {
         setLoading(true);
-        void loadPageReal(initPageIndex);
+        void loadPageReal(failedPage ?? initPageIndex);
       }}>
         {isEn ? 'Retry' : 'Reintentar'}
       </Button>
@@ -934,7 +982,14 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
   )}
   {!loading && !searchFailed && items.length === 0 ? (
     <div style={{ textAlign: 'center', padding: '24px 0' }}>
-      <p>{t('search.empty')}</p>
+      <p>{isImageSearch && !imageItems
+        ? (isEn ? 'Choose the image again to repeat this search.' : 'Vuelve a seleccionar la imagen para repetir esta búsqueda.')
+        : t('search.empty')}</p>
+      {!isImageSearch && (categories || tags || plan) && (
+        <Button href={searchHref({ q, is_ai_search: initialParams?.is_ai_search }, isEn)} variant="cyan">
+          {isEn ? 'Clear filters' : 'Quitar filtros'}
+        </Button>
+      )}
       {!token && (
         <p style={{ fontSize: '0.85rem', color: '#ff7b7b', marginTop: 8 }}>
           🔒 {isEn ? 'Some content requires login to be displayed.' : 'Algunos contenidos requieren inicio de sesión para mostrarse.'}{' '}
@@ -973,7 +1028,7 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
                     style={{
                       gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                       width: '100%',
-                      height: `${virtualRow.size}px`,
+                      height: `${virtualRow.size - GRID_GAP_PX}px`,
                       marginBottom: `${GRID_GAP_PX}px`
                     }}
                   >
@@ -990,6 +1045,14 @@ export default function SearchClient({ initialParams, initialItems, initialTotal
         </div>
 
         {/* Paginador principal */}
+        {!loading && !searchFailed && failedPage !== null && (
+          <div className="search-feedback" role="status">
+            <span>{isEn ? 'Could not load the page.' : 'No pudimos cargar la página.'}</span>
+            <Button type="button" variant="cyan" onClick={() => handlePageClick(null, failedPage)}>
+              {isEn ? 'Retry' : 'Reintentar'}
+            </Button>
+          </div>
+        )}
         {!loading && items.length > 0 && renderPaginator()}
 
         {/* AI Suggestions */}

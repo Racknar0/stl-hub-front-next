@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { notFound, redirect } from 'next/navigation';
 import styles from './AssetSeoBackground.module.css';
 import ImageLightbox from './ImageLightbox';
+import CatalogBackLink from './CatalogBackLink';
 import AssetDownloadCtaClient from './AssetDownloadCtaClient';
 import { isAssetNSFW } from '../../../../helpers/nsfwHelper';
 import NsfwPageWrapper from './NsfwPageWrapper';
@@ -276,12 +277,12 @@ export default async function AssetPageContent({ slug, isEn }) {
             <NsfwPageWrapper isAdult={isAdult} isEn={isEn}>
                 <main className={styles.page}>
                 <div className={styles.backBar}>
-                    <Link href={isEn ? "/en" : "/"} className={styles.backBtn}>
+                    <CatalogBackLink isEn={isEn} className={styles.backBtn}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                         {isEn ? 'Back to catalog' : 'Volver al catálogo'}
-                    </Link>
+                    </CatalogBackLink>
                 </div>
 
                 <section className={styles.hero}>
