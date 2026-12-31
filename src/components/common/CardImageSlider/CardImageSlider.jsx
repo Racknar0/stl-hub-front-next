@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import { catalogCover, isCatalogWebp } from '@/helpers/catalogImage.mjs';
 import { HOME_CARD_IMAGE_SLIDER_ENABLED } from '../../../helpers/featureFlags';
 import { useNSFW } from '../../../hooks/useNSFW';
 import './CardImageSlider.scss';
@@ -47,6 +48,48 @@ const usePrefersReducedMotion = () => {
   return prefers;
 };
 
+function CardPhoto({ src, cover, alt, sizes, className, applyBlur, priority }) {
+  const [failedCover, setFailedCover] = useState(null);
+  const thumbnail = cover && failedCover !== cover ? encodeURI(cover) : null;
+  const photo = encodeURI(src);
+  const direct = isCatalogWebp(src);
+
+  // La portada mide 240 × 375 CSS px. Con zoom o alta densidad se sirve el
+  // original. El navegador elige la misma URL para la foto y su fondo.
+  function renderImage(background) {
+    const eager = !background && priority;
+    const image = (
+      <Image
+        src={photo}
+        alt={background ? '' : alt}
+        fill
+        sizes={background ? '10px' : sizes}
+        unoptimized={direct}
+        className={background ? 'card-image-slider-bg-blur'
+          : `${className} ${applyBlur ? 'card-image-slider-img nsfw-blur' : 'card-image-slider-img-contain'}`}
+        priority={eager && !thumbnail}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={eager ? 'high' : undefined}
+        onError={thumbnail && !background ? () => setFailedCover(cover) : undefined}
+      />
+    );
+    if (!thumbnail) return image;
+    return (
+      <picture style={{ position: 'absolute', inset: 0 }}>
+        <source media="(max-resolution: 1dppx)" srcSet={thumbnail} />
+        {image}
+      </picture>
+    );
+  }
+
+  return (
+    <>
+      {!applyBlur && renderImage(true)}
+      {renderImage(false)}
+    </>
+  );
+}
+
 const CardImageSlider = ({
   images,
   fallback,
@@ -56,6 +99,7 @@ const CardImageSlider = ({
   className = 'card-image-slider-img',
   isAdult = false,
   priority = false,
+  useThumbnail = false,
 }) => {
   const instanceId = useId().replace(/:/g, '');
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -68,26 +112,6 @@ const CardImageSlider = ({
   const [index, setIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
 
-  // Prefetch: cuando el slider está activo y el usuario hace hover, precargar las imágenes del card
-  useEffect(() => {
-    if (!isEnabled || !isHovered) return;
-    if (typeof window === 'undefined') return;
-    if (list.length <= 1) return;
-
-    const uniq = Array.from(new Set(list));
-
-    try {
-      uniq.forEach((src) => {
-        const img = new window.Image();
-        img.decoding = 'async';
-        img.loading = 'eager';
-        img.src = src;
-      });
-    } catch {
-      // ignore
-    }
-  }, [isEnabled, isHovered, list]);
-
   // Índice inicial / reseteo
   useEffect(() => {
     if (!isEnabled || list.length <= 1) {
@@ -97,8 +121,8 @@ const CardImageSlider = ({
     setIndex((prev) => (prev >= 0 && prev < list.length ? prev : 0));
   }, [isEnabled, list.length]);
 
-  const src = list[index] || list[0];
-  const safeSrc = typeof src === 'string' && src ? encodeURI(src) : '/placeholder.svg';
+  const cover = useThumbnail ? catalogCover(list) : null;
+  const photoProps = { alt, sizes, className, applyBlur, priority };
 
   const handleMouseEnter = () => setIsHovered(true);
   const handleMouseLeave = () => {
@@ -114,24 +138,7 @@ const CardImageSlider = ({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-        {!applyBlur && (
-          <Image
-            src={safeSrc}
-            alt=""
-            fill
-            sizes="10px"
-            className="card-image-slider-bg-blur"
-            priority={false}
-          />
-        )}
-        <Image
-          src={safeSrc}
-          alt={alt}
-          fill
-          sizes={sizes}
-          className={`${className} ${applyBlur ? 'card-image-slider-img nsfw-blur' : 'card-image-slider-img-contain'}`}
-          priority={priority}
-        />
+        <CardPhoto src={list[0]} cover={cover} {...photoProps} />
         {applyBlur && (
           <div className="nsfw-badge">
             <span className="nsfw-icon">🔞</span> NSFW
@@ -178,28 +185,10 @@ const CardImageSlider = ({
         onSlideChange={(swiper) => setIndex(swiper.realIndex ?? 0)}
       >
         {list.map((imgSrc, idx) => {
-          const safe = typeof imgSrc === 'string' && imgSrc ? encodeURI(imgSrc) : safeSrc;
           return (
-            <SwiperSlide key={`${idx}-${safe}`}>
+            <SwiperSlide key={`${idx}-${imgSrc}`}>
               <div className="card-image-slider-slide">
-                {!applyBlur && (
-                  <Image
-                    src={safe}
-                    alt=""
-                    fill
-                    sizes="10px"
-                    className="card-image-slider-bg-blur"
-                    priority={false}
-                  />
-                )}
-                <Image
-                  src={safe}
-                  alt={alt}
-                  fill
-                  sizes={sizes}
-                  className={`${className} ${applyBlur ? 'card-image-slider-img nsfw-blur' : 'card-image-slider-img-contain'}`}
-                  priority={priority}
-                />
+                <CardPhoto src={imgSrc} cover={idx === 0 ? cover : null} {...photoProps} />
               </div>
             </SwiperSlide>
           );

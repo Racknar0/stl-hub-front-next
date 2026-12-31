@@ -32,7 +32,7 @@ export default function PremiumOffer({
       <div className="model-premium-offer__header">
         <div className="model-premium-offer__art" aria-hidden="true">
           {modelImage && modelImage !== brokenImage ? (
-            <Image src={modelImage} alt="" fill sizes="(max-width: 1280px) 100vw, 1280px"
+            <Image src={modelImage} alt="" fill unoptimized loading="eager"
               onError={() => setBrokenImage(modelImage)} />
           ) : <ViewInArRounded fontSize="large" />}
         </div>

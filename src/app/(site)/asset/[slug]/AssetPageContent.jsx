@@ -9,6 +9,7 @@ import AssetDownloadCtaClient from './AssetDownloadCtaClient';
 import { isAssetNSFW } from '../../../../helpers/nsfwHelper';
 import { readPlanModel } from '../../../../helpers/planPreview.mjs';
 import { formatBytes, modelFileSize } from '../../../../helpers/modelFileSize.mjs';
+import { isCatalogWebp } from '../../../../helpers/catalogImage.mjs';
 import NsfwPageWrapper from './NsfwPageWrapper';
 import NsfwAssetGate from './NsfwAssetGate';
 import RelatedAssets from './RelatedAssets';
@@ -283,6 +284,7 @@ export default async function AssetPageContent({ slug, isEn }) {
                         ) : (
                             <Image
                                 src={heroImage}
+                                unoptimized={isCatalogWebp(heroImage)}
                                 alt={displayTitle}
                                 fill
                                 priority

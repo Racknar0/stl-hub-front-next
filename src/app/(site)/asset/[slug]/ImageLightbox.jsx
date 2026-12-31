@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { isCatalogWebp } from '@/helpers/catalogImage.mjs';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Pagination, Zoom } from 'swiper/modules';
 import 'swiper/css';
@@ -35,6 +36,7 @@ export default function ImageLightbox({ images, alt, assetId }) {
           <div style={{ position: 'relative', width: '100%', aspectRatio: '1/1' }}>
             <Image
               src={img}
+              unoptimized={isCatalogWebp(img)}
               alt={`${alt} render ${i + 1}`}
               fill
               priority={i === 0}

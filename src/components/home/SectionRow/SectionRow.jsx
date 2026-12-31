@@ -139,6 +139,7 @@ const SectionRow = ({ title, subtitle, linkLabel, linkHref, items = [], onItemCl
                   >
                     <div className="thumb">
                       <CardImageSlider
+                        useThumbnail
                         images={it.images}
                         fallback={it.thumb}
                         alt={it.title || 'asset'}

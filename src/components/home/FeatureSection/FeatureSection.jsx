@@ -140,6 +140,7 @@ const FeatureSection = ({
                                           <article className="fcard" {...modelCardProps(it.id, 'home', index + 1)} onClick={() => onItemClick?.(it)}>
                                               <div className="thumb">
                                                    <CardImageSlider
+                                                       useThumbnail
                                                        images={it.images}
                                                        fallback={safeThumb}
                                                        alt={it.title || 'asset'}

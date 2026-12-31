@@ -62,7 +62,7 @@ export default function GuestRegistration({ assetPath, modelTitle, modelImage, i
       <div className="guest-registration__model">
         <div className="guest-registration__cover" aria-hidden="true">
           {modelImage && !imageFailed ? (
-            <Image src={modelImage} alt="" fill sizes="(max-width: 1280px) 100vw, 1280px"
+            <Image src={modelImage} alt="" fill unoptimized loading="eager"
               onError={() => setImageFailed(true)} />
           ) : <ViewInArRounded fontSize="large" />}
         </div>
