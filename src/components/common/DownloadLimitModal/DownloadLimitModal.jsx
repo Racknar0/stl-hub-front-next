@@ -8,6 +8,7 @@ import './DownloadLimitModal.scss';
 import { trackCommerce } from '@/helpers/commerce';
 import { plansHref } from '@/helpers/authReturn.mjs';
 import GuestRegistration from './GuestRegistration';
+import PremiumOffer from './PremiumOffer';
 import { guestRegistrationExposure } from '@/helpers/guestRegistrationExperiment.mjs';
 
 export default function DownloadLimitModal({
@@ -15,6 +16,7 @@ export default function DownloadLimitModal({
   assetPath,
   modelTitle,
   modelImage,
+  modelSizeBytes,
   isOpen,
   onClose,
   onAuthenticated,
@@ -99,6 +101,21 @@ export default function DownloadLimitModal({
     );
   }
 
+  if (kind === 'no-sub') {
+    return (
+      <PremiumOffer
+        key={assetId}
+        modelTitle={modelTitle}
+        modelImage={modelImage}
+        modelSizeBytes={modelSizeBytes}
+        isEn={isEn}
+        onClose={onClose}
+        onPlans={() => handleAction('/suscripcion')}
+        onGifts={() => handleAction('/freebies')}
+      />
+    );
+  }
+
   // Bilingual content matrix
   const content = {
     'limit-free': {
@@ -135,22 +152,6 @@ export default function DownloadLimitModal({
       ),
       primaryBtnText: isEn ? 'Understood' : 'Entendido',
       action: onClose
-    },
-    'no-sub': {
-      title: isEn ? 'Premium Access Required' : 'Acceso Premium Requerido',
-      description: isEn
-        ? 'To download models limitlessly, join our premium club. Get unlimited downloads and access the highest quality STL files on the market.'
-        : 'Para descargar modelos ilimitadamente, únete a nuestro club premium. Consigue descargas sin límites y accede a los archivos STL de mejor calidad del mercado.',
-      icon: (
-        <svg className="modal-icon neon-purple" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
-          <path d="M3 20h18v2H3z" />
-        </svg>
-      ),
-      primaryBtnText: isEn ? '👑 View Premium Plans' : '👑 Ver Planes Premium',
-      primaryBtnUrl: '/suscripcion',
-      secondaryBtnText: isEn ? '🎁 Claim Daily Gifts' : '🎁 Reclamar Regalos del Día',
-      secondaryBtnUrl: '/freebies'
     },
     'expired': {
       title: isEn ? 'Subscription Expired' : 'Suscripción Vencida',
@@ -229,7 +230,7 @@ export default function DownloadLimitModal({
                         handleAction(activeContent.primaryBtnUrl);
                       }
                     }}
-                    variant={kind.startsWith('limit') || kind === 'no-sub' || kind === 'expired' ? 'purple' : 'cyan'}
+                    variant={kind.startsWith('limit') || kind === 'expired' ? 'purple' : 'cyan'}
                     width="100%"
                     height="48px"
                   >
@@ -241,13 +242,7 @@ export default function DownloadLimitModal({
                   <button
                     type="button"
                     className="btn-sec"
-                    onClick={() => {
-                      if (activeContent.secondaryBtnUrl) {
-                        handleAction(activeContent.secondaryBtnUrl);
-                      } else {
-                        onClose?.();
-                      }
-                    }}
+                    onClick={onClose}
                   >
                     {activeContent.secondaryBtnText}
                   </button>

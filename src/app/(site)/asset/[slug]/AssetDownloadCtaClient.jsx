@@ -24,7 +24,7 @@ import { shouldShowReviewPrompt, markReviewPromptShown, markReviewDone } from '.
 // Espera tras abrir el enlace antes de pedir la opinión (el usuario suele estar en la pestaña de MEGA)
 const REVIEW_PROMPT_DELAY_MS = 4000;
 
-export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage, isPremium = false, isEn = false, isAdult = false }) {
+export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage, modelSizeBytes, isPremium = false, isEn = false, isAdult = false }) {
   const token = useStore((s) => s.token);
   const hydrated = useStore((s) => s.hydrated);
   const userId = useStore((s) => s.userId);
@@ -34,6 +34,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
   const signal = (name, reason) => trackCommerce(name, { assetId: Number(assetId), surface: 'detail', reason });
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
+  const downloadButton = useRef(null);
   const pending = useRef(null);
   const promo = usePromo();
   const { locked: showPremiumLock, active: premiumActive } = usePremiumAccess(isPremium);
@@ -43,6 +44,13 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
   const [modalKind, setModalKind] = useState('limit-free');
   const [modalNextReset, setModalNextReset] = useState(null);
   const [modalLimit, setModalLimit] = useState(50);
+
+  // Tras el registro, el campo que abrió la oferta ya se desmontó.
+  useEffect(() => {
+    if (!modalOpen && modalKind === 'no-sub' && document.activeElement === document.body) {
+      downloadButton.current?.focus({ preventScroll: true });
+    }
+  }, [modalOpen, modalKind]);
 
   // Modal de opinión sobre la web
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -202,6 +210,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
     <>
       <div className={styles.heroActions}>
         <button
+          ref={downloadButton}
           type="button"
           className={`${styles.downloadCta} ${isPremium ? styles.downloadCtaPremium : styles.downloadCtaFree}`}
           onClick={() => handleDownload()}
@@ -239,6 +248,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
         assetPath={pathname}
         modelTitle={!isAdult && modelTitle ? modelTitle : (isEn ? 'STL model' : 'Modelo STL')}
         modelImage={!isAdult && /^(?:https:\/\/|\/(?!\/))/i.test(modelImage || '') ? modelImage : null}
+        modelSizeBytes={isAdult ? null : modelSizeBytes}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         onAuthenticated={() => {

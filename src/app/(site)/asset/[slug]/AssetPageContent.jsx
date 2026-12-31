@@ -8,6 +8,7 @@ import CatalogBackLink from './CatalogBackLink';
 import AssetDownloadCtaClient from './AssetDownloadCtaClient';
 import { isAssetNSFW } from '../../../../helpers/nsfwHelper';
 import { readPlanModel } from '../../../../helpers/planPreview.mjs';
+import { formatBytes, modelFileSize } from '../../../../helpers/modelFileSize.mjs';
 import NsfwPageWrapper from './NsfwPageWrapper';
 import NsfwAssetGate from './NsfwAssetGate';
 import RelatedAssets from './RelatedAssets';
@@ -31,19 +32,6 @@ function formatDate(value) {
     } catch {
         return d.toISOString().slice(0, 10);
     }
-}
-
-function formatBytes(value) {
-    const n = Number(value || 0);
-    if (!Number.isFinite(n) || n <= 0) return 'N/A';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let size = n;
-    let i = 0;
-    while (size >= 1024 && i < units.length - 1) {
-        size /= 1024;
-        i += 1;
-    }
-    return `${size.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 }
 
 function buildGenericDescriptionEs(title, tags = [], catName = '') {
@@ -257,6 +245,7 @@ export default async function AssetPageContent({ slug, isEn }) {
     const freeLabel = isEn ? 'Free' : 'Gratis';
     const isAdult = isAssetNSFW(asset);
     const preview = readPlanModel(asset, slug, isEn);
+    const modelSizeBytes = modelFileSize(asset);
     
     const productLd = buildAssetJsonLd({
         asset,
@@ -330,6 +319,7 @@ export default async function AssetPageContent({ slug, isEn }) {
                             assetId={asset.id}
                             modelTitle={isAdult ? null : preview?.title || cleanTitlePrefix(displayTitle)}
                             modelImage={preview?.image}
+                            modelSizeBytes={isAdult ? null : modelSizeBytes}
                             isPremium={!!asset.isPremium}
                             isEn={isEn}
                         />
@@ -350,7 +340,7 @@ export default async function AssetPageContent({ slug, isEn }) {
                                 <div><dt>{isEn ? 'Type' : 'Tipo'}</dt><dd>{asset.isPremium ? (isEn ? 'Premium content' : 'Contenido premium') : (isEn ? 'Free content' : 'Contenido gratuito')}</dd></div>
                                 <div><dt>{isEn ? 'Published' : 'Publicado'}</dt><dd>{formatDate(asset.createdAt)}</dd></div>
                                 <div><dt>{isEn ? 'Updated' : 'Actualizado'}</dt><dd>{formatDate(asset.updatedAt)}</dd></div>
-                                <div><dt>{isEn ? 'File size' : 'Tamaño archivo'}</dt><dd>{formatBytes(asset.archiveSizeB || asset.fileSizeB)}</dd></div>
+                                <div><dt>{isEn ? 'File size' : 'Tamaño archivo'}</dt><dd>{formatBytes(modelSizeBytes)}</dd></div>
                                 <div><dt>{isEn ? 'Category' : 'Categoría principal'}</dt><dd>{isEn ? (categories[0]?.en || categories[0]?.es || 'N/A') : (categories[0]?.es || 'N/A')}</dd></div>
                             </dl>
                         </article>
