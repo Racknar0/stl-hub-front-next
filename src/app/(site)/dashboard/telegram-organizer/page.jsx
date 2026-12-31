@@ -7,6 +7,7 @@ import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Box } from '@mui/material';
 import FolderIcon from '@mui/icons-material/Folder';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import FileExplorer from '@/components/dashboard/FileExplorer/FileExplorer';
 import useStore from '@/store/useStore';
 import AIReview from './AIReview';
@@ -21,6 +22,12 @@ const CARD_MIN_WIDTH = 160;
 const CARD_HEIGHT = 208;
 const GRID_GAP = 15;
 const MAX_UNDO = 50;
+
+function trashSize(bytes, en) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  const unit = Math.min(units.length - 1, Math.floor(Math.log(Math.max(1, bytes)) / Math.log(1024)));
+  return (bytes / (1024 ** unit)).toLocaleString(en ? 'en-US' : 'es-CO', { maximumFractionDigits: 2 }) + ' ' + units[unit];
+}
 
 export default function TelegramOrganizer() {
   const [reviewAI, setReviewAI] = useState(false);
@@ -63,6 +70,7 @@ export default function TelegramOrganizer() {
   const [previewImage, setPreviewImage] = useState(null);
   const [archivePreview, setArchivePreview] = useState(null); // asset cuyo contenido se está viendo
   const [purgeOpen, setPurgeOpen] = useState(false);
+  const [trash, setTrash] = useState(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const hoveredRef = useRef(null); // tarjeta bajo el ratón (atajo X)
@@ -364,6 +372,47 @@ export default function TelegramOrganizer() {
     deleteOptimistic(Array.from(filesToDelete));
   };
 
+  const inspectTrash = async () => {
+    if (trash || undoBusyRef.current) return;
+    const request = { loading: true };
+    setTrash(request);
+    try {
+      // Esperar los borrados optimistas antes de contar lo que se puede deshacer.
+      await Promise.all(undoStack.map(action => action.ready));
+      const { data } = await http.getData('/organizer/trash');
+      if (!data?.success || !data.version) throw new Error();
+      setTrash(current => current === request ? data : current);
+    } catch {
+      setTrash(current => current === request ? { error: true } : current);
+    }
+  };
+
+  const emptyTrash = async () => {
+    if (!trash?.count || trash.busy) return;
+    setTrash({ ...trash, busy: true });
+    try {
+      const { data } = await http.deleteRaw('/organizer/trash', {
+        data: { confirm: 'PAPELERA', version: trash.version },
+      });
+      if (!Number.isInteger(data?.removed)) throw new Error();
+      if (!data.skipped) setUndoStack(prev => prev.filter(action => action.type !== 'delete'));
+      const size = trashSize(data.bytes, en);
+      const result = en ? `Deleted ${data.removed} files (${size}).` : `Se eliminaron ${data.removed} archivos (${size}).`;
+      if (data.skipped) {
+        notify(result + (en ? ` Skipped ${data.skipped}.` : ` Se omitieron ${data.skipped}.`), 'warning');
+      } else {
+        notify(result, 'success');
+      }
+    } catch (error) {
+      const changed = error.response?.status === 409;
+      notify(changed
+        ? (en ? 'Trash changed. Check the new total and try again.' : 'La papelera cambió. Vuelve a consultar el total.')
+        : (en ? 'Could not empty Organizer trash.' : 'No se pudo vaciar la papelera del Organizer.'), 'error');
+    } finally {
+      setTrash(null);
+    }
+  };
+
   // Purgar abre una ventana propia: hay que escribir PURGAR (antes bastaba un confirm() con Enter)
   const purgeFolder = () => {
     setPurgeText('');
@@ -534,7 +583,7 @@ export default function TelegramOrganizer() {
   keyHandlerRef.current = (e) => {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
-    if (reviewAI || purgeOpen || previewImage || archivePreview || showExplorer) return; // con un diálogo abierto, los atajos no actúan
+    if (reviewAI || purgeOpen || trash || previewImage || archivePreview || showExplorer) return; // con un diálogo abierto, los atajos no actúan
     const key = e.key.toLowerCase();
 
     if (e.code === 'Space' && selectedAnchor) {
@@ -611,6 +660,21 @@ export default function TelegramOrganizer() {
     overscan: 6, // filas extra montadas arriba/abajo: las fotos ya están cargadas al llegar con el scroll
   });
 
+  const purgeActions = (
+    <div className="purge-actions">
+      {serverTotal > 0 && (
+        <button className="btn btn-purge" onClick={purgeFolder}
+          title={en ? 'Delete all loose files and empty trash' : 'Borra todos los archivos sueltos y vacía la papelera'}>
+          ☠️ {en ? 'Purge folder' : 'Purgar carpeta'}
+        </button>
+      )}
+      <button className="btn btn-trash" onClick={inspectTrash} disabled={!!trash}
+        title={en ? 'Only files discarded in Organizer' : 'Solo los archivos descartados en el Organizer'}>
+        <DeleteOutlineIcon sx={{ fontSize: '1.2em' }} /> {en ? 'Empty trash' : 'Purgar papelera'}
+      </button>
+    </div>
+  );
+
   return (
     <div className={`telegram-organizer ${isReviewMode ? 'review-mode' : ''}`}>
       {!isReviewMode && (
@@ -635,11 +699,7 @@ export default function TelegramOrganizer() {
             <button className="btn btn-secondary" onClick={() => loadFiles(true)} disabled={loading}>
               {loading ? 'Cargando...' : '⟳ Recargar'}
             </button>
-            {serverTotal > 0 && (
-              <button className="btn btn-purge" onClick={purgeFolder} title="Borra TODOS los archivos sueltos de la carpeta, sin vuelta atrás">
-                ☠️ Purgar carpeta
-              </button>
-            )}
+            {purgeActions}
           </div>
         </div>
       )}
@@ -688,11 +748,7 @@ export default function TelegramOrganizer() {
 
         {isReviewMode && (
           <>
-            {serverTotal > 0 && (
-              <button className="btn btn-purge purge-review" onClick={purgeFolder} title="Borra TODOS los archivos sueltos de la carpeta, sin vuelta atrás">
-                ☠️ Purgar
-              </button>
-            )}
+            {purgeActions}
             <button className="btn btn-exit" onClick={() => setIsReviewMode(false)}>
               <FullscreenExitIcon fontSize="small" /> Salir
             </button>
@@ -814,6 +870,35 @@ export default function TelegramOrganizer() {
           onClose={() => setArchivePreview(null)}
         />
       )}
+
+      <Dialog open={!!trash} onClose={() => { if (!trash?.busy) setTrash(null); }} maxWidth="xs" fullWidth
+        PaperProps={{ sx: { bgcolor: '#101b2c', color: '#fff', border: '1px solid #39485e' } }}>
+        <DialogTitle sx={{ fontWeight: 700 }}>{en ? 'Empty Organizer trash' : 'Purgar papelera del Organizer'}</DialogTitle>
+        <DialogContent aria-live="polite">
+          {trash?.loading && (en ? 'Counting discarded files…' : 'Contando archivos descartados…')}
+          {trash?.error && (en ? 'Could not read trash. Try again.' : 'No se pudo leer la papelera. Vuelve a intentarlo.')}
+          {trash?.count === 0 && (en ? 'Trash is empty.' : 'La papelera está vacía.')}
+          {trash?.count > 0 && (
+            <>
+              <Box sx={{ fontWeight: 700, mb: 1, color: '#fbbf24' }}>
+                {trash.count.toLocaleString(en ? 'en-US' : 'es-CO')} {en ? 'files' : 'archivos'} · {trashSize(trash.bytes, en)}
+              </Box>
+              {en ? 'Only discarded files will be deleted. Active downloads and Upload Batch stay intact. This cannot be undone.'
+                : 'Solo se eliminarán los archivos descartados. Se conservan las descargas activas y Upload Batch. Esta acción es irreversible.'}
+            </>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button autoFocus onClick={() => setTrash(null)} disabled={trash?.busy} sx={{ color: '#cbd5e0', textTransform: 'none' }}>
+            {trash?.count === 0 || trash?.error ? (en ? 'Close' : 'Cerrar') : (en ? 'Cancel' : 'Cancelar')}
+          </Button>
+          {trash?.count > 0 && (
+            <Button variant="contained" color="error" disabled={trash.busy} onClick={emptyTrash} sx={{ textTransform: 'none' }}>
+              {trash.busy ? (en ? 'Deleting…' : 'Eliminando…') : (en ? 'Delete permanently' : 'Eliminar definitivamente')}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={purgeOpen} onClose={() => setPurgeOpen(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { bgcolor: '#1a1020', color: '#fff', border: '1px solid rgba(239, 68, 68, 0.5)' } }}>
         <DialogTitle sx={{ fontWeight: 700, color: '#f87171' }}>☠️ Purgar carpeta de Telegram</DialogTitle>

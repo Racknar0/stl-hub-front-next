@@ -5,6 +5,8 @@
 
   .header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 2rem;
@@ -21,6 +23,19 @@
     .header-actions {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
       .btn { display: inline-flex; align-items: center; gap: 6px; }
+    }
+  }
+
+  .purge-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
     }
   }
 
@@ -87,8 +102,11 @@
     // Purgar: solo borde rojo (no relleno) para que no se confunda con los botones de uso diario
     &.btn-purge {
       background: transparent; color: #f87171; border: 1px solid rgba(239, 68, 68, 0.6);
-      margin-left: 24px;
       &:hover { background: rgba(239, 68, 68, 0.15); color: #fff; }
+    }
+    &.btn-trash {
+      background: transparent; color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.5);
+      &:hover { background: rgba(251, 191, 36, 0.12); color: #fff; }
     }
     &:disabled { opacity: 0.5; cursor: not-allowed; }
   }
@@ -298,7 +316,7 @@
       background: rgba(15, 23, 42, 0.95);
       border-bottom: 1px solid rgba(127, 127, 127, 0.2);
       box-shadow: 0 2px 15px rgba(0, 0, 0, 0.4);
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
 
       .stat {
         padding: 0.4rem 0.8rem;
@@ -315,15 +333,15 @@
       }
 
       // Apartado a la derecha, lejos de Borrar/Deshacer, dejando sitio al botón fijo "Salir"
-      .purge-review {
+      .purge-actions {
         margin-left: auto;
         margin-right: 110px;
-        flex-shrink: 0;
-        height: 28px;
-        padding: 0.35rem 0.65rem;
-        font-size: 0.75rem;
-        border-radius: 6px;
-        white-space: nowrap;
+        .btn {
+          height: 28px;
+          padding: 0.35rem 0.65rem;
+          font-size: 0.75rem;
+          border-radius: 6px;
+        }
       }
     }
 
