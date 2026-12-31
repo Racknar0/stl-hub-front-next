@@ -21,9 +21,12 @@ const measures = [
 
 export default function GuestRegistrationReport({ data, en }) {
   const [complete, setComplete] = useState(false)
+  const [history, setHistory] = useState(false)
+  const inline = Boolean(data.inline) && !history
   const t = (es, english) => en ? english : es
   const format = (n, digits = 0) => n.toLocaleString(en ? 'en-US' : 'es-CO', { maximumFractionDigits: digits })
-  const groups = ['A', 'B'].map(key => data.variants.find(row => row.variant === key))
+  const groups = inline ? [{ ...data.inline, variant: 'inline' }]
+    : ['A', 'B'].map(key => data.variants.find(row => row.variant === key))
   const total = groups.reduce((sum, row) => sum + row.visitors, 0)
   const pending = total - groups.reduce((sum, row) => sum + row.matureVisitors, 0)
   const values = groups.map(row => complete ? {
@@ -38,8 +41,12 @@ export default function GuestRegistrationReport({ data, en }) {
   return <section className="ci-panel ci-guest">
     <div className="ci-head">
       <h2>{title}<Help label={title}
-        es="Se asigna la versión A o B con la misma probabilidad por navegador. Mientras conserve su identificador verá la misma versión. Los tamaños de los grupos pueden diferir."
-        en="Browsers have equal chances of seeing A or B. They keep the same version while their ID persists. Group sizes can differ." /></h2>
+        es="La ficha permite crear una cuenta sin salir del modelo. La prueba anterior se consulta por separado en el histórico A/B."
+        en="Guests can create an account on the model page. The previous experiment is available separately in A/B history." /></h2>
+      {data.inline && <div className="ci-switch" role="group" aria-label={t('Formulario', 'Form')}>
+        <button type="button" aria-pressed={inline} onClick={() => setHistory(false)}>{t('En la ficha', 'On model page')}</button>
+        <button type="button" aria-pressed={!inline} onClick={() => setHistory(true)}>{t('Histórico A/B', 'A/B history')}</button>
+      </div>}
       <div className="ci-switch" role="group" aria-label={t('Tiempo de seguimiento', 'Follow-up time')}>
         <button type="button" aria-pressed={!complete} onClick={() => setComplete(false)}>{t('Hasta ahora', 'So far')}</button>
         <button type="button" aria-pressed={complete} onClick={() => setComplete(true)}>{t('7 días completos', 'Full 7 days')}</button>
@@ -51,8 +58,10 @@ export default function GuestRegistrationReport({ data, en }) {
     <table aria-label={title}>
       <thead><tr>
         <th scope="col">{t('Invitados', 'Guests')}</th>
-        <th scope="col"><span>A</span>{t('Anterior', 'Previous')}</th>
-        <th scope="col"><span>B</span>{t('Nuevo', 'New')}</th>
+        {inline ? <th scope="col">{t('Registro en la ficha', 'On-page sign-up')}</th> : <>
+          <th scope="col"><span>A</span>{t('Anterior', 'Previous')}</th>
+          <th scope="col"><span>B</span>{t('Nuevo', 'New')}</th>
+        </>}
       </tr></thead>
       <tbody>{measures.map(([field, es, english, helpEs, helpEn]) => {
         const label = t(es, english)
@@ -73,6 +82,7 @@ export default function GuestRegistrationReport({ data, en }) {
     </table>
     <div className="ci-guest-result" aria-live="polite">
       {!total ? <strong>{t('Sin primeras vistas registradas en este período.', 'No first views recorded for this period.')}</strong>
+        : inline ? null
         : diff == null ? <strong>{t('Se necesitan invitados en ambas versiones para comparar.', 'Both versions need visitors to compare.')}</strong>
           : <div>{delta}<Help label={delta}
             es="Porcentaje de invitados que crean cuenta con B menos el de A. Pasar de 10 % a 12 % equivale a ganar 2 puntos porcentuales. Esta diferencia por sí sola no demuestra que una versión sea mejor."

@@ -13,6 +13,8 @@ test('vincula el inicio con la ficha del invitado, también al volver a cargar l
   assert.equal(guestStartAsset(restored, email), 89);
   assert.equal(guestStartAsset(restored, { ...email, reason: 'google' }), 89);
   assert.equal(guestStartAsset(restored, { returnTo, surface: 'detail', reason: 'google' }), 89);
+  assert.equal(guestStartAsset(restored, { returnTo, surface: 'detail', reason: 'email' }), 89);
+  assert.equal(guestStartAsset(restored, { returnTo: '/asset/other', surface: 'detail', reason: 'email' }), undefined);
   for (const other of [null, '/en/asset/other', '/en/suscripcion?returnTo=%2Fen%2Fasset%2Fflexi-3', 'https://invalid.example']) {
     assert.equal(guestStartAsset(restored, { ...email, returnTo: other }), undefined);
   }

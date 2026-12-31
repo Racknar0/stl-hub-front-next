@@ -13,6 +13,7 @@ import useStore from '../../../store/useStore';
 import { useI18n } from '../../../i18n';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
 import { authHref, plansHref } from '@/helpers/authReturn.mjs';
+import { rememberAssetDownloadIntent } from '@/helpers/assetDownloadIntent.mjs';
 import Link from 'next/link';
 import SimplyModal from '../SimplyModal/SimplyModal';
 import ReportBrokenModal from '../ReportBrokenModal/ReportBrokenModal';
@@ -711,6 +712,7 @@ export default function AssetModal({ open, onClose, asset, descriptionLimit = nu
                                                     as="link"
                                                     href={isEn ? `/en/asset/${data.slug}` : `/asset/${data.slug}`}
                                                     onClick={() => trackCommerce('model_click', { assetId: Number(data.id), surface: 'modal', reason: 'detail' })}
+                                                    onNavigate={token ? undefined : () => rememberAssetDownloadIntent(assetPath)}
                                                     variant={data.isPremium ? 'purple' : 'cyan'}
                                                     className="btn-big"
                                                     icon={showPremiumLock ? <LockOutlined sx={{ fontSize: 17 }} /> : undefined}

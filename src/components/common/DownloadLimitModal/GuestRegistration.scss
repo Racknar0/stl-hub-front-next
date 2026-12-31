@@ -26,7 +26,7 @@
     > * { flex-shrink: 0; }
   }
 
-  :is(a, button) {
+  button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -99,7 +99,7 @@
   }
 
   .guest-registration__body {
-    padding: 26px var(--gutter) 12px;
+    padding: 22px var(--gutter) 7px;
     text-align: center;
     h2 {
       margin: 0;
@@ -117,19 +117,31 @@
       line-height: 1.55;
       text-wrap: balance;
     }
-    .guest-registration__error { color: #ffb8be; font-size: 13px; }
-    .guest-registration__login {
+    .guest-registration__error, .guest-registration__notice {
+      margin: 0;
       font-size: 13px;
-      a { font-weight: 700; color: var(--highlight); }
-      a:hover { text-decoration: underline; }
+      overflow-wrap: anywhere;
+    }
+    .guest-registration__error { color: #ffb8be; }
+    .guest-registration__notice { color: var(--highlight); }
+    .guest-registration__resend, .guest-registration__login button {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--highlight);
+      &:hover { text-decoration: underline; }
+    }
+    .guest-registration__login {
+      margin-top: 4px;
+      font-size: 13px;
     }
   }
 
   .guest-registration__actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    margin-top: 22px;
-    > * {
+    margin-top: 18px;
+    .guest-registration__google, .guest-registration__email {
       min-height: 48px;
       padding: 10px 8px;
       border-radius: 12px;
@@ -140,6 +152,7 @@
     .guest-registration__google {
       background: #fff;
       color: #171d32;
+      margin-bottom: 4px;
       &:hover { background: #eff3ff; }
     }
     .guest-registration__email {
@@ -147,6 +160,72 @@
       color: #fff;
       &:hover { background: #7142ed; }
     }
+    input {
+      width: 100%;
+      min-width: 0;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: 11px;
+      border: 1px solid rgb(177 197 243 / 32%);
+      background: #0b1020;
+      color: #f6f8ff;
+      color-scheme: dark;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 500;
+      &::placeholder { color: #909ebc; font-size: 14px; }
+      &:focus { outline: 2px solid var(--highlight); outline-offset: -1px; }
+      &[aria-invalid="true"] { border-color: #ffb8be; }
+    }
+  }
+
+  .guest-registration__field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: #dbe3f8;
+  }
+
+  .guest-registration__password {
+    position: relative;
+    input { padding-right: 48px; }
+    button {
+      position: absolute;
+      inset: 1px 2px 1px auto;
+      width: 44px;
+      border-radius: 10px;
+      color: #bfc9e0;
+      &:hover { color: white; }
+      &:focus-visible { outline-offset: -3px; }
+    }
+  }
+
+  .guest-registration__gift, .guest-registration__forgot {
+    font-size: 13px;
+    line-height: 1.45;
+    color: #bfc9e0;
+    text-align: left;
+  }
+
+  .guest-registration__gift {
+    summary {
+      cursor: pointer;
+      padding: 5px 0;
+      &:hover { color: white; }
+      &:focus-visible { outline: 2px solid var(--highlight); }
+    }
+    input { margin: 4px 0; }
+    span { color: var(--highlight); }
+  }
+
+  .guest-registration__forgot {
+    justify-self: end;
+    min-height: 30px;
+    &:hover { color: white; text-decoration: underline; }
   }
 
   .guest-registration__back {
@@ -159,12 +238,15 @@
     &:focus-visible { outline-offset: -4px; }
   }
 
-  @media (max-width: 360px), (max-height: 610px) {
+  @media (max-width: 360px), (max-height: 700px) {
     .guest-registration__model { padding-block: 11px; gap: 8px; }
     .guest-registration__selection span { font-size: 9px; letter-spacing: .05em; }
     .guest-registration__body { padding-block: 18px 5px; }
     .guest-registration__body p { font-size: 13px; }
-    .guest-registration__actions { margin-top: 16px; }
-    .guest-registration__actions > * { min-height: 44px; font-size: 14px; }
+    .guest-registration__actions {
+      margin-top: 12px;
+      gap: 7px;
+      .guest-registration__google, .guest-registration__email { min-height: 44px; font-size: 14px; }
+    }
   }
 }

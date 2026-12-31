@@ -8,6 +8,7 @@ import HttpService from '../../../../services/HttpService';
 import styles from './AssetSeoBackground.module.css';
 import { sendGTMEvent } from '@next/third-parties/google';
 import { startAssetDownload } from '@/helpers/assetDownload.mjs';
+import { takeAssetDownloadIntent } from '@/helpers/assetDownloadIntent.mjs';
 import { requiresVerification } from '@/helpers/downloadVerification.mjs';
 import { rememberActivationAsset } from '@/helpers/authReturn.mjs';
 import DownloadVerification from '@/components/common/DownloadLimitModal/DownloadVerification';
@@ -25,6 +26,7 @@ const REVIEW_PROMPT_DELAY_MS = 4000;
 
 export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage, isPremium = false, isEn = false, isAdult = false }) {
   const token = useStore((s) => s.token);
+  const hydrated = useStore((s) => s.hydrated);
   const userId = useStore((s) => s.userId);
   const [verification, setVerification] = useState(null);
   const { isConfirmed } = useNSFW();
@@ -32,6 +34,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
   const signal = (name, reason) => trackCommerce(name, { assetId: Number(assetId), surface: 'detail', reason });
   const pathname = usePathname();
   const [downloading, setDownloading] = useState(false);
+  const pending = useRef(null);
   const promo = usePromo();
   const { locked: showPremiumLock, active: premiumActive } = usePremiumAccess(isPremium);
 
@@ -62,6 +65,34 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
 
   const http = useMemo(() => new HttpService(), []);
 
+  useEffect(() => {
+    // Un cierre de sesión en otra pestaña invalida también la oferta anterior.
+    function syncSession(event) {
+      if (event.storageArea !== window.localStorage || (event.key !== 'token' && event.key !== null)) return;
+      pending.current?.abort();
+      useStore.getState().hydrateToken();
+      setModalOpen(false);
+      setVerification(null);
+    }
+    window.addEventListener('storage', syncSession);
+    return () => {
+      window.removeEventListener('storage', syncSession);
+      pending.current?.abort();
+    };
+  }, [assetId]);
+
+  useEffect(() => {
+    // Solo el botón grande de la vista previa expresa intención de descarga.
+    // Una URL compartida o «Ver página» permite mirar la ficha antes de registrarse.
+    if (!hydrated || !takeAssetDownloadIntent(pathname) || token || isAdult) return;
+    const access = isPremium && !promo.active ? 'premium' : 'free';
+    const props = { assetId: Number(assetId), surface: 'detail', reason: access };
+    trackCommerce('download_click', props);
+    trackCommerce('login_required', props);
+    setModalKind('not-auth');
+    setModalOpen(true);
+  }, [hydrated, pathname, token, assetId, isAdult, isPremium, promo.active]);
+
   const label = downloading
     ? (isEn ? 'Preparing...' : 'Preparando...')
     : (isPremium 
@@ -76,16 +107,29 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
         : (isEn ? 'Premium content requires login and an active plan.' : 'El contenido premium requiere login y plan activo.'))
     : (isEn ? 'Free download available now.' : 'Descarga gratuita disponible ahora.');
 
-  const handleDownload = async (resume = false) => {
-    if (!assetId || downloading) return;
+  const handleDownload = async (source = 'click') => {
+    if (!assetId || pending.current) return;
+    // El callback de alta puede ejecutarse antes del siguiente render de React.
+    const session = useStore.getState();
+    const requestToken = session.token;
+    const controller = new AbortController();
+    pending.current = controller;
     const access = isPremium && !promo.active ? 'premium' : 'free';
-    if (token) setDownloading(true);
+    if (requestToken) setDownloading(true);
 
     try {
       const result = await startAssetDownload({
-        assetId, isPremium, access, hasSession: Boolean(token), signal, sendGTMEvent, resume,
-        request: () => http.postData(`/assets/${assetId}/request-download`, getCommerceContext(), { timeout: 25000 }),
+        assetId, isPremium, access, hasSession: Boolean(requestToken), signal, sendGTMEvent,
+        resume: source !== 'click', afterAuth: source === 'auth',
+        request: async () => {
+          const response = await http.postData(`/assets/${assetId}/request-download`, getCommerceContext(), {
+            timeout: 25000, signal: controller.signal,
+          });
+          if (controller.signal.aborted || requestToken !== useStore.getState().token) return {};
+          return response;
+        },
       });
+      if (controller.signal.aborted || requestToken !== useStore.getState().token) return;
       setVerification(null);
       if (result === 'opened') {
         scheduleReviewPrompt();
@@ -101,17 +145,20 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
       }
       setModalOpen(true);
     } catch (err) {
+      if (controller.signal.aborted) return;
       const status = err?.response?.status;
       const code = err?.response?.data?.code;
+      const currentToken = useStore.getState().token;
+      if (currentToken !== requestToken && (currentToken || status !== 401)) return;
 
-      if (requiresVerification(err) && userId && userId === useStore.getState().userId) {
+      if (requiresVerification(err) && session.userId) {
         // El destino guardado al crear la cuenta ya expiró junto con las 24 h de gracia.
-        rememberActivationAsset(userId, pathname);
-        setVerification({ assetId, userId });
+        rememberActivationAsset(session.userId, pathname);
+        setVerification({ assetId, userId: session.userId });
         return 'pending';
       }
-      if (resume && status === 401) return 'session';
-      if (resume && (!status || status >= 500 || status === 429)) return 'unavailable';
+      if (source === 'verification' && status === 401) return 'session';
+      if (source === 'verification' && (!status || status >= 500 || status === 429)) return 'unavailable';
       setVerification(null);
       if (status === 401 || code === 'ANONYMOUS_BLOCKED') {
         signal('login_required', access);
@@ -146,6 +193,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
       setModalKind('error');
       setModalOpen(true);
     } finally {
+      pending.current = null;
       setDownloading(false);
     }
   };
@@ -181,7 +229,7 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
           signedOut={!token}
           assetPath={pathname}
           isEn={isEn}
-          onCheck={() => handleDownload(true)}
+          onCheck={() => handleDownload('verification')}
           onClose={() => setVerification(null)}
         />
       )}
@@ -193,6 +241,10 @@ export default function AssetDownloadCtaClient({ assetId, modelTitle, modelImage
         modelImage={!isAdult && /^(?:https:\/\/|\/(?!\/))/i.test(modelImage || '') ? modelImage : null}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
+        onAuthenticated={() => {
+          setModalOpen(false);
+          void handleDownload('auth');
+        }}
         kind={modalKind}
         nextReset={modalNextReset}
         limit={modalLimit}

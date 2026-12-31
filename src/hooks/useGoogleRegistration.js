@@ -2,16 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useGoogleLogin, useGoogleOAuth } from '@react-oauth/google';
-import { sendGTMEvent } from '@next/third-parties/google';
-import useStore from '@/store/useStore';
-import HttpService from '@/services/HttpService';
-import { getTrackingFromMiddlewareCookie } from '@/helpers/attributionCookie';
-import { getConversionContext, trackCommerce } from '@/helpers/commerce';
+import { trackCommerce } from '@/helpers/commerce';
 
-const http = new HttpService();
-
-// La página y la ficha comparten el acceso. Cada una decide qué mostrar al terminar.
-export default function useGoogleRegistration({ returnTo, isEn, onAuthenticated, surface = 'detail' }) {
+export default function useGoogleRegistration({ returnTo, isEn, surface, registering, authenticate, onAuthenticated }) {
   const { clientId, scriptLoadedSuccessfully } = useGoogleOAuth();
   const [webView, setWebView] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,9 +12,11 @@ export default function useGoogleRegistration({ returnTo, isEn, onAuthenticated,
   const pending = useRef(null);
   const started = useRef(false);
   const showGoogle = Boolean(clientId) && !webView;
-  const unavailable = isEn
-    ? 'Google is unavailable. Try again or sign up with email.'
-    : 'Google no está disponible. Inténtalo de nuevo o regístrate con correo.';
+  const unavailable = registering
+    ? (isEn ? 'Google is unavailable. Try again or sign up with email.'
+      : 'Google no está disponible. Inténtalo de nuevo o regístrate con correo.')
+    : (isEn ? 'Google is unavailable. Try again or sign in with email.'
+      : 'Google no está disponible. Inténtalo de nuevo o inicia sesión con correo.');
   const failed = isEn
     ? 'Google sign-in failed. Please try again.'
     : 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
@@ -48,38 +43,11 @@ export default function useGoogleRegistration({ returnTo, isEn, onAuthenticated,
       if (!attempt) return;
       if (!response?.access_token) return finish(failed);
       try {
-        const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        const { status, data } = await http.postData('/auth/google', {
-          ...getConversionContext(returnTo),
-          tracking: getTrackingFromMiddlewareCookie('first'),
-          token: response.access_token,
-          language: isEn ? 'en' : 'es',
-          eventId,
-        }, { signal: attempt.signal, timeout: 20000, silent: true });
+        const result = await authenticate('google', { token: response.access_token }, attempt.signal);
         if (attempt.signal.aborted) return;
-        if (status !== 200 || !data?.token) return finish(failed);
-        await useStore.getState().login(data.token);
-        if (useStore.getState().token !== data.token) return finish(failed);
-        const isNewUser = Boolean(data.isNewUser);
-        trackCommerce(isNewUser ? 'registration_completed' : 'login_completed', {
-          surface, reason: 'google', returnTo,
-        });
-        if (isNewUser) {
-          try {
-            sendGTMEvent({ event: 'sign_up', method: 'google', event_id: eventId });
-            sendGTMEvent({ event: 'CompleteRegistration', method: 'google', event_id: eventId });
-          } catch { /* La sesión ya está iniciada aunque GTM no responda. */ }
-        }
-        try {
-          const profile = await http.getRaw('/me/profile', { timeout: 3500, silent: true, signal: attempt.signal });
-          if (!attempt.signal.aborted && useStore.getState().token === data.token) {
-            useStore.getState().setLanguage(profile.data?.language || 'es');
-          }
-        } catch { /* Si el perfil no está disponible se conserva el idioma actual. */ }
-        if (attempt.signal.aborted) return;
-        if (useStore.getState().token !== data.token) return finish(failed);
+        if (!result) return finish(failed);
         finish();
-        onAuthenticated?.({ isNewUser, message: data.message });
+        onAuthenticated?.(result);
       } catch {
         if (!attempt.signal.aborted) finish(failed);
       }
@@ -97,12 +65,12 @@ export default function useGoogleRegistration({ returnTo, isEn, onAuthenticated,
     setError('');
     pending.current = new AbortController();
     setBusy(true);
-    if (!started.current) {
+    if (registering && !started.current) {
       started.current = true;
       trackCommerce('registration_started', { surface, reason: 'google', returnTo });
     }
     try { login(); } catch { finish(unavailable); }
   }
 
-  return { startGoogle, showGoogle, busy, error, webView };
+  return { startGoogle, showGoogle, busy, error, webView, clearError: () => setError('') };
 }

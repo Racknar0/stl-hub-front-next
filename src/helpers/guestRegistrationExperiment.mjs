@@ -15,7 +15,8 @@ export function guestRegistrationVariant(anonId) {
 // React repita la conexión del ref o la pestaña vuelva a primer plano.
 export function guestRegistrationExposure(variant, assetId, assetPath, track) {
   const id = Number(assetId);
-  if (!['A', 'B'].includes(variant) || !Number.isSafeInteger(id) || id <= 0) return null;
+  const reasons = { A: 'guest_a_v1', B: 'guest_b_v1', inline: 'guest_inline_v2' };
+  if (!Object.hasOwn(reasons, variant) || !Number.isSafeInteger(id) || id <= 0) return null;
   let sent = false;
   return node => {
     if (!node || sent) return;
@@ -26,7 +27,7 @@ export function guestRegistrationExposure(variant, assetId, assetPath, track) {
       stop();
       sent = true;
       track('guest_registration_view', {
-        assetId: id, surface: 'detail', reason: variant === 'A' ? 'guest_a_v1' : 'guest_b_v1',
+        assetId: id, surface: 'detail', reason: reasons[variant],
         returnTo: assetPath,
       });
     }

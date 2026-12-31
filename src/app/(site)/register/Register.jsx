@@ -9,13 +9,10 @@ import useStore from '../../../store/useStore';
 import SimplyModal from '@/components/common/SimplyModal/SimplyModal';
 import RegistrationWelcome from '@/components/common/RegistrationWelcome/RegistrationWelcome';
 import Button from '@/components/layout/Buttons/Button';
-import { getTrackingFromMiddlewareCookie } from '../../../helpers/attributionCookie';
-import { getConversionContext, trackCommerce } from '@/helpers/commerce';
-import { sendGTMEvent } from '@next/third-parties/google';
-import useGoogleRegistration from '@/hooks/useGoogleRegistration';
+import useRegistration from '@/hooks/useRegistration';
 import GoogleMark from '@/components/common/GoogleMark';
 import useResolvedLanguage from '../../../hooks/useResolvedLanguage';
-import { authHref, plansReturnTo, registrationReturnTo, rememberActivationAsset, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
+import { authHref, plansReturnTo, registrationReturnTo, safeReturnTo, takeActivationAsset } from '@/helpers/authReturn.mjs';
 
 const Register = ({ returnTo, urlCode }) => {
     // ⚠️ mantener instancia estable de HttpService
@@ -28,37 +25,22 @@ const Register = ({ returnTo, urlCode }) => {
     const targetRedirect = safeReturnTo(returnTo) || homeHref;
     const loginHref = authHref(isEn ? '/en/login' : '/login', returnTo);
 
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
     const [welcome, setWelcome] = useState(null);
-    const emailStarted = useRef(false);
-    const startEmailRegistration = () => {
-        if (emailStarted.current) return;
-        emailStarted.current = true;
-        trackCommerce('registration_started', { surface: 'register', reason: 'email', returnTo });
-    };
-    const { startGoogle, showGoogle, busy: googleBusy, error: googleError, webView } = useGoogleRegistration({
-        returnTo, isEn, surface: 'register',
-        onAuthenticated: ({ isNewUser, message }) => {
+    const {
+        email, setEmail, password, setPassword, showPassword, setShowPassword, loading, error,
+        startGoogle, showGoogle, googleBusy, googleError, webView, startEmailRegistration, handleSubmit,
+        giftCode, setGiftCode, giftCodeStatus, giftCodeMsg, giftPanel,
+    } = useRegistration({
+        returnTo, isEn, urlCode, surface: 'register',
+        onAuthenticated: ({ isNewUser, message, verifyEmail, giftDays }) => {
             if (isNewUser) {
-                setWelcome({ verifyEmail: false });
+                setWelcome({ verifyEmail, giftDays });
                 return;
             }
             timerAlert('success', message);
             router.replace(targetRedirect);
         },
     });
-
-    // Gift code
-    const [giftCode, setGiftCode] = useState('');
-    const [giftCodeStatus, setGiftCodeStatus] = useState(null); // null | 'valid' | 'invalid' | 'checking'
-    const [giftCodeDays, setGiftCodeDays] = useState(null);
-    const [giftCodeMsg, setGiftCodeMsg] = useState('');
-    const giftCodeTimer = useRef(null);
-    const giftPanel = useRef(null);
 
     // Activación automática por token en query param
     const activationToken = searchParams ? searchParams.get('activate') : null;
@@ -88,43 +70,6 @@ const Register = ({ returnTo, urlCode }) => {
             clearTimeout(t4);
         };
     }, []);
-
-    // Auto-fill gift code from URL
-    useEffect(() => {
-        if (urlCode) setGiftCode(current => current || urlCode.toUpperCase());
-    }, [urlCode]);
-
-    // Validate gift code with debounce
-    useEffect(() => {
-        if (giftCodeTimer.current) clearTimeout(giftCodeTimer.current);
-        const code = giftCode.trim();
-        if (!code) {
-            setGiftCodeStatus(null);
-            setGiftCodeDays(null);
-            setGiftCodeMsg('');
-            return;
-        }
-        setGiftCodeStatus('checking');
-        giftCodeTimer.current = setTimeout(async () => {
-            try {
-                const res = await httpService.getData(`/gift-codes/validate?code=${encodeURIComponent(code)}`);
-                if (res?.data?.valid) {
-                    setGiftCodeStatus('valid');
-                    setGiftCodeDays(res.data.days);
-                    setGiftCodeMsg(isEn ? `✓ Valid — ${res.data.days} premium days` : `✓ Válido — ${res.data.days} días premium`);
-                } else {
-                    setGiftCodeStatus('invalid');
-                    setGiftCodeDays(null);
-                    setGiftCodeMsg(isEn ? 'Invalid or expired code' : 'Código inválido o expirado');
-                }
-            } catch {
-                setGiftCodeStatus('invalid');
-                setGiftCodeDays(null);
-                setGiftCodeMsg(isEn ? 'Could not validate code' : 'No se pudo validar el código');
-            }
-        }, 500);
-        return () => { if (giftCodeTimer.current) clearTimeout(giftCodeTimer.current); };
-    }, [giftCode, isEn, httpService]);
 
     // guard para evitar dobles llamadas (StrictMode y re-renders)
     const activatedRef = useRef(null); // guarda el último token procesado
@@ -185,88 +130,6 @@ const Register = ({ returnTo, urlCode }) => {
         activatedRef.current = activationToken; // marcar como procesado
         handleActivation(activationToken);
     }, [activationToken, handleActivation]);
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (loading || googleBusy) return;
-        startEmailRegistration();
-        setError('');
-        if (!email || !password) {
-            setError(
-                isEn
-                    ? 'Please fill in all fields.'
-                    : 'Por favor completa todos los campos.'
-            );
-            return;
-        }
-
-        // Block registration if gift code is filled but invalid
-        if (giftCode.trim() && giftCodeStatus !== 'valid') {
-            if (giftPanel.current) giftPanel.current.open = true;
-            setError(
-                isEn
-                    ? 'Please enter a valid gift code or remove it.'
-                    : 'Por favor ingresa un código válido o quítalo.'
-            );
-            return;
-        }
-        setLoading(true);
-        try {
-            // Generar eventId para deduplicación de TikTok
-            const eventId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-            const tracking = getTrackingFromMiddlewareCookie('first');
-            const data = {
-                ...getConversionContext(returnTo),
-                email,
-                password,
-                language: isEn ? 'en' : 'es',
-                tracking,
-                eventId,
-                giftCode: giftCode.trim() || undefined,
-            };
-
-            const response = await httpService.postData('/auth/register', data);
-            if (response.status === 201) {
-                // Auto login:
-                const token = response.data.token;
-                const giftRedeemed = response.data.giftRedeemed;
-                const giftDays = response.data.giftDays;
-                
-                const loginFn = useStore.getState().login;
-                const setLanguage = useStore.getState().setLanguage;
-                await loginFn(token);
-                rememberActivationAsset(useStore.getState().userId, returnTo, giftRedeemed);
-                trackCommerce('registration_completed', { surface: 'register', reason: 'email', returnTo });
-
-                try {
-                    const profileRes = await httpService.getData('/me/profile');
-                    const userLang = profileRes?.data?.language || 'es';
-                    setLanguage(userLang);
-                } catch (e) {}
-
-                try {
-                    sendGTMEvent({ event: 'sign_up', method: 'email', event_id: eventId });
-                    sendGTMEvent({ event: 'CompleteRegistration', method: 'email', event_id: eventId });
-                } catch (e) {
-                    console.error('GTM sign_up error', e);
-                }
-                
-                setWelcome({ verifyEmail: true, giftDays: giftRedeemed ? giftDays : undefined });
-            } else {
-                setError(
-                    response.data?.message ||
-                        (isEn ? 'Registration error.' : 'Error en el registro.')
-                );
-            }
-        } catch (err) {
-            setError(
-                err?.response?.data?.message ||
-                    (isEn ? 'Registration error.' : 'Error en el registro.')
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
 
     return (
         <>

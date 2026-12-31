@@ -33,6 +33,23 @@ test('sin sesión solo hay intención, sin abrir pestaña ni solicitar enlace', 
   assert.deepEqual(events, [['download_click', 'premium']]);
 });
 
+test('al entrar desde la ficha, Premium conserva el bloqueo sin pestaña ni segundo clic', async () => {
+  const { events, options } = fixture();
+  const error = { response: { status: 403, data: { code: 'NO_SUB' } } };
+  options.browser.open = () => events.push('tab');
+  options.request = async () => { events.push('check'); throw error; };
+  await assert.rejects(startAssetDownload({ ...options, resume: true, afterAuth: true }), err => err === error);
+  assert.deepEqual(events, ['check']);
+});
+
+test('el alta retoma la descarga solo si el servidor concede el enlace y sin duplicar eventos', async () => {
+  const { events, options } = fixture();
+  options.request = async () => { events.push(['check']); return { data: { link } }; };
+  options.browser.open = () => { events.push(['tab']); return null; };
+  assert.equal(await startAssetDownload({ ...options, resume: true, afterAuth: true }), 'opened');
+  assert.deepEqual(events.map(([name]) => name), ['check', 'tab', 'same_tab', 'download_opened', 'download_started']);
+});
+
 test('la autorización y la navegación preceden a ambos eventos de apertura, sin compartir el enlace', async () => {
   const { events, options, tab } = fixture();
   let grant;

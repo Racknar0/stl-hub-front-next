@@ -10,9 +10,8 @@ export function rememberGuestView(journey, { assetId, returnTo }) {
 
 export function guestStartAsset(journey, { returnTo, surface, reason }) {
   const view = journey?.guestView;
-  const fromForm = surface === 'register' && (reason === 'email' || reason === 'google');
-  const fromModel = surface === 'detail' && reason === 'google';
-  if (!view || !(fromForm || fromModel) || view.path !== assetReturnTo(returnTo)) return;
+  if (!view || !['register', 'detail'].includes(surface) || !['email', 'google'].includes(reason)) return;
+  if (view.path !== assetReturnTo(returnTo)) return;
   if (Number.isSafeInteger(view.assetId) && view.assetId > 0) return view.assetId;
 }
 

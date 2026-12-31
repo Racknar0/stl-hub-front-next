@@ -36,7 +36,7 @@ test('sin identificación válida o sin modelo no se genera telemetría', () => 
 });
 
 test('una sola vista por montaje real del portal, incluidas reconexiones de StrictMode', () => {
-  for (const variant of ['A', 'B']) {
+  for (const [variant, reason] of [['A', 'guest_a_v1'], ['B', 'guest_b_v1'], ['inline', 'guest_inline_v2']]) {
     const events = [];
     const expose = guestRegistrationExposure(variant, '42', '/en/asset/flexi', (...args) => events.push(args));
     const node = { ownerDocument: new EventTarget(), isConnected: true };
@@ -48,7 +48,7 @@ test('una sola vista por montaje real del portal, incluidas reconexiones de Stri
     assert.deepEqual(events, [['guest_registration_view', {
       assetId: 42,
       surface: 'detail',
-      reason: variant === 'A' ? 'guest_a_v1' : 'guest_b_v1',
+      reason,
       returnTo: '/en/asset/flexi',
     }]]);
   }

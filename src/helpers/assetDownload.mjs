@@ -9,15 +9,18 @@ function validLink(value) {
 // Cada intento tiene una única salida. MEGA controla la transferencia posterior.
 export async function startAssetDownload({
   assetId, isPremium, access, hasSession, request, signal, sendGTMEvent, browser = window, resume = false,
+  afterAuth = false,
 }) {
   if (!resume) {
     try { signal('download_click', access); } catch { /* telemetría opcional */ }
   }
   if (!hasSession) return 'login_required';
 
-  // Reservar una pestaña durante la acción del usuario, antes de esperar al servidor.
-  let tab;
-  try { tab = browser.open('about:blank', '_blank'); } catch { /* navegador sin ventanas emergentes */ }
+  // Tras el alta, esperar la autorización para no abrir una pestaña vacía encima de Premium.
+  function newTab() {
+    try { return browser.open('about:blank', '_blank'); } catch { return null; }
+  }
+  let tab = afterAuth ? null : newTab();
 
   let opened = false;
   try {
@@ -25,6 +28,7 @@ export async function startAssetDownload({
     if (data?.ok === false || !validLink(data?.link)) return 'missing_link';
 
     try {
+      if (afterAuth) tab = newTab();
       if (tab) {
         // Si el usuario cerró la pestaña, respetar esa decisión.
         if (tab.closed) return 'window_blocked';

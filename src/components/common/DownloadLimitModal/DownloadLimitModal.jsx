@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import Modal from '@mui/material/Modal';
 import { useRouter } from 'next/navigation';
 import Button from '../../layout/Buttons/Button';
 import './DownloadLimitModal.scss';
 import { trackCommerce } from '@/helpers/commerce';
 import { plansHref } from '@/helpers/authReturn.mjs';
-import GuestRegistrationExperiment from './GuestRegistrationExperiment';
+import GuestRegistration from './GuestRegistration';
+import { guestRegistrationExposure } from '@/helpers/guestRegistrationExperiment.mjs';
 
 export default function DownloadLimitModal({
   assetId,
@@ -15,13 +17,19 @@ export default function DownloadLimitModal({
   modelImage,
   isOpen,
   onClose,
+  onAuthenticated,
   kind = 'limit-free',
   nextReset = null,
   limit = 50,
   isEn = false
 }) {
   const router = useRouter();
+  const titleId = useId();
   const [timeLeft, setTimeLeft] = useState('00:00:00');
+  // La experiencia integrada tiene su propia serie. Nunca cuenta como A/B v1.
+  const exposureRef = useMemo(() => isOpen && kind === 'not-auth'
+    ? guestRegistrationExposure('inline', assetId, assetPath, trackCommerce)
+    : null, [isOpen, kind, assetId, assetPath]);
   const offer = ['no-sub', 'expired', 'limit-free'].includes(kind) ? kind.replace('-', '_') : null;
 
   useEffect(() => {
@@ -62,16 +70,6 @@ export default function DownloadLimitModal({
     return () => document.body.classList.remove('modal-open');
   }, [isOpen]);
 
-  // El diálogo de registro ya gestiona Escape y la restauración del foco con MUI.
-  useEffect(() => {
-    if (!isOpen || kind === 'not-auth') return;
-    const handleKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [isOpen, kind, onClose]);
-
   const handleAction = (url) => {
     if (url === '/suscripcion' && assetId && offer) {
       trackCommerce('premium_offer_click', { assetId: Number(assetId), surface: 'detail', reason: offer });
@@ -88,9 +86,10 @@ export default function DownloadLimitModal({
   if (!isOpen) return null;
   if (kind === 'not-auth') {
     return (
-      <GuestRegistrationExperiment
+      <GuestRegistration
         key={assetId}
-        assetId={assetId}
+        exposureRef={exposureRef}
+        onAuthenticated={onAuthenticated}
         assetPath={assetPath}
         modelTitle={modelTitle}
         modelImage={modelImage}
@@ -187,17 +186,8 @@ export default function DownloadLimitModal({
   const activeContent = content[kind] || content['error'];
 
   return (
-    <>
-      <div
-        className="dl-limit-modal modal fade show"
-        style={{ display: 'block' }}
-        role="dialog"
-        aria-modal="true"
-        onMouseDown={(e) => {
-          if (e.target === e.currentTarget) onClose?.();
-        }}
-      >
-        <div className="modal-dialog modal-dialog-centered">
+    <Modal open onClose={onClose} className="dl-limit-modal modal fade show">
+        <div className="modal-dialog modal-dialog-centered" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <div className="modal-content dl-limit-modal__content">
             <div className="topbar">
               <span className="brand">STL Hub</span>
@@ -214,7 +204,7 @@ export default function DownloadLimitModal({
                 {activeContent.icon}
               </div>
 
-              <h2 className="title">{activeContent.title}</h2>
+              <h2 id={titleId} className="title">{activeContent.title}</h2>
               <p className="description">{activeContent.description}</p>
 
               {/* Countdown display for limits */}
@@ -266,8 +256,6 @@ export default function DownloadLimitModal({
             </div>
           </div>
         </div>
-      </div>
-      <div className="modal-backdrop fade show" />
-    </>
+    </Modal>
   );
 }
